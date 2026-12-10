@@ -1,0 +1,154 @@
+import 'package:equatable/equatable.dart';
+
+/// `planner_home`: running and waiting orders, and the orders that need the
+/// planner's decision.
+class PlannerSummaryEntity extends Equatable {
+  const PlannerSummaryEntity({
+    this.inProgressCount = 0,
+    this.waitingForPartCount = 0,
+    this.decisionOrderIds = const [],
+  });
+
+  final int inProgressCount;
+  final int waitingForPartCount;
+  final List<String> decisionOrderIds;
+
+  @override
+  List<Object?> get props =>
+      [inProgressCount, waitingForPartCount, decisionOrderIds];
+}
+
+/// The filters of `planner_tasks`.
+enum PlannerTasksFilter {
+  inProgress('in_progress'),
+  waitingForPart('waiting_for_part'),
+  notSolved('not_solved'),
+  noTechnician('no_technician'),
+  done('done');
+
+  const PlannerTasksFilter(this.code);
+
+  final String code;
+}
+
+/// A row of `planner_tasks`.
+class PlannerTaskRowEntity extends Equatable {
+  const PlannerTaskRowEntity({
+    required this.id,
+    required this.status,
+    this.place,
+    this.technicianProfileId,
+    this.trade,
+  });
+
+  final String id;
+  final String status;
+  final String? place;
+  final int? technicianProfileId;
+  final String? trade;
+
+  @override
+  List<Object?> get props => [id, status, technicianProfileId];
+}
+
+/// A technician on shift (`technicians_on_shift`) with the name from
+/// `planner_staff`.
+class PlannerTechnicianRowEntity extends Equatable {
+  const PlannerTechnicianRowEntity({
+    required this.profileId,
+    required this.openTasks,
+    required this.status,
+    this.name,
+    this.trade,
+  });
+
+  final int profileId;
+  final int openTasks;
+
+  /// available, break or outside.
+  final String status;
+  final String? name;
+  final String? trade;
+
+  @override
+  List<Object?> get props => [profileId, openTasks, status, name];
+}
+
+/// A recurring task (`recurring_tasks_list`).
+class PlannerRecurringTaskEntity extends Equatable {
+  const PlannerRecurringTaskEntity({
+    required this.id,
+    required this.isActive,
+    this.trade,
+    this.place,
+    this.description,
+    this.frequency,
+    this.nextRunAt,
+  });
+
+  final String id;
+  final bool isActive;
+  final String? trade;
+  final String? place;
+  final String? description;
+
+  /// daily, weekly or monthly.
+  final String? frequency;
+  final DateTime? nextRunAt;
+
+  @override
+  List<Object?> get props => [id, isActive, nextRunAt];
+}
+
+class PlannerTaskDetailEntity extends Equatable {
+  const PlannerTaskDetailEntity({
+    required this.id,
+    required this.status,
+    required this.version,
+    this.trade,
+    this.place,
+    this.unitName,
+    this.title,
+    this.description,
+    this.visitWindow,
+    this.note,
+    this.createdAt,
+    this.startedAt,
+    this.dueAt,
+    this.technicianProfileId,
+    this.technicianName,
+    this.technicianPhone,
+    this.technicianTrade,
+    this.technicianStatus,
+  });
+
+  final String id;
+  final String status;
+  final int version;
+  final String? trade;
+  final String? place;
+  final String? unitName;
+  final String? title;
+  final String? description;
+  final String? visitWindow;
+  final String? note;
+  final DateTime? createdAt;
+  final DateTime? startedAt;
+  final DateTime? dueAt;
+  final int? technicianProfileId;
+  final String? technicianName;
+  final String? technicianPhone;
+  final String? technicianTrade;
+  final String? technicianStatus;
+
+  @override
+  List<Object?> get props => [
+        id,
+        status,
+        version,
+        trade,
+        place,
+        technicianProfileId,
+        technicianName,
+      ];
+}

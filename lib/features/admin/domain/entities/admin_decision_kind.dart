@@ -1,0 +1,1 @@
+enum AdminDecisionKind { absence, uncoveredShift }
