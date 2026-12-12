@@ -95,6 +95,7 @@ class GateHomeTopSheetWidget extends StatelessWidget {
             areAllDisabled: _isOnBreak,
             isNewVisitorDisabled: mode == GateHomeMode.offline,
             onNewVisitorPressed: () => context.push(GateRoutes.walkIn),
+            onDeliveryPressed: () => context.go(GateRoutes.expectedDeliveries),
             onPlatePressed: () => context.push(GateRoutes.plate),
           ),
           Gap.h12,

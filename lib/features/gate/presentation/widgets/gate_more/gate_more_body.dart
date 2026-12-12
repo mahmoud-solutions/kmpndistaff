@@ -12,15 +12,15 @@ import 'gate_more_sign_out_button_widget.dart';
 class GateMoreBody extends StatelessWidget {
   const GateMoreBody({
     super.key,
-    required this.nextPatrolTime,
-    required this.coverName,
-    required this.nextShiftName,
+    this.nextPatrolTime,
+    this.coverName,
+    this.nextShiftName,
     required this.shiftEndTime,
   });
 
-  final String nextPatrolTime;
-  final String coverName;
-  final String nextShiftName;
+  final String? nextPatrolTime;
+  final String? coverName;
+  final String? nextShiftName;
   final String shiftEndTime;
 
   @override

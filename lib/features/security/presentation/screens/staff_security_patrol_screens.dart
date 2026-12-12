@@ -7,23 +7,18 @@ import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
-import '../../../../core/widgets/app_backend_action.dart';
 import '../../../../core/widgets/app_load_view.dart';
-import '../../../../core/widgets/app_messages.dart';
-import '../../../../core/widgets/app_pinned_actions.dart';
-import '../../../../core/widgets/app_primary_button.dart';
 import '../../../../core/widgets/app_route_point_state.dart';
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/app_status_body.dart';
 import '../../../auth/presentation/staff_compound.dart';
+import '../../../shift/presentation/helpers/shift_time_formatting.dart';
 import '../../domain/entities/security_backend_entities.dart';
 import '../../domain/entities/security_patrol_entity.dart';
 import '../../domain/entities/security_patrol_point_entity.dart';
 import '../../domain/usecases/get_security_patrol_detail.dart';
 import '../../domain/usecases/get_security_patrol_overview.dart';
-import '../../domain/usecases/report_security_incident.dart';
 import '../security_routes.dart';
-import '../widgets/security_new_incident/security_new_incident_body.dart';
 import '../widgets/security_patrol/security_patrol_body.dart';
 import '../widgets/security_patrols/security_patrols_body.dart';
 import '../widgets/security_shared/security_list_map_scope_widget.dart';
@@ -35,14 +30,18 @@ class StaffSecurityPatrolsScreen extends StatelessWidget {
       SecurityPatrolEntity(
         id: run.runId,
         icon: run.isCompleted ? AppIcons.circleCheck : AppIcons.route,
-        title: run.routeKey,
-        line: run.isCompleted
-            ? LocaleKeys.securityPatrolsCompletedLine.tr(namedArgs: {
-                'done': ltrIsolate('${run.done}'),
-                'total': ltrIsolate('${run.total}'),
-              })
-            : LocaleKeys.securityBackendStaffNumber
-                .tr(namedArgs: {'id': ltrIsolate('${run.guardProfileId}')}),
+        title: run.routeKey == 'night'
+            ? LocaleKeys.securityPatrolsRouteNight.tr()
+            : LocaleKeys.securityPatrolsRouteOther
+                .tr(namedArgs: {'name': run.routeKey}),
+        line: LocaleKeys.securityPatrolsStartedLine.tr(namedArgs: {
+          'name': run.guardName ??
+              LocaleKeys.securityBackendStaffNumber
+                  .tr(namedArgs: {'id': ltrIsolate('${run.guardProfileId}')}),
+          'time': run.startedAt == null
+              ? ''
+              : formatClock(clockOf(run.startedAt!)),
+        }),
         progressLabel: LocaleKeys.commonProgress.tr(namedArgs: {
           'done': ltrIsolate('${run.done}'),
           'total': ltrIsolate('${run.total}'),
@@ -132,107 +131,6 @@ class StaffSecurityPatrolScreen extends StatelessWidget {
             startedAt: '',
             points: _pointsOf(detail),
             buildings: const [],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class StaffSecurityNewIncidentScreen extends StatefulWidget {
-  const StaffSecurityNewIncidentScreen({super.key});
-
-  @override
-  State<StaffSecurityNewIncidentScreen> createState() =>
-      _StaffSecurityNewIncidentScreenState();
-}
-
-class _StaffSecurityNewIncidentScreenState
-    extends State<StaffSecurityNewIncidentScreen> {
-  static const List<String> _presetTypes = [
-    'parking',
-    'suspicious_person',
-    'damage',
-    'other_problem',
-  ];
-
-  final TextEditingController _placeController = TextEditingController();
-  final TextEditingController _detailsController = TextEditingController();
-  int _typeIndex = 0;
-  int _presetIndex = 0;
-
-  @override
-  void dispose() {
-    _placeController.dispose();
-    _detailsController.dispose();
-    super.dispose();
-  }
-
-  String get _resolvedTypeCode {
-    if (_typeIndex == 3) return 'fire_risk';
-    if (_typeIndex == 2) return 'damage';
-    return _presetTypes[_presetIndex];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppBackendAction(
-      builder: (context, isBusy, send) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.securityNewIncidentTitle.tr()),
-        body: SecurityNewIncidentBody(
-          types: [
-            LocaleKeys.securityNewIncidentTypeSecurity.tr(),
-            LocaleKeys.securityNewIncidentTypeSafety.tr(),
-            LocaleKeys.securityNewIncidentTypeDamage.tr(),
-            LocaleKeys.securityNewIncidentTypeFire.tr(),
-          ],
-          presets: [
-            LocaleKeys.securityNewIncidentWhatCar.tr(),
-            LocaleKeys.securityNewIncidentWhatPerson.tr(),
-            LocaleKeys.securityNewIncidentWhatDoor.tr(),
-            LocaleKeys.securityNewIncidentWhatOther.tr(),
-          ],
-          duplicateLine: '',
-          initialPlace: '',
-          showDuplicateNotice: false,
-          onTypeSelected: (index) => _typeIndex = index,
-          onPresetSelected: (index) => _presetIndex = index,
-          placeController: _placeController,
-          detailsController: _detailsController,
-        ),
-        pinned: AppPinnedActions(
-          primary: AppPrimaryButton(
-            label: LocaleKeys.securityNewIncidentSend.tr(),
-            icon: AppIcons.send,
-            isLoading: isBusy,
-            onPressed: () {
-              final place = _placeController.text.trim();
-              if (place.isEmpty) {
-                context.showAppMessage(
-                    LocaleKeys.securityBackendPlaceRequired.tr());
-                return;
-              }
-              send<SecurityReportedIncidentEntity>(
-                () => StaffCompound.run(
-                  (compoundId) => serviceLocator<ReportSecurityIncident>()(
-                    ReportSecurityIncidentParams(
-                      compoundId: compoundId,
-                      typeCode: _resolvedTypeCode,
-                      place: place,
-                      description: _detailsController.text,
-                    ),
-                  ),
-                ),
-                onSuccess: (reported) {
-                  context.showAppMessage(
-                    LocaleKeys.securityBackendIncidentReported.tr(namedArgs: {
-                      'id': ltrIsolate('${reported.incidentId}')
-                    }),
-                  );
-                  context.pop();
-                },
-              );
-            },
           ),
         ),
       ),

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:equatable/equatable.dart';
 
 import '../../../../core/result/result.dart';
@@ -11,15 +13,26 @@ class ReportSecurityIncidentParams extends Equatable {
     required this.typeCode,
     required this.place,
     this.description,
+    this.photos = const [],
+    this.notifyManagement = false,
   });
 
   final int compoundId;
   final String typeCode;
   final String place;
   final String? description;
+  final List<Uint8List> photos;
+  final bool notifyManagement;
 
   @override
-  List<Object?> get props => [compoundId, typeCode, place, description];
+  List<Object?> get props => [
+        compoundId,
+        typeCode,
+        place,
+        description,
+        photos.length,
+        notifyManagement
+      ];
 }
 
 /// report_incident from the security supervisor.
@@ -36,5 +49,7 @@ class ReportSecurityIncident extends UseCase<SecurityReportedIncidentEntity,
           compoundId: params.compoundId,
           typeCode: params.typeCode,
           place: params.place,
-          description: params.description);
+          description: params.description,
+          photos: params.photos.take(3).toList(),
+          notifyManagement: params.notifyManagement);
 }

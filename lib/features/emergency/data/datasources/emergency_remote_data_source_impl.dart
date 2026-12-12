@@ -51,13 +51,17 @@ class EmergencyRemoteDataSourceImpl implements EmergencyRemoteDataSource {
     // {emergency_id, kind, place, declared_at, declared_by_name} or null.
     final emergencyId = info?.readStringOrNull('emergency_id');
     if (info == null || emergencyId == null) return null;
-    // {acknowledged, total, missing: [{gate_id, gate_name, gate_name_a}]}.
     final status = await _rpc.callRpcFunctionReturningObject(
       'emergency_status',
       {'p_emergency_id': emergencyId},
     );
+    final missingGates = status?.readListOfMaps('missing') ?? const <DataMap>[];
+    final firstOfficer = missingGates
+        .map((gate) => gate.readMapOrNull('officer'))
+        .where((officer) => officer != null)
+        .firstOrNull;
     final missing = [
-      for (final gate in status?.readListOfMaps('missing') ?? const <DataMap>[])
+      for (final gate in missingGates)
         if (gate.readStringOrNull('gate_name_a') ??
                 gate.readStringOrNull('gate_name')
             case final name?)
@@ -72,6 +76,8 @@ class EmergencyRemoteDataSourceImpl implements EmergencyRemoteDataSource {
       acknowledgedGates: status?.readIntOrNull('acknowledged') ?? 0,
       totalGates: status?.readIntOrNull('total') ?? 0,
       missingGateNames: missing,
+      missingOfficerName: firstOfficer?.readStringOrNull('name'),
+      missingOfficerPhone: firstOfficer?.readStringOrNull('phone'),
     );
   }
 

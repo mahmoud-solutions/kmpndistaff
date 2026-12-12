@@ -1,7 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/config/app_env.dart';
+import 'screens/staff_security_camera_report_screens.dart';
 import 'screens/staff_security_gates_screen.dart';
+import 'screens/staff_security_incident_screens.dart';
 import 'screens/staff_security_patrol_screens.dart';
 import 'screens/staff_security_screens.dart';
 
@@ -67,7 +69,9 @@ abstract final class SecurityRoutes {
             ? const StaffSecurityHomeScreen()
             : const SecurityHomeScreen();
       case 'incidents':
-        return const SecurityIncidentsScreen();
+        return AppEnv.hasBackend
+            ? const StaffSecurityIncidentsScreen()
+            : const SecurityIncidentsScreen();
       case 'patrols':
         return AppEnv.hasBackend
             ? const StaffSecurityPatrolsScreen()
@@ -128,7 +132,9 @@ abstract final class SecurityRoutes {
         GoRoute(
           path: camerasSegment,
           parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) => const SecurityCamerasScreen(),
+          builder: (context, state) => AppEnv.hasBackend
+              ? const StaffSecurityCamerasScreen()
+              : const SecurityCamerasScreen(),
         ),
       if (segment == 'home')
         GoRoute(
@@ -155,7 +161,9 @@ abstract final class SecurityRoutes {
         GoRoute(
           path: reportSegment,
           parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) => const SecurityReportScreen(),
+          builder: (context, state) => AppEnv.hasBackend
+              ? const StaffSecurityReportScreen()
+              : const SecurityReportScreen(),
         ),
       if (segment == 'incidents')
         GoRoute(
@@ -168,8 +176,11 @@ abstract final class SecurityRoutes {
       GoRoute(
         path: incidentSegment,
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => SecurityIncidentScreen(
-            incidentId: state.pathParameters[idParam] ?? ''),
+        builder: (context, state) => AppEnv.hasBackend
+            ? StaffSecurityIncidentScreen(
+                incidentId: state.pathParameters[idParam] ?? '')
+            : SecurityIncidentScreen(
+                incidentId: state.pathParameters[idParam] ?? ''),
       ),
     ];
   }

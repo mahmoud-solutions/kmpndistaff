@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:kmpndi_staff/core/errors/failures.dart';
+import 'package:kmpndi_staff/core/media/voice_note.dart';
 import 'package:kmpndi_staff/core/result/result.dart';
 import 'package:kmpndi_staff/core/roles/staff_role.dart';
 import 'package:kmpndi_staff/core/usecase/usecase.dart';
@@ -60,7 +61,12 @@ class _FakeShiftRepository implements ShiftRepository {
   }
 
   @override
-  ResultVoid endMyShift({required String sessionId, String? note}) async =>
+  ResultVoid endMyShift({
+    required String sessionId,
+    String? note,
+    int? compoundId,
+    VoiceNote? voiceNote,
+  }) async =>
       const Right(null);
 }
 

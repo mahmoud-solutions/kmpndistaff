@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import '../../../../core/result/result.dart';
 import '../../domain/entities/gate_status_entity.dart';
 import '../../domain/entities/security_backend_entities.dart';
+import '../../domain/entities/security_incident_records.dart';
 import '../../domain/repositories/security_repository.dart';
 import '../datasources/security_remote_data_source.dart';
 
@@ -53,10 +56,35 @@ class SecurityRepositoryImpl implements SecurityRepository {
           {required int compoundId,
           required String typeCode,
           required String place,
-          String? description}) =>
+          String? description,
+          List<Uint8List> photos = const [],
+          bool notifyManagement = false}) =>
       runAndCatchFailure(() => _remote.reportIncident(
           compoundId: compoundId,
           typeCode: typeCode,
           place: place,
-          description: description));
+          description: description,
+          photos: photos,
+          notifyManagement: notifyManagement));
+
+  @override
+  ResultFuture<SecurityIncidentsPageEntity> getIncidents(
+          {required int compoundId, required bool isOpen}) =>
+      runAndCatchFailure(
+          () => _remote.getIncidents(compoundId: compoundId, isOpen: isOpen));
+
+  @override
+  ResultFuture<SecurityIncidentDetailEntity> getIncidentDetail(
+          int incidentId) =>
+      runAndCatchFailure(() => _remote.getIncidentDetail(incidentId));
+
+  @override
+  ResultFuture<List<SecurityCameraRowEntity>> getCameras(int compoundId) =>
+      runAndCatchFailure(() => _remote.getCameras(compoundId));
+
+  @override
+  ResultFuture<SecurityReportEntity> getReport(
+          {required int compoundId, required SecurityReportRange range}) =>
+      runAndCatchFailure(
+          () => _remote.getReport(compoundId: compoundId, range: range));
 }

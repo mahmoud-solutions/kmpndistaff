@@ -11,31 +11,18 @@ import '../../../../../core/widgets/app_small_pill_button.dart';
 import '../../../../../core/widgets/app_status_chip.dart';
 import '../../../domain/entities/tech_cleaning_item_entity.dart';
 
-class TechCleaningItemRowWidget extends StatefulWidget {
+class TechCleaningItemRowWidget extends StatelessWidget {
   const TechCleaningItemRowWidget({super.key, required this.item, this.onDone});
 
   final TechCleaningItemEntity item;
   final VoidCallback? onDone;
 
   @override
-  State<TechCleaningItemRowWidget> createState() =>
-      _TechCleaningItemRowWidgetState();
-}
-
-class _TechCleaningItemRowWidgetState extends State<TechCleaningItemRowWidget> {
-  bool _isDone = false;
-
-  void _markDone() {
-    setState(() => _isDone = true);
-    widget.onDone?.call();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final item = widget.item;
     return AppListRowCard(
       leading: AppRoutePointMarker(
-        state: _isDone ? AppRoutePointState.done : AppRoutePointState.remaining,
+        state:
+            item.isDone ? AppRoutePointState.done : AppRoutePointState.remaining,
         number: item.number,
         size: AppSizes.avatar,
       ),
@@ -46,14 +33,14 @@ class _TechCleaningItemRowWidgetState extends State<TechCleaningItemRowWidget> {
           ? AppStatusChip(
               icon: AppIcons.clock,
               label: LocaleKeys.techCleaningPostponed.tr())
-          : _isDone
+          : item.isDone
               ? AppStatusChip(
                   icon: AppIcons.check,
                   label: LocaleKeys.techCleaningMarkDone.tr())
               : AppSmallPillButton(
                   label: LocaleKeys.techCleaningMarkDone.tr(),
                   icon: AppIcons.check,
-                  onPressed: _markDone),
+                  onPressed: onDone ?? () {}),
     );
   }
 }

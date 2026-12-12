@@ -15,11 +15,15 @@ class SecurityReportBody extends StatelessWidget {
       {super.key,
       required this.periods,
       required this.bars,
-      required this.facts});
+      required this.facts,
+      this.selectedIndex = 0,
+      this.onPeriodSelected});
 
   final List<String> periods;
   final List<AppBarChartBarData> bars;
   final List<AppFactData> facts;
+  final int selectedIndex;
+  final ValueChanged<int>? onPeriodSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +32,10 @@ class SecurityReportBody extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppSelectableSegmentedControl(labels: periods),
+          AppSelectableSegmentedControl(
+              labels: periods,
+              initialIndex: selectedIndex,
+              onSelected: onPeriodSelected),
           Gap.h16,
           AppBarChart(
               title: LocaleKeys.securityReportEntriesByHour.tr(), bars: bars),

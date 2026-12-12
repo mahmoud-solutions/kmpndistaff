@@ -14,6 +14,7 @@ import '../../../shift/presentation/helpers/shift_time_formatting.dart';
 import '../../domain/entities/gate_status_entity.dart';
 import '../../domain/entities/security_gate_entity.dart';
 import '../../domain/usecases/get_gates_status.dart';
+import '../helpers/security_call.dart';
 import '../widgets/security_gates/security_gates_body.dart';
 
 /// «البوابات» with a backend (`gates_status`): entries in the last hour
@@ -29,33 +30,41 @@ class StaffSecurityGatesScreen extends StatelessWidget {
           (compoundId) => serviceLocator<GetGatesStatus>()(compoundId)),
       backRow: backRow,
       refreshEvery: const Duration(minutes: 1),
-      builder: (context, gates, reload) => AppScaffold(
-        backRow: backRow,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SecurityGatesBody(gates: [
-              for (final gate in gates)
-                SecurityGateEntity(
-                  name: gate.name,
-                  officerName: '',
-                  scannerState: gate.lastBundleAt == null
-                      ? LocaleKeys.securityBackendScannerNever.tr()
-                      : LocaleKeys.securityBackendScannerUpdated.tr(namedArgs: {
-                          'time': formatClock(clockOf(gate.lastBundleAt!)),
-                        }),
-                  entriesLastHour: gate.entriesLastHour,
-                ),
-            ]),
-            if (gates.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.doorOpen,
-                title: LocaleKeys.securityBackendNoGates.tr(),
-                line: '',
+      builder: (context, gates, reload) {
+        final rows = [
+          for (final gate in gates)
+            SecurityGateEntity(
+              name: gate.name,
+              officerName: gate.officerName ??
+                  LocaleKeys.securityGatesNoOfficer.tr(),
+              scannerState: gate.lastBundleAt == null
+                  ? LocaleKeys.securityBackendScannerNever.tr()
+                  : LocaleKeys.securityBackendScannerUpdated.tr(namedArgs: {
+                      'time': formatClock(clockOf(gate.lastBundleAt!)),
+                    }),
+              entriesLastHour: gate.entriesLastHour,
+            ),
+        ];
+        return AppScaffold(
+          backRow: backRow,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SecurityGatesBody(
+                gates: rows,
+                onCallPressed: (row) => callSecurityContact(
+                    context, gates[rows.indexOf(row)].officerPhone),
               ),
-          ],
-        ),
-      ),
+              if (gates.isEmpty)
+                AppStatusBody.message(
+                  icon: AppIcons.doorOpen,
+                  title: LocaleKeys.securityBackendNoGates.tr(),
+                  line: '',
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

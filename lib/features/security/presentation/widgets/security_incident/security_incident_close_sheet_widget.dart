@@ -13,10 +13,22 @@ import '../../../../../core/widgets/app_selectable_chip_wrap.dart';
 
 class SecurityIncidentCloseSheetWidget extends StatelessWidget {
   const SecurityIncidentCloseSheetWidget(
-      {super.key, this.onClosePressed, this.onCancelPressed});
+      {super.key,
+      this.onClosePressed,
+      this.onCancelPressed,
+      this.line,
+      this.outcomes,
+      this.onOutcomeSelected,
+      this.noteController,
+      this.isBusy = false});
 
   final VoidCallback? onClosePressed;
   final VoidCallback? onCancelPressed;
+  final String? line;
+  final List<String>? outcomes;
+  final ValueChanged<int>? onOutcomeSelected;
+  final TextEditingController? noteController;
+  final bool isBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -28,27 +40,31 @@ class SecurityIncidentCloseSheetWidget extends StatelessWidget {
         Text(LocaleKeys.securityIncidentClose.tr(),
             style: AppTextStyles.section.tint(palette.text)),
         Gap.h4,
-        Text(LocaleKeys.securityIncidentCloseLine.tr(),
+        Text(line ?? LocaleKeys.securityIncidentCloseLine.tr(),
             style: AppTextStyles.secondary.tint(palette.textSecondary)),
         Gap.h16,
         AppSelectableChipWrap(
           isOutlined: true,
-          labels: [
-            LocaleKeys.securityIncidentOutcomeTowed.tr(),
-            LocaleKeys.securityIncidentOutcomeOwner.tr(),
-            LocaleKeys.securityIncidentOutcomeFalse.tr(),
-          ],
+          labels: outcomes ??
+              [
+                LocaleKeys.securityIncidentOutcomeTowed.tr(),
+                LocaleKeys.securityIncidentOutcomeOwner.tr(),
+                LocaleKeys.securityIncidentOutcomeFalse.tr(),
+              ],
+          onSelected: onOutcomeSelected,
         ),
         Gap.h16,
         AppNoteField(
           label: LocaleKeys.securityIncidentNote.tr(),
           hint: LocaleKeys.securityIncidentNoteHint.tr(),
+          controller: noteController,
           isOnCard: true,
         ),
         Gap.h20,
         AppPrimaryButton(
           label: LocaleKeys.securityIncidentClose.tr(),
           icon: AppIcons.circleCheck,
+          isLoading: isBusy,
           onPressed: onClosePressed,
         ),
         Gap.h8,

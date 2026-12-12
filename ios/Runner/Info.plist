@@ -80,6 +80,10 @@
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>الكاميرا بتستخدم لمسح كود التصريح على البوابة.</string>
+	<string>الكاميرا بتستخدم لمسح كود التصريح على البوابة وتصوير البلاغات.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>الميكروفون بيستخدم لتسجيل رسالة صوتية عند تسليم الوردية.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>الصور بتستخدم لإرفاق صورة مع البلاغ.</string>
 </dict>
 </plist>

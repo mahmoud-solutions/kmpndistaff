@@ -6,6 +6,8 @@ class GateStatusEntity extends Equatable {
     required this.name,
     this.entriesLastHour = 0,
     this.lastBundleAt,
+    this.officerName,
+    this.officerPhone,
   });
 
   final String name;
@@ -13,7 +15,10 @@ class GateStatusEntity extends Equatable {
 
   /// When the gate's scanner last downloaded its offline bundle.
   final DateTime? lastBundleAt;
+  final String? officerName;
+  final String? officerPhone;
 
   @override
-  List<Object?> get props => [name, entriesLastHour, lastBundleAt];
+  List<Object?> get props =>
+      [name, entriesLastHour, lastBundleAt, officerName, officerPhone];
 }

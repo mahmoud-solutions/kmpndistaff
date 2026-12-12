@@ -8,7 +8,6 @@ import '../../../../core/roles/staff_role.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_scaffold.dart';
-import '../../../../core/widgets/app_surface_scope.dart';
 import '../../../auth/presentation/navigation/staff_entry_navigation.dart';
 import '../widgets/staff_more/staff_more_body.dart';
 
@@ -34,7 +33,6 @@ class StaffMoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppScaffold(
-      surface: AppSurface.dark,
       hasTabBar: true,
       body: StaffMoreBody(
         onBreakPressed: () => context.push(AppRoutes.breakFor(role)),

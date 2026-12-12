@@ -15,8 +15,6 @@ import '../backend/gate_backend_context.dart';
 import '../backend/gate_backend_texts.dart';
 import '../widgets/gate_shift_log/gate_shift_log_body.dart';
 
-/// «سجل الوردية» with a backend: `gate_log` of the gate since the shift
-/// started (or since midnight), newest first.
 class StaffGateShiftLogScreen extends StatelessWidget {
   const StaffGateShiftLogScreen({super.key});
 

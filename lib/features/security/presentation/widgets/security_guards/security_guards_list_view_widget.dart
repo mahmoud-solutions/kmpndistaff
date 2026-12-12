@@ -12,11 +12,15 @@ class SecurityGuardsListViewWidget extends StatelessWidget {
       {super.key,
       required this.filters,
       required this.guards,
+      this.selectedIndex = 0,
       this.onGuardPressed,
       this.onFilterChanged});
 
   final List<String> filters;
   final List<SecurityGuardEntity> guards;
+
+  /// The chip shown as chosen (the black one).
+  final int selectedIndex;
   final ValueChanged<SecurityGuardEntity>? onGuardPressed;
   final ValueChanged<int>? onFilterChanged;
 
@@ -26,7 +30,9 @@ class SecurityGuardsListViewWidget extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppSelectableFilterChipRow(
-            labels: filters, onSelected: onFilterChanged),
+            labels: filters,
+            initialIndex: selectedIndex,
+            onSelected: onFilterChanged),
         Gap.h12,
         Padding(
           padding: AppSpace.screenHorizontal,

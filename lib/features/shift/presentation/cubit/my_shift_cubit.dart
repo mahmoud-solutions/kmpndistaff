@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/errors/failures.dart';
+import '../../../../core/media/voice_note.dart';
 import '../../../auth/presentation/cubit/staff_session_cubit.dart';
 import '../../../auth/presentation/cubit/staff_session_state.dart';
 import '../../domain/entities/break_kind.dart';
@@ -171,7 +172,7 @@ class MyShiftCubit extends Cubit<MyShiftState> {
   }
 
   /// Hands over with an optional [note] for the next person.
-  Future<Failure?> endMyShift(String? note) async {
+  Future<Failure?> endMyShift(String? note, {VoiceNote? voiceNote}) async {
     final sessionId = state.runningSessionId;
     if (sessionId == null) {
       return const BusinessRuleFailure(code: 'shift_not_running');
@@ -179,7 +180,12 @@ class MyShiftCubit extends Cubit<MyShiftState> {
     if (state.isSubmitting) return null;
     emit(state.copyWith(isSubmitting: true));
     final result = await _endMyShift(
-      EndMyShiftParams(sessionId: sessionId, note: note),
+      EndMyShiftParams(
+        sessionId: sessionId,
+        note: note,
+        compoundId: _compoundId,
+        voiceNote: voiceNote,
+      ),
     );
     if (isClosed) return null;
     return result.match<Failure?>(

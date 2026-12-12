@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/network/edge_function_client.dart';
 import '../../../../core/network/rpc_client.dart';
+import '../../../../core/network/storage_files.dart';
 import '../../../../core/utils/json_x.dart';
 import '../../domain/entities/gate_courier_entities.dart';
 import '../../domain/entities/gate_expected_pass_entity.dart';
@@ -20,10 +23,13 @@ import '../../domain/entities/gate_patrol_result.dart';
 
 /// Sections W3-01, W3-04 to W3-07 of the API guide (the gate officer).
 class GateRemoteDataSourceImpl implements GateRemoteDataSource {
-  GateRemoteDataSourceImpl(this._rpc, this._functions);
+  GateRemoteDataSourceImpl(this._rpc, this._functions, [this._storage]);
 
   final RpcClient _rpc;
   final EdgeFunctionClient _functions;
+
+  /// Needed only to upload incident photos.
+  final StorageFiles? _storage;
 
   /// Scan ids and walk-in ids are made by the app (idempotency keys).
   static String _newId() => const Uuid().v7();
@@ -266,7 +272,22 @@ class GateRemoteDataSourceImpl implements GateRemoteDataSource {
     required String place,
     String? description,
     int? gateId,
+    List<Uint8List> photos = const [],
   }) async {
+    // gate-captures/{compound}/incidents/{uuid}.jpg (security staff only).
+    final storage = _storage;
+    if (photos.isNotEmpty && storage == null) {
+      throw StateError('reportIncident: no storage to upload photos');
+    }
+    final photoPaths = <String>[
+      for (final bytes in photos)
+        await storage!.upload(
+          bucket: StorageFiles.gateCaptures,
+          path: '$compoundId/incidents/${const Uuid().v4()}.jpg',
+          bytes: bytes,
+          contentType: 'image/jpeg',
+        ),
+    ];
     final json = await _rpc.callRpcFunctionReturningObject('report_incident', {
       'p_client_id': _newId(),
       'p_compound_id': compoundId,
@@ -274,6 +295,7 @@ class GateRemoteDataSourceImpl implements GateRemoteDataSource {
       'p_place': place,
       'p_description': description,
       'p_gate_id': gateId,
+      if (photoPaths.isNotEmpty) 'p_photo_paths': photoPaths,
     });
     final incidentId = json?.readIntOrNull('incident_id');
     if (incidentId == null) {

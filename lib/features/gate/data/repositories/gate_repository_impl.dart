@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../../core/result/result.dart';
 import '../../domain/entities/gate_courier_entities.dart';
 import '../../domain/entities/gate_expected_pass_entity.dart';
@@ -142,13 +144,15 @@ class GateRepositoryImpl implements GateRepository {
           required GateIncidentType type,
           required String place,
           String? description,
-          int? gateId}) =>
+          int? gateId,
+          List<Uint8List> photos = const []}) =>
       runAndCatchFailure(() => _remote.reportIncident(
           compoundId: compoundId,
           type: type,
           place: place,
           description: description,
-          gateId: gateId));
+          gateId: gateId,
+          photos: photos));
 
   @override
   ResultFuture<GatePatrolProgressEntity> startPatrol(String routeKey) =>

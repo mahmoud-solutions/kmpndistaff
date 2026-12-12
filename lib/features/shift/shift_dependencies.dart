@@ -1,5 +1,6 @@
 import '../../core/di/service_locator.dart';
 import '../../core/network/rpc_client.dart';
+import '../../core/network/storage_files.dart';
 import '../auth/presentation/cubit/staff_session_cubit.dart';
 import 'data/datasources/shift_local_data_source.dart';
 import 'data/datasources/shift_remote_data_source.dart';
@@ -19,7 +20,10 @@ void registerShiftFeature() {
   serviceLocator
     // data
     ..registerLazySingleton<ShiftRemoteDataSource>(
-      () => ShiftRemoteDataSourceImpl(serviceLocator<RpcClient>()),
+      () => ShiftRemoteDataSourceImpl(
+        serviceLocator<RpcClient>(),
+        serviceLocator<StorageFiles>(),
+      ),
     )
     ..registerLazySingleton<ShiftLocalDataSource>(ShiftLocalDataSourceImpl.new)
     ..registerLazySingleton<ShiftRepository>(

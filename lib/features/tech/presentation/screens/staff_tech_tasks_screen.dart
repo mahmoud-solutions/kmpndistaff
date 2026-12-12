@@ -65,7 +65,7 @@ class StaffTechTasksScreen extends StatelessWidget {
             line: LocaleKeys.techAvailabilityShiftOverLine.tr(),
           ),
         ],
-        line: LocaleKeys.techSampleAvailabilityLine.tr(),
+        line: LocaleKeys.techAvailabilityTransferLine.tr(),
         onReasonChanged: (index) => selectedReason = index,
         onStopPressed: () async {
           Navigator.pop(sheetContext);

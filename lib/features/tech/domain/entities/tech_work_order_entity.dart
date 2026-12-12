@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'tech_cleaning_item_entity.dart';
+
 /// The states of a work order (`ops.work_order_status`).
 enum WorkOrderStatus {
   newOrder,
@@ -48,6 +50,7 @@ class TechWorkOrderEntity extends Equatable {
     this.residentPhone,
     this.allowsEntryWhenAway,
     this.reference,
+    this.cleaningItems = const [],
   });
 
   final String id;
@@ -76,6 +79,7 @@ class TechWorkOrderEntity extends Equatable {
   /// when nobody is home (`allow_entry_when_away` of `task_detail`).
   final bool? allowsEntryWhenAway;
   final String? reference;
+  final List<TechCleaningItemEntity> cleaningItems;
 
   TechWorkOrderEntity withDetail({
     String? residentName,
@@ -84,6 +88,7 @@ class TechWorkOrderEntity extends Equatable {
     String? reference,
     String? description,
     String? place,
+    List<TechCleaningItemEntity>? cleaningItems,
   }) =>
       TechWorkOrderEntity(
         id: id,
@@ -103,6 +108,7 @@ class TechWorkOrderEntity extends Equatable {
         residentPhone: residentPhone ?? this.residentPhone,
         allowsEntryWhenAway: allowsEntryWhenAway ?? this.allowsEntryWhenAway,
         reference: reference ?? this.reference,
+        cleaningItems: cleaningItems ?? this.cleaningItems,
       );
 
   @override

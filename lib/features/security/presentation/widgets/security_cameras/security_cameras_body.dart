@@ -18,11 +18,15 @@ class SecurityCamerasBody extends StatelessWidget {
     required this.stoppedSince,
     required this.cameras,
     this.onOpenPressed,
+    this.selectedIndex = 0,
+    this.onFilterSelected,
   });
 
   final List<String> filters;
-  final String stoppedCameraName;
+  final String? stoppedCameraName;
   final String stoppedSince;
+  final int selectedIndex;
+  final ValueChanged<int>? onFilterSelected;
   final List<SecurityCameraEntity> cameras;
   final ValueChanged<SecurityCameraEntity>? onOpenPressed;
 
@@ -31,17 +35,21 @@ class SecurityCamerasBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppSelectableFilterChipRow(labels: filters),
+        AppSelectableFilterChipRow(
+            labels: filters,
+            initialIndex: selectedIndex,
+            onSelected: onFilterSelected),
         Gap.h12,
         Padding(
           padding: AppSpace.screenHorizontal,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (stoppedCameraName case final stoppedName?)
               AppDarkNoticeRow(
                 icon: AppIcons.videoOff,
                 title: LocaleKeys.securityCamerasStoppedTitle
-                    .tr(namedArgs: {'name': stoppedCameraName}),
+                    .tr(namedArgs: {'name': stoppedName}),
                 line: LocaleKeys.securityCamerasStoppedLine
                     .tr(namedArgs: {'time': formatClock(stoppedSince)}),
               ),

@@ -11,11 +11,12 @@ import '../theme/app_icons.dart';
 import 'app_pinned_actions.dart';
 import 'app_primary_button.dart';
 import 'app_scaffold.dart';
+import 'app_skeleton_body.dart';
 import 'app_status_body.dart';
 import 'app_surface_scope.dart';
 
 /// Reads a screen's data from the backend, then builds the screen with it.
-/// While reading it shows a spinner, and on failure the reason with
+/// While reading it shows a skeleton of the screen, and on failure the reason with
 /// «إعادة المحاولة», inside the same scaffold frame ([backRow], [surface]).
 ///
 /// [builder] gets the data and `reload` (to call after an action).
@@ -61,7 +62,7 @@ class AppLoadView<T> extends StatelessWidget {
             surface: surface,
             hasTabBar: hasTabBar,
             body: failure == null
-                ? const AppStatusBody.loading()
+                ? AppSkeletonBody(showsHeader: backRow == null)
                 : AppStatusBody.message(
                     icon: AppIcons.wifiOff,
                     title: LocaleKeys.commonLoadFailed.tr(),

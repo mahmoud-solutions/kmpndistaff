@@ -344,6 +344,10 @@ abstract final class LocaleKeys {
       'security.guards.notOnMapTitle';
   static const String securityGuardsNotOnMapLine =
       'security.guards.notOnMapLine';
+  static const String securityGuardsEmptyAll = 'security.guards.emptyAll';
+  static const String securityGuardsEmptyGates = 'security.guards.emptyGates';
+  static const String securityGuardsEmptyPatrol = 'security.guards.emptyPatrol';
+  static const String securityGuardsEmptyBreak = 'security.guards.emptyBreak';
   static const String securityGuardTitle = 'security.guard.title';
   static const String securityGuardOnPatrol = 'security.guard.onPatrol';
   static const String securityGuardShift = 'security.guard.shift';
@@ -2648,6 +2652,7 @@ abstract final class LocaleKeys {
       'security.backend.staffNumber';
   static const String securityBackendOnBreak = 'security.backend.onBreak';
   static const String securityBackendOnDuty = 'security.backend.onDuty';
+  static const String securityBackendNotStarted = 'security.backend.notStarted';
   static const String plannerBackendDecisionsTitle =
       'planner.backend.decisionsTitle';
   static const String plannerBackendDecisionsLine =
@@ -2896,4 +2901,67 @@ abstract final class LocaleKeys {
   static const String adminBackendPostLabel = 'admin.backend.postLabel';
   static const String adminBackendTradeLabel = 'admin.backend.tradeLabel';
   static const String adminBackendStatusLabel = 'admin.backend.statusLabel';
+  static const String gateBackendSearchResident = 'gate.backend.searchResident';
+  static const String gateBackendSendHintNoResident =
+      'gate.backend.sendHintNoResident';
+  static const String gateBackendPhoneHidden = 'gate.backend.phoneHidden';
+  static const String gateBackendNoPhone = 'gate.backend.noPhone';
+  static const String gateBackendCallFailed = 'gate.backend.callFailed';
+  static const String commonAm = 'common.am';
+  static const String commonPm = 'common.pm';
+  static const String gateMorePatrolLineBackend = 'gate.more.patrolLineBackend';
+  static const String gateMoreStartBreakLineBackend =
+      'gate.more.startBreakLineBackend';
+  static const String gateMoreHandoverLineBackend =
+      'gate.more.handoverLineBackend';
+  static const String gateReportAttachAnother = 'gate.report.attachAnother';
+  static const String gateReportPhotosCount = 'gate.report.photosCount';
+  static const String gateReportPhotoLimit = 'gate.report.photoLimit';
+  static const String gateReportPhotoFailed = 'gate.report.photoFailed';
+  static const String gateReportRemovePhoto = 'gate.report.removePhoto';
+  static const String commonVoiceTitle = 'common.voice.title';
+  static const String commonVoiceRecord = 'common.voice.record';
+  static const String commonVoiceRecording = 'common.voice.recording';
+  static const String commonVoiceStop = 'common.voice.stop';
+  static const String commonVoicePlay = 'common.voice.play';
+  static const String commonVoiceDelete = 'common.voice.delete';
+  static const String commonVoiceMicDenied = 'common.voice.micDenied';
+  static const String commonVoiceRecordFailed = 'common.voice.recordFailed';
+  static const String commonVoicePlayFailed = 'common.voice.playFailed';
+  static const String commonVoiceMaxLength = 'common.voice.maxLength';
+  static const String shiftEndNotYet = 'shift.endNotYet';
+  static const String securityTypesSecurity = 'security.types.security';
+  static const String securityTypesSafety = 'security.types.safety';
+  static const String securityTypesDamage = 'security.types.damage';
+  static const String securityTypesFireRisk = 'security.types.fireRisk';
+  static const String securityTypesOtherProblem = 'security.types.otherProblem';
+  static const String securityTypesParking = 'security.types.parking';
+  static const String securityTypesSuspiciousPerson = 'security.types.suspiciousPerson';
+  static const String securityTypesNoise = 'security.types.noise';
+  static const String securityTypesVehicleReport = 'security.types.vehicleReport';
+  static const String securityTypesEmergencyAccess = 'security.types.emergencyAccess';
+  static const String securityIncidentCloseQuestion = 'security.incident.closeQuestion';
+  static const String securityIncidentOutcomeSolved = 'security.incident.outcomeSolved';
+  static const String securityIncidentOutcomeNotSolved = 'security.incident.outcomeNotSolved';
+  static const String securityIncidentNoPhotos = 'security.incident.noPhotos';
+  static const String securityIncidentPhotosCount = 'security.incident.photosCount';
+  static const String securityIncidentDetails = 'security.incident.details';
+  static const String securityIncidentGate = 'security.incident.gate';
+  static const String securityIncidentPoint = 'security.incident.point';
+  static const String securityIncidentOutcome = 'security.incident.outcome';
+  static const String securityIncidentClosedDone = 'security.incident.closedDone';
+  static const String securityIncidentUnknownReporter = 'security.incident.unknownReporter';
+  static const String securityIncidentUrgent = 'security.incident.urgent';
+  static const String securityIncidentsEmptyOpen = 'security.incidents.emptyOpen';
+  static const String securityIncidentsEmptyClosed = 'security.incidents.emptyClosed';
+  static const String securityCamerasMaintenance = 'security.cameras.maintenance';
+  static const String securityCamerasEmpty = 'security.cameras.empty';
+  static const String securityCamerasFilterOther = 'security.cameras.filterOther';
+  static const String securityGatesNoOfficer = 'security.gates.noOfficer';
+  static const String securityGatesOfficerLate = 'security.gates.officerLate';
+  static const String securityPatrolsRouteNight = 'security.patrols.routeNight';
+  static const String securityPatrolsRouteOther = 'security.patrols.routeOther';
+  static const String securityReportFactRefusals = 'security.report.factRefusals';
+  static const String securityReportFactShifts = 'security.report.factShifts';
+  static const String techAvailabilityTransferLine = 'tech.availability.transferLine';
 }

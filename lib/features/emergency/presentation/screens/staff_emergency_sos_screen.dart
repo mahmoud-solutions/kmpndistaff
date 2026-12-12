@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/helpers/call_contact.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
 import '../../../../core/theme/app_icons.dart';
@@ -71,6 +72,8 @@ class StaffEmergencySosScreen extends StatelessWidget {
                 number: ltrIsolate('123'),
               ),
             ],
+            onContactPressed: (contact) =>
+                callContact(context, contact.number),
           ),
           pinned: AppPinnedActions(
             secondary: AppSecondaryButton(

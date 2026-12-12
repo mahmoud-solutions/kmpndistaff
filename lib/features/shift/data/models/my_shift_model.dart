@@ -84,9 +84,12 @@ abstract final class MyShiftModel {
       period: ShiftPeriod.fromCodeOrNull(
         nested != null ? _firstString(nested, const ['period']) : null,
       ),
+      audioPath: nested?.readStringOrNull('audio_path'),
+      audioSeconds: nested?.readIntOrNull('audio_seconds'),
     );
     final isEmpty = handover.fromName == null &&
         !handover.hasNote &&
+        !handover.hasVoiceNote &&
         handover.handedOverAt == null;
     return isEmpty ? null : handover;
   }

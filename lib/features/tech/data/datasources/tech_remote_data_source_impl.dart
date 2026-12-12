@@ -2,6 +2,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/network/rpc_client.dart';
 import '../../../../core/utils/json_x.dart';
+import '../../domain/entities/tech_cleaning_item_entity.dart';
 import '../../domain/entities/tech_work_order_entity.dart';
 import 'tech_remote_data_source.dart';
 
@@ -51,11 +52,8 @@ class TechRemoteDataSourceImpl implements TechRemoteDataSource {
     final rows = await rowsFuture;
     final detail = await detailFuture ?? const <String, dynamic>{};
     final row = rows.where((row) => row.readStringOrNull('id') == id);
-    // An order of another day is read from its detail alone.
     final base =
         row.isNotEmpty ? _orderOf(row.first) : _orderOf({...detail, 'id': id});
-    // task_detail: resident_first_name and resident_phone are set only for
-    // orders a resident raised; allow_entry_when_away is a boolean.
     final allowsEntry = detail['allow_entry_when_away'];
     return base.withDetail(
       residentName: detail.readStringOrNull('resident_first_name'),
@@ -63,6 +61,18 @@ class TechRemoteDataSourceImpl implements TechRemoteDataSource {
       allowsEntryWhenAway: allowsEntry is bool ? allowsEntry : null,
       description: detail.readStringOrNull('description'),
       place: detail.readStringOrNull('place'),
+      cleaningItems: [
+        for (final (i, item) in detail.readListOfMaps('cleaning_items').indexed)
+          TechCleaningItemEntity(
+            number: i + 1,
+            index: item.readIntOrNull('item_index') ?? i,
+            title: item.readStringOrNull('item_a') ??
+                item.readStringOrDefault('item_e'),
+            line: '',
+            isDone: item.readStringOrNull('state') == 'done',
+            isPostponed: item.readStringOrNull('state') == 'postponed',
+          ),
+      ],
     );
   }
 

@@ -16,7 +16,8 @@ class GateWalkInFormWidget extends StatefulWidget {
       this.visitorNameController,
       this.noteController,
       this.onChangeResidentPressed,
-      this.onCallResidentPressed});
+      this.onCallResidentPressed,
+      this.isResidentChosen = true});
 
   final GateResidentEntity resident;
   final List<String> previousVisitors;
@@ -26,6 +27,9 @@ class GateWalkInFormWidget extends StatefulWidget {
   final TextEditingController? noteController;
   final VoidCallback? onChangeResidentPressed;
   final VoidCallback? onCallResidentPressed;
+
+  /// Earlier visitors belong to a resident, so they show once one is picked.
+  final bool isResidentChosen;
 
   @override
   State<GateWalkInFormWidget> createState() => _GateWalkInFormWidgetState();
@@ -61,12 +65,16 @@ class _GateWalkInFormWidgetState extends State<GateWalkInFormWidget> {
               visitorNameController: _visitorNameController,
               noteController: widget.noteController,
               onChangeResidentPressed: widget.onChangeResidentPressed,
-              onCallResidentPressed: widget.onCallResidentPressed),
-          AppSectionHeader(
-              title: LocaleKeys.gateWalkInPreviousVisitors
-                  .tr(namedArgs: {'name': widget.resident.name})),
-          GateWalkInPreviousVisitorsWidget(
-              names: widget.previousVisitors, onNameSelected: _fillVisitorName),
+              onCallResidentPressed: widget.onCallResidentPressed,
+              isResidentChosen: widget.isResidentChosen),
+          if (widget.isResidentChosen && widget.previousVisitors.isNotEmpty) ...[
+            AppSectionHeader(
+                title: LocaleKeys.gateWalkInPreviousVisitors
+                    .tr(namedArgs: {'name': widget.resident.name})),
+            GateWalkInPreviousVisitorsWidget(
+                names: widget.previousVisitors,
+                onNameSelected: _fillVisitorName),
+          ],
         ],
       ),
     );

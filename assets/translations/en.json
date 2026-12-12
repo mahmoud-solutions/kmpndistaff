@@ -34,7 +34,21 @@
     "minutesAgo": "{count} min ago",
     "hoursAgo": "{count} h ago",
     "justNow": "just now",
-    "noResults": "No results"
+    "noResults": "No results",
+    "am": "AM",
+    "pm": "PM",
+    "voice": {
+      "title": "Voice note",
+      "record": "Record a voice note",
+      "recording": "Recording {time}",
+      "stop": "Stop",
+      "play": "Play",
+      "delete": "Delete",
+      "micDenied": "Allow microphone access to record a voice note",
+      "recordFailed": "Recording failed, try again",
+      "playFailed": "Could not play the voice note",
+      "maxLength": "Up to two minutes"
+    }
   },
   "errors": {
     "network": "No internet connection. Check it and try again.",
@@ -245,7 +259,8 @@
     "handedOverLine": "Your next shift shows here when it is due",
     "loadFailedTitle": "Couldn't load your shift",
     "reload": "Try again",
-    "handedOverMessage": "Shift handed over"
+    "handedOverMessage": "Shift handed over",
+    "endNotYet": "You can hand over after the shift ends at {time}"
   },
   "breakTime": {
     "title": "Break",
@@ -350,7 +365,9 @@
       "open": "Open {count}",
       "closed": "Closed {count}",
       "reportedBy": "Reported by {name}",
-      "reportedByPlate": "Reported by {name}, plate {plate}"
+      "reportedByPlate": "Reported by {name}, plate {plate}",
+      "emptyOpen": "No open incidents",
+      "emptyClosed": "No closed incidents"
     },
     "incident": {
       "title": "Incident",
@@ -368,7 +385,19 @@
       "outcomeOwner": "We reached the owner",
       "outcomeFalse": "False report",
       "note": "Note, optional",
-      "noteHint": "Add details if needed"
+      "noteHint": "Add details if needed",
+      "closeQuestion": "Was the problem solved?",
+      "outcomeSolved": "Yes, solved",
+      "outcomeNotSolved": "No, not solved",
+      "noPhotos": "No photos",
+      "photosCount": "{count} photos",
+      "details": "Details",
+      "gate": "Gate",
+      "point": "Patrol point",
+      "outcome": "Outcome",
+      "closedDone": "The incident was closed",
+      "unknownReporter": "Unknown",
+      "urgent": "Urgent"
     },
     "newIncident": {
       "title": "New incident",
@@ -400,7 +429,9 @@
       "now": "Now",
       "startedLine": "{name}, started {time}",
       "completedLine": "Completed {done} of {total}",
-      "scheduled": "Scheduled"
+      "scheduled": "Scheduled",
+      "routeNight": "Night patrol",
+      "routeOther": "{name} patrol"
     },
     "patrol": {
       "list": "List",
@@ -420,7 +451,11 @@
       "filterPatrol": "On patrol {count}",
       "filterBreak": "On break {count}",
       "notOnMapTitle": "{name} isn't on the map",
-      "notOnMapLine": "Hasn't checked in yet"
+      "notOnMapLine": "Hasn't checked in yet",
+      "emptyAll": "No guards on shift now",
+      "emptyGates": "No guards at the gates",
+      "emptyPatrol": "No patrols now",
+      "emptyBreak": "Nobody is on break"
     },
     "guard": {
       "title": "Guard",
@@ -435,7 +470,9 @@
       "title": "Gates",
       "scanner": "Scanner",
       "entriesLastHour": "Entries in the last hour",
-      "scannerOk": "Working"
+      "scannerOk": "Working",
+      "noOfficer": "No guard now",
+      "officerLate": "{name}, has not started"
     },
     "handovers": {
       "title": "Shift handovers",
@@ -464,7 +501,10 @@
       "keptDays": "Kept for the last {count} days",
       "aMinuteAgo": "A minute ago",
       "saveSnapshot": "Save a snapshot",
-      "requestRecording": "Request a recording"
+      "requestRecording": "Request a recording",
+      "maintenance": "In maintenance",
+      "empty": "No cameras here",
+      "filterOther": "Other"
     },
     "recording": {
       "title": "Recording request",
@@ -486,7 +526,9 @@
       "factIncidents": "incidents, {closed} closed",
       "factPatrols": "completed patrols",
       "factGuards": "guards checked in",
-      "download": "Download the report"
+      "download": "Download the report",
+      "factRefusals": "Gate refusals",
+      "factShifts": "Shifts started"
     },
     "sample": {
       "abandonedCar": "Car left at gate 2",
@@ -576,7 +618,20 @@
       "noPatrols": "No patrols today",
       "incidentReported": "Incident reported (#{id})",
       "placeRequired": "Enter the incident location",
-      "pointIndex": "Point {number}"
+      "pointIndex": "Point {number}",
+      "notStarted": "Has not started"
+    },
+    "types": {
+      "security": "Security",
+      "safety": "Safety",
+      "damage": "Damage",
+      "fireRisk": "Fire",
+      "otherProblem": "Other",
+      "parking": "Parking",
+      "suspiciousPerson": "Suspicious person",
+      "noise": "Noise",
+      "vehicleReport": "Vehicle report",
+      "emergencyAccess": "Emergency access"
     }
   },
   "emergency": {
@@ -704,7 +759,8 @@
       "outsideLine": "Buying parts or a delivery",
       "shiftOver": "My shift is over",
       "shiftOverLine": "Until the next shift",
-      "stop": "Stop receiving tasks"
+      "stop": "Stop receiving tasks",
+      "transferLine": "Your new tasks go to another technician of the same trade"
     },
     "task": {
       "title": "Task",
@@ -1115,7 +1171,12 @@
       "descriptionHint": "Write briefly what you saw",
       "attachPhoto": "Attach a photo",
       "hint": "The report goes straight to the security supervisor {name}",
-      "send": "Send the report"
+      "send": "Send the report",
+      "attachAnother": "Attach another photo",
+      "photosCount": "{count} of 3 photos",
+      "photoLimit": "You can attach up to 3 photos",
+      "photoFailed": "Could not open the camera or photos",
+      "removePhoto": "Remove photo"
     },
     "alert": {
       "ambulanceTitle": "Ambulance on the way",
@@ -1165,7 +1226,10 @@
       "startBreak": "Start a break",
       "startBreakLine": "15 minutes, {name} covers you",
       "handover": "Shift handover",
-      "handoverLine": "To {name} at {time}"
+      "handoverLine": "To {name} at {time}",
+      "patrolLineBackend": "Scan the patrol points in order",
+      "startBreakLineBackend": "A colleague covers the gate during your break",
+      "handoverLineBackend": "Hand your notes to the next shift at {time}"
     },
     "sample": {
       "coverName": "Emad Yehia",
@@ -1319,7 +1383,12 @@
       "courierExitDone": "Courier exit recorded",
       "courierDeliveriesCount": "{count} deliveries",
       "noExpectedCouriers": "No expected couriers right now",
-      "otherCarsToday": "Other cars today"
+      "otherCarsToday": "Other cars today",
+      "searchResident": "Search for the resident",
+      "sendHintNoResident": "Choose the resident so the request reaches their phone",
+      "phoneHidden": "The resident's number is not available to the gate officer yet",
+      "noPhone": "This resident has no phone number",
+      "callFailed": "Could not open the phone app"
     },
     "reasons": {
       "expired": "The pass has expired",

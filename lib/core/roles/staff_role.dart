@@ -37,8 +37,6 @@ enum StaffRole {
           labelKey: LocaleKeys.tabsExpected,
           icon: AppIcons.calendarClock,
           segment: 'expected'),
-      RoleTabData(
-          labelKey: LocaleKeys.tabsLog, icon: AppIcons.history, segment: 'log'),
       _moreTab,
     ],
   ),

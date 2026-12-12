@@ -29,7 +29,7 @@ class GatePatrolScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final point = _point;
     return AppScaffold(
-      surface: AppSurface.dark,
+      surface: AppSurface.light,
       backRow: AppBackRow(
         title: LocaleKeys.gatePatrolTitle.tr(),
         trailingAction: GatePatrolProgressChipWidget(

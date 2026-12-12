@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
 
@@ -16,12 +18,18 @@ class GateReportIssueBody extends StatelessWidget {
     required this.issues,
     this.onIssueChanged,
     this.descriptionController,
+    this.photos = const [],
+    this.onAttachPhotoPressed,
+    this.onRemovePhoto,
   });
 
   final String locationName;
   final List<AppChoiceData> issues;
   final ValueChanged<int>? onIssueChanged;
   final TextEditingController? descriptionController;
+  final List<Uint8List> photos;
+  final VoidCallback? onAttachPhotoPressed;
+  final ValueChanged<int>? onRemovePhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -36,6 +44,9 @@ class GateReportIssueBody extends StatelessWidget {
           Gap.h12,
           GateReportIssueDetailsCardWidget(
             descriptionController: descriptionController,
+            photos: photos,
+            onAttachPhotoPressed: onAttachPhotoPressed,
+            onRemovePhoto: onRemovePhoto,
           ),
         ],
       ),

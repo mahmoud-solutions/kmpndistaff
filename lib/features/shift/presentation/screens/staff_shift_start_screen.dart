@@ -160,7 +160,13 @@ class _StaffShiftStartScreenState extends State<StaffShiftStartScreen> {
       fromName: fromName,
       shiftName: shiftPeriodName(previous.period),
       handedOverAt: handedOverAt == null ? '--:--' : clockOf(handedOverAt),
-      note: previous.hasNote ? previous.note! : LocaleKeys.shiftNoNote.tr(),
+      note: previous.hasNote
+          ? previous.note!
+          : previous.hasVoiceNote
+              ? ''
+              : LocaleKeys.shiftNoNote.tr(),
+      audioPath: previous.hasVoiceNote ? previous.audioPath : null,
+      audioSeconds: previous.audioSeconds,
     );
   }
 

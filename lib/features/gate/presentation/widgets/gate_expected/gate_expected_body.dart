@@ -16,6 +16,8 @@ class GateExpectedBody extends StatelessWidget {
     this.onUpcomingPressed,
     this.onUpcomingLongPressed,
     this.onTruckPressed,
+    this.initialFilterIndex = 0,
+    this.onFilterSelected,
   });
 
   final List<String> filters;
@@ -24,6 +26,8 @@ class GateExpectedBody extends StatelessWidget {
   final ValueChanged<int>? onUpcomingPressed;
   final ValueChanged<int>? onUpcomingLongPressed;
   final ValueChanged<int>? onTruckPressed;
+  final int initialFilterIndex;
+  final ValueChanged<int>? onFilterSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +37,11 @@ class GateExpectedBody extends StatelessWidget {
         AppPageHeader(
             title: LocaleKeys.gateExpectedTitle.tr(),
             subtitle: LocaleKeys.gateExpectedSubtitle.tr()),
-        AppSelectableFilterChipRow(labels: filters),
+        AppSelectableFilterChipRow(
+            key: ValueKey('filter-$initialFilterIndex'),
+            labels: filters,
+            initialIndex: initialFilterIndex,
+            onSelected: onFilterSelected),
         GateExpectedSectionWidget(
           title: LocaleKeys.gateExpectedSoonSection.tr(),
           visits: upcomingVisits,

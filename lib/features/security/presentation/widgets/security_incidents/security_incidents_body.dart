@@ -17,12 +17,16 @@ class SecurityIncidentsBody extends StatelessWidget {
     required this.incidents,
     this.onNewIncidentPressed,
     this.onIncidentPressed,
+    this.selectedIndex = 0,
+    this.onFilterSelected,
   });
 
   final List<String> filters;
   final List<SecurityIncidentEntity> incidents;
   final VoidCallback? onNewIncidentPressed;
   final ValueChanged<SecurityIncidentEntity>? onIncidentPressed;
+  final int selectedIndex;
+  final ValueChanged<int>? onFilterSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +48,10 @@ class SecurityIncidentsBody extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppSelectableSegmentedControl(labels: filters),
+              AppSelectableSegmentedControl(
+                  labels: filters,
+                  initialIndex: selectedIndex,
+                  onSelected: onFilterSelected),
               Gap.h16,
               SecurityIncidentsListWidget(
                   incidents: incidents, onIncidentPressed: onIncidentPressed),

@@ -19,6 +19,7 @@ class SecurityHomeBody extends StatelessWidget {
     required this.patrolTotalCount,
     required this.incidents,
     this.lateGuard,
+    this.onLateGuardCallPressed,
     this.onOpenIncidentsPressed,
     this.onPatrolPressed,
     this.onViewAllPressed,
@@ -36,6 +37,7 @@ class SecurityHomeBody extends StatelessWidget {
 
   /// Hidden when nobody is late.
   final SecurityLateGuardEntity? lateGuard;
+  final VoidCallback? onLateGuardCallPressed;
   final VoidCallback? onOpenIncidentsPressed;
   final VoidCallback? onPatrolPressed;
   final VoidCallback? onViewAllPressed;
@@ -71,7 +73,8 @@ class SecurityHomeBody extends StatelessWidget {
               ),
               if (lateGuard case final guard?) ...[
                 Gap.h12,
-                SecurityHomeLateGuardCardWidget(guard: guard),
+                SecurityHomeLateGuardCardWidget(
+                    guard: guard, onCallPressed: onLateGuardCallPressed),
               ],
             ],
           ),

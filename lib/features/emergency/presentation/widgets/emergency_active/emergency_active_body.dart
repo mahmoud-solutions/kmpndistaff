@@ -18,6 +18,7 @@ class EmergencyActiveBody extends StatelessWidget {
     required this.facts,
     required this.pendingGateName,
     required this.pendingOfficerName,
+    this.onPendingCallPressed,
   });
 
   final String timeLabel;
@@ -25,6 +26,7 @@ class EmergencyActiveBody extends StatelessWidget {
   final List<AppInfoLineData> facts;
   final String pendingGateName;
   final String pendingOfficerName;
+  final VoidCallback? onPendingCallPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +51,7 @@ class EmergencyActiveBody extends StatelessWidget {
               title: LocaleKeys.emergencyActiveNotReceived
                   .tr(namedArgs: {'gate': pendingGateName}),
               line: pendingOfficerName,
+              onCallPressed: onPendingCallPressed,
             ),
           ],
         ],

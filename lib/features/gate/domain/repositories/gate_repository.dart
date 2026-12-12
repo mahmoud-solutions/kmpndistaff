@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../../core/result/result.dart';
 import '../entities/gate_courier_entities.dart';
 import '../entities/gate_expected_pass_entity.dart';
@@ -98,7 +100,8 @@ abstract interface class GateRepository {
       required GateIncidentType type,
       required String place,
       String? description,
-      int? gateId});
+      int? gateId,
+      List<Uint8List> photos = const []});
 
   /// start_patrol (or the run already going) and its progress.
   ResultFuture<GatePatrolProgressEntity> startPatrol(String routeKey);

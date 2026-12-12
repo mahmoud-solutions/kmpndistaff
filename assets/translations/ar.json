@@ -34,7 +34,21 @@
     "minutesAgo": "منذ {count} د",
     "hoursAgo": "منذ {count} س",
     "justNow": "الآن",
-    "noResults": "لا توجد نتائج"
+    "noResults": "لا توجد نتائج",
+    "am": "ص",
+    "pm": "م",
+    "voice": {
+      "title": "رسالة صوتية",
+      "record": "تسجيل رسالة صوتية",
+      "recording": "جارٍ التسجيل {time}",
+      "stop": "إيقاف",
+      "play": "تشغيل",
+      "delete": "حذف",
+      "micDenied": "اسمح للتطبيق باستخدام الميكروفون لتسجيل رسالة",
+      "recordFailed": "تعذّر التسجيل، حاول مرة أخرى",
+      "playFailed": "تعذّر تشغيل الرسالة الصوتية",
+      "maxLength": "دقيقتان بحد أقصى"
+    }
   },
   "errors": {
     "network": "لا يوجد اتصال بالإنترنت. تحقق منه وحاول مرة أخرى.",
@@ -245,7 +259,8 @@
     "handedOverLine": "تظهر ورديتك التالية هنا عندما يحين موعدها",
     "loadFailedTitle": "تعذّر تحميل ورديتك",
     "reload": "إعادة المحاولة",
-    "handedOverMessage": "سُلّمت الوردية"
+    "handedOverMessage": "سُلّمت الوردية",
+    "endNotYet": "يمكنك تسليم الوردية بعد انتهاء موعدها الساعة {time}"
   },
   "breakTime": {
     "title": "استراحة",
@@ -350,7 +365,9 @@
       "open": "مفتوحة {count}",
       "closed": "مغلقة {count}",
       "reportedBy": "أبلغ عنه {name}",
-      "reportedByPlate": "أبلغ عنه {name}، لوحة {plate}"
+      "reportedByPlate": "أبلغ عنه {name}، لوحة {plate}",
+      "emptyOpen": "لا توجد بلاغات مفتوحة",
+      "emptyClosed": "لا توجد بلاغات مغلقة"
     },
     "incident": {
       "title": "البلاغ",
@@ -368,7 +385,19 @@
       "outcomeOwner": "تواصلنا مع المالك",
       "outcomeFalse": "بلاغ غير صحيح",
       "note": "ملاحظة، اختيارية",
-      "noteHint": "أضف تفاصيل إن لزم"
+      "noteHint": "أضف تفاصيل إن لزم",
+      "closeQuestion": "هل تم حل المشكلة؟",
+      "outcomeSolved": "نعم، تم الحل",
+      "outcomeNotSolved": "لا، لم يتم الحل",
+      "noPhotos": "لا توجد صور",
+      "photosCount": "{count} صور",
+      "details": "التفاصيل",
+      "gate": "البوابة",
+      "point": "نقطة الجولة",
+      "outcome": "النتيجة",
+      "closedDone": "تم إغلاق البلاغ",
+      "unknownReporter": "غير معروف",
+      "urgent": "عاجل"
     },
     "newIncident": {
       "title": "بلاغ جديد",
@@ -400,7 +429,9 @@
       "now": "الآن",
       "startedLine": "{name}، بدأت {time}",
       "completedLine": "اكتملت {done} من {total}",
-      "scheduled": "مجدولة"
+      "scheduled": "مجدولة",
+      "routeNight": "الجولة الليلية",
+      "routeOther": "جولة {name}"
     },
     "patrol": {
       "list": "القائمة",
@@ -420,7 +451,11 @@
       "filterPatrol": "في جولة {count}",
       "filterBreak": "استراحة {count}",
       "notOnMapTitle": "{name} ليس على الخريطة",
-      "notOnMapLine": "لم يسجّل حضوره بعد"
+      "notOnMapLine": "لم يسجّل حضوره بعد",
+      "emptyAll": "لا يوجد حراس في الوردية الآن",
+      "emptyGates": "لا يوجد حراس على البوابات",
+      "emptyPatrol": "لا توجد جولات الآن",
+      "emptyBreak": "لا توجد استراحة"
     },
     "guard": {
       "title": "الحارس",
@@ -435,7 +470,9 @@
       "title": "البوابات",
       "scanner": "الماسح",
       "entriesLastHour": "الدخول في آخر ساعة",
-      "scannerOk": "يعمل"
+      "scannerOk": "يعمل",
+      "noOfficer": "لا يوجد حارس الآن",
+      "officerLate": "{name}، لم يبدأ الوردية"
     },
     "handovers": {
       "title": "تسليم الورديات",
@@ -464,7 +501,10 @@
       "keptDays": "محفوظ لآخر {count} يومًا",
       "aMinuteAgo": "منذ دقيقة",
       "saveSnapshot": "حفظ لقطة",
-      "requestRecording": "طلب تسجيل"
+      "requestRecording": "طلب تسجيل",
+      "maintenance": "في الصيانة",
+      "empty": "لا توجد كاميرات هنا",
+      "filterOther": "أخرى"
     },
     "recording": {
       "title": "طلب تسجيل",
@@ -486,7 +526,9 @@
       "factIncidents": "بلاغات، أُغلق منها {closed}",
       "factPatrols": "جولات مكتملة",
       "factGuards": "حراس حضروا",
-      "download": "تنزيل التقرير"
+      "download": "تنزيل التقرير",
+      "factRefusals": "مرات رفض على البوابات",
+      "factShifts": "ورديات بدأت في موعدها"
     },
     "sample": {
       "abandonedCar": "سيارة متروكة عند البوابة 2",
@@ -573,10 +615,23 @@
       "staffNumber": "موظف رقم {id}",
       "onBreak": "في استراحة",
       "onDuty": "في الخدمة",
+      "notStarted": "لم يبدأ الوردية",
       "noPatrols": "لا توجد جولات اليوم",
       "incidentReported": "تم إرسال البلاغ (#{id})",
       "placeRequired": "اكتب مكان البلاغ",
       "pointIndex": "نقطة {number}"
+    },
+    "types": {
+      "security": "أمني",
+      "safety": "سلامة",
+      "damage": "تلف",
+      "fireRisk": "حريق",
+      "otherProblem": "غير ذلك",
+      "parking": "مخالفة ركن",
+      "suspiciousPerson": "شخص مشبوه",
+      "noise": "إزعاج",
+      "vehicleReport": "بلاغ عن سيارة",
+      "emergencyAccess": "دخول طوارئ"
     }
   },
   "emergency": {
@@ -704,7 +759,8 @@
       "outsideLine": "شراء قطع أو توصيل",
       "shiftOver": "انتهى دوامي",
       "shiftOverLine": "حتى الوردية القادمة",
-      "stop": "إيقاف استلام المهام"
+      "stop": "إيقاف استلام المهام",
+      "transferLine": "تُحوَّل مهامك الجديدة تلقائيًا إلى فني آخر من نفس التخصص"
     },
     "task": {
       "title": "المهمة",
@@ -1873,7 +1929,12 @@
       "descriptionHint": "اكتب ما رأيته باختصار",
       "attachPhoto": "إرفاق صورة",
       "hint": "يصل البلاغ فورًا إلى مشرف الأمن {name}",
-      "send": "إرسال البلاغ"
+      "send": "إرسال البلاغ",
+      "attachAnother": "إرفاق صورة أخرى",
+      "photosCount": "{count} من 3 صور",
+      "photoLimit": "يمكن إرفاق 3 صور بحد أقصى",
+      "photoFailed": "تعذّر فتح الكاميرا أو الصور",
+      "removePhoto": "حذف الصورة"
     },
     "alert": {
       "ambulanceTitle": "سيارة إسعاف قادمة",
@@ -1923,7 +1984,10 @@
       "startBreak": "بدء استراحة",
       "startBreakLine": "15 دقيقة، ويغطيك {name}",
       "handover": "تسليم الوردية",
-      "handoverLine": "إلى {name} في {time}"
+      "handoverLine": "إلى {name} في {time}",
+      "patrolLineBackend": "امسح نقاط الجولة بالترتيب",
+      "startBreakLineBackend": "يغطي البوابة زميل أثناء استراحتك",
+      "handoverLineBackend": "سلّم ملاحظاتك للوردية التالية في {time}"
     },
     "sample": {
       "coverName": "عماد يحيى",
@@ -2077,7 +2141,12 @@
       "courierExitDone": "تم تسجيل خروج المندوب",
       "courierDeliveriesCount": "{count} توصيلات",
       "noExpectedCouriers": "لا يوجد مندوبون متوقعون حاليًا",
-      "otherCarsToday": "سيارات أخرى اليوم"
+      "otherCarsToday": "سيارات أخرى اليوم",
+      "searchResident": "ابحث عن الساكن",
+      "sendHintNoResident": "اختر الساكن ليصل الطلب إلى هاتفه",
+      "phoneHidden": "رقم الساكن غير متاح لحارس البوابة حاليًا",
+      "noPhone": "لا يوجد رقم هاتف لهذا الساكن",
+      "callFailed": "تعذّر فتح تطبيق الهاتف"
     },
     "reasons": {
       "expired": "انتهت صلاحية التصريح",

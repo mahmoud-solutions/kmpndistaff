@@ -27,7 +27,7 @@ class StaffEmergencyCasesScreen extends StatelessWidget {
       hasTabBar: true,
       refreshEvery: const Duration(seconds: 10),
       builder: (context, board, reload) {
-        final (cases, emergency) = board;
+        final (cases, emergency, _) = board;
         final declaredAt = emergency?.declaredAt;
         final rows = [
           for (final sos in cases) EmergencyBackendTexts.openCaseRow(sos),

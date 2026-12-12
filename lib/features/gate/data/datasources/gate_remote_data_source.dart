@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../domain/entities/gate_courier_entities.dart';
 import '../../domain/entities/gate_expected_pass_entity.dart';
 import '../../domain/entities/gate_inside_counts_entity.dart';
@@ -72,12 +74,14 @@ abstract interface class GateRemoteDataSource {
   Future<void> confirmSosGateOpened(
       {required String sosId, required int gateId});
 
+  /// [photos] (JPEG bytes) are uploaded first, then sent as photo paths.
   Future<int> reportIncident(
       {required int compoundId,
       required GateIncidentType type,
       required String place,
       String? description,
-      int? gateId});
+      int? gateId,
+      List<Uint8List> photos = const []});
 
   Future<GatePatrolProgressEntity> startPatrol(String routeKey);
 

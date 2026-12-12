@@ -7,21 +7,20 @@ import '../../../../../core/widgets/app_page_header.dart';
 import '../../../../../core/widgets/app_selectable_filter_chip_row.dart';
 import '../../../domain/entities/gate_visit_entity.dart';
 import '../gate_shared/gate_visit_list_widget.dart';
-import 'gate_inside_overstay_banner_widget.dart';
 
 class GateInsideBody extends StatelessWidget {
   const GateInsideBody({
     super.key,
     required this.totalCount,
-    required this.overstayedCount,
     required this.filters,
     required this.visits,
+    this.onFilterSelected,
   });
 
   final int totalCount;
-  final int overstayedCount;
   final List<String> filters;
   final List<GateVisitEntity> visits;
+  final ValueChanged<int>? onFilterSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -33,10 +32,9 @@ class GateInsideBody extends StatelessWidget {
           subtitle: LocaleKeys.gateInsideSubtitle
               .tr(namedArgs: {'count': '$totalCount'}),
         ),
-        AppSelectableFilterChipRow(labels: filters),
+        AppSelectableFilterChipRow(
+            labels: filters, onSelected: onFilterSelected),
         Gap.h16,
-        GateInsideOverstayBannerWidget(overstayedCount: overstayedCount),
-        Gap.h12,
         GateVisitListWidget(visits: visits),
       ],
     );

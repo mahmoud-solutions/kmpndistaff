@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/localization/locale_keys.dart';
@@ -18,7 +21,8 @@ import '../widgets/gate_report_issue/gate_report_issue_actions_widget.dart';
 import '../widgets/gate_report_issue/gate_report_issue_body.dart';
 
 /// «الإبلاغ عن مشكلة» with a backend: `report_incident` at the guard's
-/// post; the report reaches the security supervisor.
+/// post, with up to three photos; the report reaches the security
+/// supervisor.
 class StaffGateReportIssueScreen extends StatefulWidget {
   const StaffGateReportIssueScreen({super.key});
 
@@ -31,6 +35,9 @@ class _StaffGateReportIssueScreenState
     extends State<StaffGateReportIssueScreen> {
   final TextEditingController _descriptionController = TextEditingController();
   int _issueIndex = 0;
+  final List<Uint8List> _photos = [];
+
+  static const int _maxPhotos = 3;
 
   /// The design's choices and the server's type for each.
   static const List<GateIncidentType> _types = [
@@ -69,6 +76,41 @@ class _StaffGateReportIssueScreenState
     super.dispose();
   }
 
+  /// Takes a photo with the camera; where there is no camera (a simulator)
+  /// it falls back to the photo library.
+  Future<void> _attachPhoto() async {
+    if (_photos.length >= _maxPhotos) {
+      context.showAppMessage(LocaleKeys.gateReportPhotoLimit.tr());
+      return;
+    }
+    final picker = ImagePicker();
+    XFile? photo;
+    try {
+      photo = await picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1600,
+        imageQuality: 70,
+      );
+    } catch (_) {
+      try {
+        photo = await picker.pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 1600,
+          imageQuality: 70,
+        );
+      } catch (_) {
+        if (mounted) {
+          context.showAppMessage(LocaleKeys.gateReportPhotoFailed.tr());
+        }
+        return;
+      }
+    }
+    if (photo == null) return;
+    final bytes = await photo.readAsBytes();
+    if (!mounted) return;
+    setState(() => _photos.add(bytes));
+  }
+
   @override
   Widget build(BuildContext context) {
     final issues = _issues;
@@ -81,6 +123,11 @@ class _StaffGateReportIssueScreenState
           issues: issues,
           onIssueChanged: (index) => _issueIndex = index,
           descriptionController: _descriptionController,
+          photos: _photos,
+          onAttachPhotoPressed: isBusy ? null : _attachPhoto,
+          onRemovePhoto: isBusy
+              ? null
+              : (index) => setState(() => _photos.removeAt(index)),
         ),
         pinned: GateReportIssueActionsWidget(
           supervisorName: LocaleKeys.rolesSecurityTitle.tr(),
@@ -100,6 +147,7 @@ class _StaffGateReportIssueScreenState
                             _descriptionController.text.trim(),
                           ].where((part) => part.isNotEmpty).join(': '),
                           gateId: GateBackendContext.gateId,
+                          photos: List.of(_photos),
                         ),
                       ),
                     ),

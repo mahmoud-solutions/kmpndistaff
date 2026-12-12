@@ -70,6 +70,8 @@ class CompoundEmergencyEntity extends Equatable {
     this.acknowledgedGates = 0,
     this.totalGates = 0,
     this.missingGateNames = const [],
+    this.missingOfficerName,
+    this.missingOfficerPhone,
   });
 
   final String? emergencyId;
@@ -80,6 +82,8 @@ class CompoundEmergencyEntity extends Equatable {
   final int acknowledgedGates;
   final int totalGates;
   final List<String> missingGateNames;
+  final String? missingOfficerName;
+  final String? missingOfficerPhone;
 
   @override
   List<Object?> get props =>

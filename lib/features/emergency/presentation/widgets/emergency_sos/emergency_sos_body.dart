@@ -17,6 +17,7 @@ class EmergencySosBody extends StatelessWidget {
     required this.line,
     required this.facts,
     required this.contacts,
+    this.onContactPressed,
   });
 
   final String timeLabel;
@@ -24,6 +25,7 @@ class EmergencySosBody extends StatelessWidget {
   final String line;
   final List<AppInfoLineData> facts;
   final List<EmergencyContactEntity> contacts;
+  final ValueChanged<EmergencyContactEntity>? onContactPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +45,13 @@ class EmergencySosBody extends StatelessWidget {
           for (final contact in contacts) ...[
             Gap.h8,
             EmergencyCallRowWidget(
-                icon: contact.icon, title: contact.title, line: contact.number),
+              icon: contact.icon,
+              title: contact.title,
+              line: contact.number,
+              onCallPressed: onContactPressed == null
+                  ? null
+                  : () => onContactPressed!(contact),
+            ),
           ],
         ],
       ),

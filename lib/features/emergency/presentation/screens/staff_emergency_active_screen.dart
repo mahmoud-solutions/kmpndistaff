@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/helpers/call_contact.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
 import '../../../../core/theme/app_icons.dart';
@@ -80,7 +81,9 @@ class StaffEmergencyActiveScreen extends StatelessWidget {
               pendingGateName: emergency.missingGateNames.isEmpty
                   ? ''
                   : emergency.missingGateNames.join('، '),
-              pendingOfficerName: '',
+              pendingOfficerName: emergency.missingOfficerName ?? '',
+              onPendingCallPressed: () =>
+                  callContact(context, emergency.missingOfficerPhone),
             ),
             pinned: AppPinnedActions(
               explanation: LocaleKeys.emergencyActiveHint.tr(),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
+import '../../../../core/helpers/phone_call.dart';
 import '../../../../core/localization/locale_keys.dart';
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_backend_action.dart';
@@ -21,7 +22,7 @@ import '../widgets/gate_backend/gate_resident_picker_sheet_widget.dart';
 import '../widgets/gate_walk_in/gate_walk_in_body.dart';
 import '../widgets/gate_walk_in/gate_walk_in_send_actions_widget.dart';
 
-/// «زائر جديد» with a backend: pick the resident (`search_residents`), type
+/// «زائر جديد» with a backend: search for the resident (`search_residents`), type
 /// the visitor's name (earlier visitors as chips, `recent_walkin_visitors`)
 /// and send `request_walkin`; the waiting screen follows the answer.
 class StaffGateWalkInScreen extends StatefulWidget {
@@ -36,12 +37,6 @@ class _StaffGateWalkInScreenState extends State<StaffGateWalkInScreen> {
   final TextEditingController _noteController = TextEditingController();
   GateResidentMatchEntity? _resident;
   List<String> _previousVisitors = const [];
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _pickResident());
-  }
 
   @override
   void dispose() {
@@ -73,6 +68,24 @@ class _StaffGateWalkInScreenState extends State<StaffGateWalkInScreen> {
     result.match((_) {}, (names) => setState(() => _previousVisitors = names));
   }
 
+  Future<void> _callResident() async {
+    final resident = _resident;
+    if (resident == null) return;
+    final phone = resident.maskedPhone;
+    if (phone == null || phone.trim().isEmpty) {
+      context.showAppMessage(LocaleKeys.gateBackendNoPhone.tr());
+      return;
+    }
+    if (isMaskedPhone(phone)) {
+      context.showAppMessage(LocaleKeys.gateBackendPhoneHidden.tr());
+      return;
+    }
+    final opened = await callPhoneNumber(phone);
+    if (!opened && mounted) {
+      context.showAppMessage(LocaleKeys.gateBackendCallFailed.tr());
+    }
+  }
+
   GateResidentEntity get _residentToShow {
     final resident = _resident;
     if (resident == null) {
@@ -102,9 +115,14 @@ class _StaffGateWalkInScreenState extends State<StaffGateWalkInScreen> {
           visitorNameController: _visitorNameController,
           noteController: _noteController,
           onChangeResidentPressed: _pickResident,
+          onCallResidentPressed: _callResident,
+          isResidentChosen: _resident != null,
         ),
         pinned: GateWalkInSendActionsWidget(
           residentName: resident.name,
+          explanation: _resident == null
+              ? LocaleKeys.gateBackendSendHintNoResident.tr()
+              : null,
           onSendPressed: () {
             final resident = _resident;
             final visitorName = _visitorNameController.text.trim();

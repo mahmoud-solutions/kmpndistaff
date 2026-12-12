@@ -58,7 +58,6 @@ class GateInsideScreen extends StatelessWidget {
       hasTabBar: true,
       body: GateInsideBody(
           totalCount: 42,
-          overstayedCount: 3,
           filters: _filters,
           visits: _visits),
     );

@@ -14,7 +14,6 @@ import '../../../../core/widgets/app_pinned_actions.dart';
 import '../../../../core/widgets/app_primary_button.dart';
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../../shift/presentation/helpers/shift_time_formatting.dart';
-import '../../domain/entities/tech_cleaning_item_entity.dart';
 import '../../domain/entities/tech_work_order_entity.dart';
 import '../../domain/usecases/finish_cleaning_round.dart';
 import '../../domain/usecases/get_tech_task.dart';
@@ -22,50 +21,20 @@ import '../../domain/usecases/set_cleaning_item.dart';
 import '../tech_routes.dart';
 import '../widgets/tech_cleaning/tech_cleaning_body.dart';
 
-class StaffTechCleaningScreen extends StatefulWidget {
+class StaffTechCleaningScreen extends StatelessWidget {
   const StaffTechCleaningScreen({super.key, required this.taskId});
 
   final String taskId;
 
   @override
-  State<StaffTechCleaningScreen> createState() =>
-      _StaffTechCleaningScreenState();
-}
-
-class _StaffTechCleaningScreenState extends State<StaffTechCleaningScreen> {
-  final Set<int> _doneIndexes = {};
-
-  List<TechCleaningItemEntity> get _items => [
-        TechCleaningItemEntity(
-          number: 1,
-          title: LocaleKeys.techSampleC9.tr(),
-          line: LocaleKeys.techSampleC9Line.tr(),
-        ),
-        TechCleaningItemEntity(
-          number: 2,
-          title: LocaleKeys.techSampleC10.tr(),
-          line: LocaleKeys.techSampleC10Line.tr(),
-        ),
-        TechCleaningItemEntity(
-          number: 3,
-          title: LocaleKeys.techSampleC11.tr(),
-          line: LocaleKeys.techSampleC11Line.tr(),
-        ),
-        TechCleaningItemEntity(
-          number: 4,
-          title: LocaleKeys.techSampleC12.tr(),
-          line: LocaleKeys.techSampleC12Line.tr(),
-        ),
-      ];
-
-  @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.techCleaningTitle.tr());
     return AppLoadView<TechWorkOrderEntity>(
-      load: () => serviceLocator<GetTechTask>()(widget.taskId),
+      load: () => serviceLocator<GetTechTask>()(taskId),
       backRow: backRow,
       builder: (context, order, reload) {
-        final items = _items;
+        final items = order.cleaningItems;
+        final doneCount = items.where((item) => item.isDone).length;
         final dueTime =
             order.dueAt == null ? '' : formatClock(clockOf(order.dueAt!));
         return AppBackendAction(
@@ -77,7 +46,7 @@ class _StaffTechCleaningScreenState extends State<StaffTechCleaningScreen> {
                   LocaleKeys.techCleaningTitle.tr(),
               progressLine: LocaleKeys.techCleaningProgress.tr(
                 namedArgs: {
-                  'done': ltrIsolate('${_doneIndexes.length}'),
+                  'done': ltrIsolate('$doneCount'),
                   'total': ltrIsolate('${items.length}'),
                   'time': dueTime,
                 },
@@ -87,11 +56,11 @@ class _StaffTechCleaningScreenState extends State<StaffTechCleaningScreen> {
                 () => serviceLocator<SetCleaningItem>()(
                   SetCleaningItemParams(
                     workOrderId: order.id,
-                    itemIndex: index,
+                    itemIndex: items[index].index ?? index,
                     state: 'done',
                   ),
                 ),
-                onSuccess: (_) => setState(() => _doneIndexes.add(index)),
+                onSuccess: (_) => reload(),
               ),
             ),
             pinned: AppPinnedActions(

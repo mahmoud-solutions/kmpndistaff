@@ -1,3 +1,4 @@
+import '../../../../core/media/voice_note.dart';
 import '../../../../core/result/result.dart';
 import '../../domain/entities/break_kind.dart';
 import '../../domain/entities/my_shift_entity.dart';
@@ -51,9 +52,19 @@ class ShiftRepositoryImpl implements ShiftRepository {
       });
 
   @override
-  ResultVoid endMyShift({required String sessionId, String? note}) =>
+  ResultVoid endMyShift({
+    required String sessionId,
+    String? note,
+    int? compoundId,
+    VoiceNote? voiceNote,
+  }) =>
       runAndCatchFailure(() async {
-        await _remote.endMyShift(sessionId: sessionId, note: note);
+        await _remote.endMyShift(
+          sessionId: sessionId,
+          note: note,
+          compoundId: compoundId,
+          voiceNote: voiceNote,
+        );
         await _local.forgetRunningBreak();
       });
 }

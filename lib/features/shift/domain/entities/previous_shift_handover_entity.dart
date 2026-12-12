@@ -10,6 +10,8 @@ class PreviousShiftHandoverEntity extends Equatable {
     this.note,
     this.handedOverAt,
     this.period,
+    this.audioPath,
+    this.audioSeconds,
   });
 
   final String? fromName;
@@ -17,8 +19,15 @@ class PreviousShiftHandoverEntity extends Equatable {
   final DateTime? handedOverAt;
   final ShiftPeriod? period;
 
+  /// The voice note in the handover-audio bucket, if one was recorded.
+  final String? audioPath;
+  final int? audioSeconds;
+
+  bool get hasVoiceNote => audioPath != null && audioPath!.isNotEmpty;
+
   bool get hasNote => note != null && note!.trim().isNotEmpty;
 
   @override
-  List<Object?> get props => [fromName, note, handedOverAt, period];
+  List<Object?> get props =>
+      [fromName, note, handedOverAt, period, audioPath, audioSeconds];
 }

@@ -1,4 +1,10 @@
+import 'dart:io';
+
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/media/voice_note.dart';
 import '../../../../core/network/rpc_client.dart';
+import '../../../../core/network/storage_files.dart';
 import '../../domain/entities/break_kind.dart';
 import '../../domain/entities/my_shift_entity.dart';
 import '../../domain/entities/running_break_entity.dart';
@@ -20,14 +26,22 @@ abstract interface class ShiftRemoteDataSource {
 
   Future<void> endMyBreak(String breakId);
 
-  Future<void> endMyShift({required String sessionId, String? note});
+  Future<void> endMyShift({
+    required String sessionId,
+    String? note,
+    int? compoundId,
+    VoiceNote? voiceNote,
+  });
 }
 
 /// Section W1-05 of the API guide (shifts and breaks).
 class ShiftRemoteDataSourceImpl implements ShiftRemoteDataSource {
-  ShiftRemoteDataSourceImpl(this._rpc);
+  ShiftRemoteDataSourceImpl(this._rpc, [this._storage]);
 
   final RpcClient _rpc;
+
+  /// Needed only to upload the handover voice note.
+  final StorageFiles? _storage;
 
   @override
   Future<MyShiftEntity?> fetchMyCurrentShift(int compoundId) async {
@@ -73,9 +87,31 @@ class ShiftRemoteDataSourceImpl implements ShiftRemoteDataSource {
       _rpc.callRpcFunction('end_break', {'p_break_id': breakId});
 
   @override
-  Future<void> endMyShift({required String sessionId, String? note}) =>
-      _rpc.callRpcFunction('end_shift', {
-        'p_session_id': sessionId,
-        'p_note': note,
-      });
+  Future<void> endMyShift({
+    required String sessionId,
+    String? note,
+    int? compoundId,
+    VoiceNote? voiceNote,
+  }) async {
+    String? audioPath;
+    if (voiceNote != null) {
+      final storage = _storage;
+      if (storage == null || compoundId == null) {
+        throw StateError('endMyShift: cannot upload the voice note');
+      }
+      // handover-audio/{compound}/handover/{uuid}.m4a
+      audioPath = await storage.upload(
+        bucket: StorageFiles.handoverAudio,
+        path: '$compoundId/handover/${const Uuid().v4()}.m4a',
+        bytes: await File(voiceNote.filePath).readAsBytes(),
+        contentType: 'audio/mp4',
+      );
+    }
+    await _rpc.callRpcFunction('end_shift', {
+      'p_session_id': sessionId,
+      'p_note': note,
+      'p_audio_path': audioPath,
+      'p_audio_seconds': audioPath == null ? null : voiceNote!.seconds,
+    });
+  }
 }

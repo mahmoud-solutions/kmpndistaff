@@ -11,7 +11,8 @@ class GateWalkInBody extends StatelessWidget {
       this.visitorNameController,
       this.noteController,
       this.onChangeResidentPressed,
-      this.onCallResidentPressed});
+      this.onCallResidentPressed,
+      this.isResidentChosen = true});
 
   final GateResidentEntity resident;
   final List<String> previousVisitors;
@@ -19,6 +20,7 @@ class GateWalkInBody extends StatelessWidget {
   final TextEditingController? noteController;
   final VoidCallback? onChangeResidentPressed;
   final VoidCallback? onCallResidentPressed;
+  final bool isResidentChosen;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +31,7 @@ class GateWalkInBody extends StatelessWidget {
       noteController: noteController,
       onChangeResidentPressed: onChangeResidentPressed,
       onCallResidentPressed: onCallResidentPressed,
+      isResidentChosen: isResidentChosen,
     );
   }
 }

@@ -31,7 +31,7 @@ class AdminMoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppScaffold(
-      surface: AppSurface.dark,
+      surface: AppSurface.light,
       hasTabBar: true,
       body: AdminMoreBody(
         rolesCount: 12,

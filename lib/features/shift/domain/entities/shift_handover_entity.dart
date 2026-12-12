@@ -5,6 +5,8 @@ class ShiftHandoverEntity {
     required this.shiftName,
     required this.handedOverAt,
     required this.note,
+    this.audioPath,
+    this.audioSeconds,
   });
 
   final String fromLetter;
@@ -12,4 +14,8 @@ class ShiftHandoverEntity {
   final String shiftName;
   final String handedOverAt;
   final String note;
+
+  /// The voice note left by the person before, if any.
+  final String? audioPath;
+  final int? audioSeconds;
 }

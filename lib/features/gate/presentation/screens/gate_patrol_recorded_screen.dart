@@ -17,7 +17,7 @@ class GatePatrolRecordedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppScaffold(
-      surface: AppSurface.dark,
+      surface: AppSurface.light,
       backRow: AppBackRow(
         title: LocaleKeys.gatePatrolTitle.tr(),
         trailingAction:

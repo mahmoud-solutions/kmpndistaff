@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import '../../domain/entities/gate_status_entity.dart';
 import '../../domain/entities/security_backend_entities.dart';
+import '../../domain/entities/security_incident_records.dart';
 
 /// Calls of the Security feature to the backend. Errors are thrown and
 /// turned into a Failure by the repository.
@@ -28,5 +31,17 @@ abstract interface class SecurityRemoteDataSource {
       {required int compoundId,
       required String typeCode,
       required String place,
-      String? description});
+      String? description,
+      List<Uint8List> photos = const [],
+      bool notifyManagement = false});
+
+  Future<SecurityIncidentsPageEntity> getIncidents(
+      {required int compoundId, required bool isOpen});
+
+  Future<SecurityIncidentDetailEntity> getIncidentDetail(int incidentId);
+
+  Future<List<SecurityCameraRowEntity>> getCameras(int compoundId);
+
+  Future<SecurityReportEntity> getReport(
+      {required int compoundId, required SecurityReportRange range});
 }

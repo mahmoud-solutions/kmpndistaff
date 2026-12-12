@@ -1,6 +1,7 @@
 import '../../core/di/service_locator.dart';
 import '../../core/network/edge_function_client.dart';
 import '../../core/network/rpc_client.dart';
+import '../../core/network/storage_files.dart';
 import 'data/datasources/gate_remote_data_source.dart';
 import 'data/datasources/gate_remote_data_source_impl.dart';
 import 'data/repositories/gate_repository_impl.dart';
@@ -37,7 +38,9 @@ void registerGateFeature() {
   serviceLocator
     ..registerLazySingleton<GateRemoteDataSource>(
       () => GateRemoteDataSourceImpl(
-          serviceLocator<RpcClient>(), serviceLocator<EdgeFunctionClient>()),
+          serviceLocator<RpcClient>(),
+          serviceLocator<EdgeFunctionClient>(),
+          serviceLocator<StorageFiles>()),
     )
     ..registerLazySingleton<GateRepository>(
       () => GateRepositoryImpl(serviceLocator<GateRemoteDataSource>()),

@@ -1,11 +1,16 @@
+import 'package:easy_localization/easy_localization.dart' show StringTranslateExtension;
 import 'package:intl/intl.dart' show DateFormat;
 
-/// «06:00»: 24-hour clock in the phone's time zone, as the design shows.
+import '../../../../core/localization/locale_keys.dart';
+
+/// «6:00 م» / «6:00 PM»: 12-hour clock in the phone's time zone.
 String clockOf(DateTime moment) {
   final local = moment.toLocal();
-  final hours = local.hour.toString().padLeft(2, '0');
+  final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
   final minutes = local.minute.toString().padLeft(2, '0');
-  return '$hours:$minutes';
+  final period =
+      local.hour < 12 ? LocaleKeys.commonAm.tr() : LocaleKeys.commonPm.tr();
+  return '$hour12:$minutes $period';
 }
 
 /// «الخميس 29 أكتوبر» / «Thursday 29 October». The day number is always

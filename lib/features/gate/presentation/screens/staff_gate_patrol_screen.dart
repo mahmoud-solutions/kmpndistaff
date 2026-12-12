@@ -128,13 +128,13 @@ class _StaffGatePatrolScreenState extends State<StaffGatePatrolScreen> {
     );
     if (progress == null || progress.isFinished) {
       return AppScaffold(
-        surface: AppSurface.dark,
+        surface: AppSurface.light,
         backRow: backRow,
         body: const AppStatusBody.loading(),
       );
     }
     return AppScaffold(
-      surface: AppSurface.dark,
+      surface: AppSurface.light,
       backRow: backRow,
       body: GatePatrolBody(
         point: GatePatrolPointEntity(

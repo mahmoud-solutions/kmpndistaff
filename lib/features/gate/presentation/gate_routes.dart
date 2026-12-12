@@ -55,6 +55,10 @@ abstract final class GateRoutes {
   static const String home = '/gate/home';
   static const String inside = '/gate/inside';
   static const String expected = '/gate/expected';
+  static const String filterQuery = 'filter';
+
+  /// «توصيل» on the home: the expected screen showing deliveries only.
+  static const String expectedDeliveries = '$expected?$filterQuery=deliveries';
   static const String shiftLog = '/gate/log';
   static const String more = '/gate/more';
   static const String scannerSegment = 'scanner';
@@ -125,7 +129,8 @@ abstract final class GateRoutes {
             : const GateInsideScreen();
       case 'expected':
         return AppEnv.hasBackend
-            ? const StaffGateExpectedScreen()
+            ? StaffGateExpectedScreen(
+                initialFilter: state.uri.queryParameters[filterQuery])
             : const GateExpectedScreen();
       case 'log':
         return AppEnv.hasBackend

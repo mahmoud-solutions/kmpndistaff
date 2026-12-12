@@ -1,3 +1,4 @@
+import '../../../../core/media/voice_note.dart';
 import '../../../../core/result/result.dart';
 import '../entities/break_kind.dart';
 import '../entities/my_shift_entity.dart';
@@ -25,5 +26,11 @@ abstract interface class ShiftRepository {
   ResultVoid endMyBreak(String breakId);
 
   /// `end_shift` — closes the shift and hands over to the next person.
-  ResultVoid endMyShift({required String sessionId, String? note});
+  /// [voiceNote] is uploaded first; [compoundId] is needed only for it.
+  ResultVoid endMyShift({
+    required String sessionId,
+    String? note,
+    int? compoundId,
+    VoiceNote? voiceNote,
+  });
 }

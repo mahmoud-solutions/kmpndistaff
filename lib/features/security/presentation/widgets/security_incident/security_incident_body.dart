@@ -18,11 +18,17 @@ class SecurityIncidentBody extends StatelessWidget {
       {super.key,
       required this.incident,
       required this.place,
-      required this.photosLabel});
+      required this.photosLabel,
+      this.statusLabel,
+      this.description,
+      this.extraLines = const []});
 
   final SecurityIncidentEntity incident;
   final String place;
   final String photosLabel;
+  final String? statusLabel;
+  final String? description;
+  final List<AppInfoLineData> extraLines;
 
   @override
   Widget build(BuildContext context) {
@@ -36,8 +42,9 @@ class SecurityIncidentBody extends StatelessWidget {
           children: [
             AppStatusChip(
               icon: AppIcons.clock,
-              label: LocaleKeys.securityIncidentOpenSince
-                  .tr(namedArgs: {'time': time}),
+              label: statusLabel ??
+                  LocaleKeys.securityIncidentOpenSince
+                      .tr(namedArgs: {'time': time}),
             ),
             Gap.h12,
             Text(incident.title, style: AppTextStyles.title.tint(palette.text)),
@@ -47,6 +54,10 @@ class SecurityIncidentBody extends StatelessWidget {
                   .tr(namedArgs: {'name': incident.reporterName, 'time': time}),
               style: AppTextStyles.secondary.tint(palette.textSecondary),
             ),
+            if (description case final text? when text.trim().isNotEmpty) ...[
+              Gap.h12,
+              Text(text, style: AppTextStyles.body.tint(palette.text)),
+            ],
             Gap.h16,
             AppInfoList(
               lines: [
@@ -65,6 +76,7 @@ class SecurityIncidentBody extends StatelessWidget {
                     icon: AppIcons.images,
                     label: LocaleKeys.securityIncidentPhotos.tr(),
                     value: photosLabel),
+                ...extraLines,
               ],
             ),
           ],

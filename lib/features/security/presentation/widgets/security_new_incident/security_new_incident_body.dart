@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
 
@@ -21,6 +23,11 @@ class SecurityNewIncidentBody extends StatelessWidget {
     this.placeController,
     this.detailsController,
     this.showDuplicateNotice = true,
+    this.photos = const [],
+    this.onAttachPhotoPressed,
+    this.onRemovePhoto,
+    this.initialNotify = false,
+    this.onNotifyChanged,
   });
 
   final List<String> types;
@@ -33,6 +40,11 @@ class SecurityNewIncidentBody extends StatelessWidget {
   final TextEditingController? placeController;
   final TextEditingController? detailsController;
   final bool showDuplicateNotice;
+  final List<Uint8List> photos;
+  final VoidCallback? onAttachPhotoPressed;
+  final ValueChanged<int>? onRemovePhoto;
+  final bool initialNotify;
+  final ValueChanged<bool>? onNotifyChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -43,11 +55,13 @@ class SecurityNewIncidentBody extends StatelessWidget {
             label: LocaleKeys.securityNewIncidentType.tr(),
             options: types,
             onSelected: onTypeSelected),
-        Gap.h16,
-        SecurityNewIncidentChipsFieldWidget(
-            label: LocaleKeys.securityNewIncidentWhatHappened.tr(),
-            options: presets,
-            onSelected: onPresetSelected),
+        if (presets.isNotEmpty) ...[
+          Gap.h16,
+          SecurityNewIncidentChipsFieldWidget(
+              label: LocaleKeys.securityNewIncidentWhatHappened.tr(),
+              options: presets,
+              onSelected: onPresetSelected),
+        ],
         Gap.h16,
         Padding(
           padding: AppSpace.screenHorizontal,
@@ -68,6 +82,11 @@ class SecurityNewIncidentBody extends StatelessWidget {
                 initialPlace: initialPlace,
                 placeController: placeController,
                 detailsController: detailsController,
+                photos: photos,
+                onAttachPhotoPressed: onAttachPhotoPressed,
+                onRemovePhoto: onRemovePhoto,
+                initialNotify: initialNotify,
+                onNotifyChanged: onNotifyChanged,
               ),
             ],
           ),

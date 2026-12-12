@@ -15,15 +15,17 @@ import '../../gate_routes.dart';
 class GateMoreMenuListWidget extends StatelessWidget {
   const GateMoreMenuListWidget({
     super.key,
-    required this.nextPatrolTime,
-    required this.coverName,
-    required this.nextShiftName,
+    this.nextPatrolTime,
+    this.coverName,
+    this.nextShiftName,
     required this.shiftEndTime,
   });
 
-  final String nextPatrolTime;
-  final String coverName;
-  final String nextShiftName;
+  /// Null with a backend (no patrol schedule, cover or next person yet):
+  /// the rows then show a general line instead of a name or a time.
+  final String? nextPatrolTime;
+  final String? coverName;
+  final String? nextShiftName;
   final String shiftEndTime;
 
   @override
@@ -35,8 +37,10 @@ class GateMoreMenuListWidget extends StatelessWidget {
           AppListRowCard(
             icon: AppIcons.route,
             title: LocaleKeys.gateMorePatrol.tr(),
-            subtitle: LocaleKeys.gateMorePatrolLine
-                .tr(namedArgs: {'time': formatClock(nextPatrolTime)}),
+            subtitle: nextPatrolTime == null
+                ? LocaleKeys.gateMorePatrolLineBackend.tr()
+                : LocaleKeys.gateMorePatrolLine
+                    .tr(namedArgs: {'time': formatClock(nextPatrolTime!)}),
             onTap: () => context.push(GateRoutes.patrol),
           ),
           AppListRowCard(
@@ -48,19 +52,24 @@ class GateMoreMenuListWidget extends StatelessWidget {
           AppListRowCard(
             icon: AppIcons.coffee,
             title: LocaleKeys.gateMoreStartBreak.tr(),
-            subtitle: LocaleKeys.gateMoreStartBreakLine
-                .tr(namedArgs: {'name': coverName}),
+            subtitle: coverName == null
+                ? LocaleKeys.gateMoreStartBreakLineBackend.tr()
+                : LocaleKeys.gateMoreStartBreakLine
+                    .tr(namedArgs: {'name': coverName!}),
             onTap: () => context.push(AppRoutes.breakFor(StaffRole.gate)),
           ),
           AppListRowCard(
             icon: AppIcons.arrowLeftRight,
             title: LocaleKeys.gateMoreHandover.tr(),
-            subtitle: LocaleKeys.gateMoreHandoverLine.tr(
-              namedArgs: {
-                'name': nextShiftName,
-                'time': formatClock(shiftEndTime)
-              },
-            ),
+            subtitle: nextShiftName == null
+                ? LocaleKeys.gateMoreHandoverLineBackend
+                    .tr(namedArgs: {'time': formatClock(shiftEndTime)})
+                : LocaleKeys.gateMoreHandoverLine.tr(
+                    namedArgs: {
+                      'name': nextShiftName!,
+                      'time': formatClock(shiftEndTime)
+                    },
+                  ),
             onTap: () => context.push(AppRoutes.shiftEndFor(StaffRole.gate)),
           ),
         ],

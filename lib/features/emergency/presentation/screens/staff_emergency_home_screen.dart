@@ -26,7 +26,7 @@ class StaffEmergencyHomeScreen extends StatelessWidget {
       hasTabBar: true,
       refreshEvery: const Duration(seconds: 10),
       builder: (context, board, reload) {
-        final (cases, emergency) = board;
+        final (cases, emergency, yesterdayCount) = board;
         final firstCase = cases.isEmpty ? null : cases.first;
         return AppScaffold(
           surface: AppSurface.dark,
@@ -40,7 +40,7 @@ class StaffEmergencyHomeScreen extends StatelessWidget {
             roleName: LocaleKeys.rolesEmergencyTitle.tr(),
             postName: LocaleKeys.rolesEmergencyPost.tr(),
             openCasesCount: cases.length + (emergency == null ? 0 : 1),
-            yesterdayCasesCount: 0,
+            yesterdayCasesCount: yesterdayCount,
             hasOpenCase: firstCase != null,
             caseTitle: firstCase == null
                 ? ''

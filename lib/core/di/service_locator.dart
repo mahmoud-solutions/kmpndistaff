@@ -18,6 +18,7 @@ import '../../features/security/security_dependencies.dart';
 import '../../features/planner/planner_dependencies.dart';
 import '../network/edge_function_client.dart';
 import '../network/rpc_client.dart';
+import '../network/storage_files.dart';
 
 /// The one place objects are created. Each feature adds its own
 /// `registerXxxFeature()` call here as it is wired to the backend.
@@ -32,6 +33,9 @@ void setupServiceLocator() {
     )
     ..registerLazySingleton<EdgeFunctionClient>(
       () => EdgeFunctionClient(serviceLocator<SupabaseClient>()),
+    )
+    ..registerLazySingleton<StorageFiles>(
+      () => StorageFiles(serviceLocator<SupabaseClient>()),
     );
   registerAuthFeature();
   registerShiftFeature();

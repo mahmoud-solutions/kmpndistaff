@@ -38,7 +38,7 @@ class StaffGatePatrolRecordedScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final remaining = args.totalCount - args.doneCount;
     return AppScaffold(
-      surface: AppSurface.dark,
+      surface: AppSurface.light,
       backRow: AppBackRow(
         title: LocaleKeys.gatePatrolTitle.tr(),
         trailingAction: GatePatrolProgressChipWidget(
