@@ -51,6 +51,7 @@ class TechWorkOrderEntity extends Equatable {
     this.allowsEntryWhenAway,
     this.reference,
     this.cleaningItems = const [],
+    this.photoPaths = const [],
   });
 
   final String id;
@@ -80,6 +81,7 @@ class TechWorkOrderEntity extends Equatable {
   final bool? allowsEntryWhenAway;
   final String? reference;
   final List<TechCleaningItemEntity> cleaningItems;
+  final List<String> photoPaths;
 
   TechWorkOrderEntity withDetail({
     String? residentName,
@@ -89,6 +91,7 @@ class TechWorkOrderEntity extends Equatable {
     String? description,
     String? place,
     List<TechCleaningItemEntity>? cleaningItems,
+    List<String>? photoPaths,
   }) =>
       TechWorkOrderEntity(
         id: id,
@@ -109,6 +112,7 @@ class TechWorkOrderEntity extends Equatable {
         allowsEntryWhenAway: allowsEntryWhenAway ?? this.allowsEntryWhenAway,
         reference: reference ?? this.reference,
         cleaningItems: cleaningItems ?? this.cleaningItems,
+        photoPaths: photoPaths ?? this.photoPaths,
       );
 
   @override

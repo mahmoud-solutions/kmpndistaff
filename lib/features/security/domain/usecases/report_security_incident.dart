@@ -15,6 +15,8 @@ class ReportSecurityIncidentParams extends Equatable {
     this.description,
     this.photos = const [],
     this.notifyManagement = false,
+    this.latitude,
+    this.longitude,
   });
 
   final int compoundId;
@@ -23,6 +25,8 @@ class ReportSecurityIncidentParams extends Equatable {
   final String? description;
   final List<Uint8List> photos;
   final bool notifyManagement;
+  final double? latitude;
+  final double? longitude;
 
   @override
   List<Object?> get props => [
@@ -31,7 +35,9 @@ class ReportSecurityIncidentParams extends Equatable {
         place,
         description,
         photos.length,
-        notifyManagement
+        notifyManagement,
+        latitude,
+        longitude,
       ];
 }
 
@@ -51,5 +57,7 @@ class ReportSecurityIncident extends UseCase<SecurityReportedIncidentEntity,
           place: params.place,
           description: params.description,
           photos: params.photos.take(3).toList(),
-          notifyManagement: params.notifyManagement);
+          notifyManagement: params.notifyManagement,
+          latitude: params.latitude,
+          longitude: params.longitude);
 }

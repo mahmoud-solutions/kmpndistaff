@@ -21,6 +21,12 @@ extension JsonReadX on DataMap {
         _ => null,
       };
 
+  double? readDoubleOrNull(String key) => switch (this[key]) {
+        final num value => value.toDouble(),
+        final String value => double.tryParse(value),
+        _ => null,
+      };
+
   bool readBoolOrDefault(String key, {bool fallback = false}) =>
       switch (this[key]) {
         final bool value => value,

@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
@@ -18,6 +19,7 @@ import '../../../shift/presentation/cubit/my_shift_cubit.dart';
 import '../../domain/entities/tech_work_order_entity.dart';
 import '../../domain/usecases/get_my_tasks.dart';
 import '../backend/tech_backend_texts.dart';
+import '../cubit/tech_refresh_cubit.dart';
 import '../tech_routes.dart';
 import '../widgets/tech_tasks/tech_tasks_availability_sheet_widget.dart';
 import '../widgets/tech_tasks/tech_tasks_body.dart';
@@ -96,7 +98,10 @@ class StaffTechTasksScreen extends StatelessWidget {
         final open = orders.where((order) => !order.status.isFinished).toList();
         final current = open.where((order) => order.isCurrent).firstOrNull ??
             open.firstOrNull;
-        return AppScaffold(
+        return BlocListener<TechRefreshCubit, int>(
+          bloc: serviceLocator<TechRefreshCubit>(),
+          listener: (_, __) => reload(),
+          child: AppScaffold(
           surface: AppSurface.dark,
           hasTabBar: true,
           extendsBehindStatusBar: true,
@@ -132,6 +137,7 @@ class StaffTechTasksScreen extends StatelessWidget {
                 ),
             ],
           ),
+        ),
         );
       },
     );

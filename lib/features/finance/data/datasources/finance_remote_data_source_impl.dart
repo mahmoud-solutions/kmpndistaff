@@ -70,15 +70,14 @@ class FinanceRemoteDataSourceImpl implements FinanceRemoteDataSource {
                 row.readStringOrNull('payer_name'),
                 row.readStringOrNull('unit_name')
               ].whereType<String>().join('، '),
-              line: [
-                row.readStringOrNull('purpose'),
-                row.readStringOrNull('method'),
-                row.readStringOrNull('status')
-              ].whereType<String>().join('، '),
+              line: row.readStringOrNull('receipt_number') ?? '',
               amountPiastres: row.readIntOrNull('total_piastres') ??
                   row.readIntOrNull('amount_piastres') ??
                   0,
               status: row.readStringOrNull('status'),
+              purpose: row.readStringOrNull('purpose'),
+              method: row.readStringOrNull('method'),
+              happenedAt: row.readLocalDateTimeOrNull('created_at'),
             ),
           FinanceListKind.refunds => FinanceRowEntity(
               id: row.readStringOrDefault('refund_id'),
@@ -86,12 +85,13 @@ class FinanceRemoteDataSourceImpl implements FinanceRemoteDataSource {
                 row.readStringOrNull('payer_name'),
                 row.readStringOrNull('unit_name')
               ].whereType<String>().join('، '),
-              line: [
-                row.readStringOrNull('reason'),
-                row.readStringOrNull('status')
-              ].whereType<String>().join('، '),
+              line: row.readStringOrNull('request_reason') ??
+                  row.readStringOrNull('reject_reason') ??
+                  '',
               amountPiastres: row.readIntOrNull('amount_piastres') ?? 0,
               status: row.readStringOrNull('status'),
+              reason: row.readStringOrNull('reason'),
+              happenedAt: row.readLocalDateTimeOrNull('created_at'),
             ),
         },
     ];

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/helpers/call_contact.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
 import '../../../../core/result/result.dart';
@@ -23,6 +24,7 @@ import '../../domain/entities/tech_work_order_entity.dart';
 import '../../domain/usecases/finish_work_order.dart';
 import '../../domain/usecases/get_tech_task.dart';
 import '../../domain/usecases/mark_parcel_picked_up.dart';
+import '../cubit/tech_refresh_cubit.dart';
 import '../tech_routes.dart';
 import '../widgets/tech_delivery/tech_delivery_body.dart';
 
@@ -89,6 +91,8 @@ class _StaffTechDeliveryScreenState extends State<StaffTechDeliveryScreen> {
               ],
               residentLetter: firstLetter(residentName),
               residentName: residentName,
+              onCallPressed: () =>
+                  callContact(context, order.residentPhone),
             ),
             pinned: AppPinnedActions(
               explanation: LocaleKeys.techDeliveryHint
@@ -141,6 +145,7 @@ class _StaffTechDeliveryScreenState extends State<StaffTechDeliveryScreen> {
                     onSuccess: (_) {
                       context.showAppMessage(
                           LocaleKeys.techBackendDeliverDone.tr());
+                      serviceLocator<TechRefreshCubit>().tasksChanged();
                       context.go(TechRoutes.tasks);
                     },
                   );

@@ -41,7 +41,9 @@ abstract interface class SecurityRepository {
       required String place,
       String? description,
       List<Uint8List> photos = const [],
-      bool notifyManagement = false});
+      bool notifyManagement = false,
+      double? latitude,
+      double? longitude});
 
   ResultFuture<SecurityIncidentsPageEntity> getIncidents(
       {required int compoundId, required bool isOpen});

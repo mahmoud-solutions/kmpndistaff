@@ -18,6 +18,7 @@ class SecurityNewIncidentDetailsCardWidget extends StatelessWidget {
     super.key,
     required this.initialPlace,
     this.placeController,
+    this.onPlacePressed,
     this.detailsController,
     this.onAttachPhotoPressed,
     this.photos = const [],
@@ -29,6 +30,7 @@ class SecurityNewIncidentDetailsCardWidget extends StatelessWidget {
 
   final String initialPlace;
   final TextEditingController? placeController;
+  final VoidCallback? onPlacePressed;
   final TextEditingController? detailsController;
   final VoidCallback? onAttachPhotoPressed;
   final List<Uint8List> photos;
@@ -48,6 +50,9 @@ class SecurityNewIncidentDetailsCardWidget extends StatelessWidget {
             icon: AppIcons.mapPin,
             controller: placeController,
             initialValue: placeController == null ? initialPlace : null,
+            hint: LocaleKeys.securityNewIncidentPlaceHint.tr(),
+            isReadOnly: onPlacePressed != null,
+            onTap: onPlacePressed,
           ),
           Gap.h16,
           AppNoteField(

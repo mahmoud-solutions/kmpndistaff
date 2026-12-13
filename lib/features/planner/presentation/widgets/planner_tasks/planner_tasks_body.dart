@@ -14,11 +14,13 @@ class PlannerTasksBody extends StatelessWidget {
       {super.key,
       required this.filters,
       this.onFilterChanged,
+      this.selectedIndex = 0,
       required this.tasks,
       this.onTaskPressed});
 
   final List<String> filters;
   final ValueChanged<int>? onFilterChanged;
+  final int selectedIndex;
   final List<PlannerTaskEntity> tasks;
   final ValueChanged<PlannerTaskEntity>? onTaskPressed;
 
@@ -31,7 +33,9 @@ class PlannerTasksBody extends StatelessWidget {
             title: LocaleKeys.plannerTasksTitle.tr(),
             subtitle: LocaleKeys.plannerTasksSubtitle.tr()),
         AppSelectableFilterChipRow(
-            labels: filters, onSelected: onFilterChanged),
+            labels: filters,
+            initialIndex: selectedIndex,
+            onSelected: onFilterChanged),
         Gap.h20,
         Padding(
           padding: AppSpace.screenHorizontal,

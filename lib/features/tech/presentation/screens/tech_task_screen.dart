@@ -60,6 +60,7 @@ class TechTaskScreen extends StatelessWidget {
     return AppScaffold(
       backRow: AppBackRow(title: LocaleKeys.techTaskTitle.tr()),
       body: TechTaskBody(
+        photosLabel: LocaleKeys.techTaskPhotosFromResident.tr(),
         reference: 'SR-0188',
         title: LocaleKeys.techSampleKitchenLeak.tr(),
         description: LocaleKeys.techSampleKitchenLeakDescription.tr(),

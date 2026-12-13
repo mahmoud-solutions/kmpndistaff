@@ -33,7 +33,9 @@ abstract interface class SecurityRemoteDataSource {
       required String place,
       String? description,
       List<Uint8List> photos = const [],
-      bool notifyManagement = false});
+      bool notifyManagement = false,
+      double? latitude,
+      double? longitude});
 
   Future<SecurityIncidentsPageEntity> getIncidents(
       {required int compoundId, required bool isOpen});

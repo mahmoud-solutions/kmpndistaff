@@ -62,6 +62,8 @@ class SecurityIncidentDetailEntity extends Equatable {
     this.outcomeCode,
     this.resolutionNotes,
     this.cameraId,
+    this.latitude,
+    this.longitude,
   });
 
   final int id;
@@ -79,6 +81,10 @@ class SecurityIncidentDetailEntity extends Equatable {
   final String? outcomeCode;
   final String? resolutionNotes;
   final String? cameraId;
+  final double? latitude;
+  final double? longitude;
+
+  bool get hasCoordinates => latitude != null && longitude != null;
 
   bool get isOpen =>
       status == 'open' || status == 'in_progress' || status == 'under_review';

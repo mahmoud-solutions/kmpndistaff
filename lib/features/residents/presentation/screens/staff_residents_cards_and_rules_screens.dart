@@ -1,10 +1,14 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/presentation/selection_cubit.dart';
+import '../../../../core/result/result.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_backend_action.dart';
@@ -32,17 +36,10 @@ import '../widgets/residents_cards/residents_cards_body.dart';
 import '../widgets/residents_edit_rule/residents_edit_rule_body.dart';
 import '../widgets/residents_issue_card/residents_issue_card_body.dart';
 
-class StaffResidentsCardsScreen extends StatefulWidget {
+class StaffResidentsCardsScreen extends StatelessWidget {
   const StaffResidentsCardsScreen({super.key});
 
-  @override
-  State<StaffResidentsCardsScreen> createState() =>
-      _StaffResidentsCardsScreenState();
-}
-
-class _StaffResidentsCardsScreenState extends State<StaffResidentsCardsScreen> {
   static const List<String> _filters = ['active', 'lost_reports', 'blocked'];
-  int _filterIndex = 0;
 
   static IconData _iconOfKind(String kind) => switch (kind) {
         'rfid_fob' => AppIcons.keyRound,
@@ -51,64 +48,94 @@ class _StaffResidentsCardsScreenState extends State<StaffResidentsCardsScreen> {
         _ => AppIcons.creditCard,
       };
 
+  static ResultFuture<Map<String, List<ResidentCardRowEntity>>> _loadAll() =>
+      StaffCompound.run((compoundId) async {
+        final results = await Future.wait([
+          for (final filter in _filters)
+            serviceLocator<GetResidentCards>()(
+              GetResidentCardsParams(compoundId: compoundId, filter: filter),
+            ),
+        ]);
+        final lists = <String, List<ResidentCardRowEntity>>{};
+        for (var i = 0; i < results.length; i++) {
+          final failure = results[i].getLeft().toNullable();
+          if (failure != null) return Left(failure);
+          lists[_filters[i]] = results[i].getOrElse((_) => const []);
+        }
+        return Right(lists);
+      });
+
   @override
   Widget build(BuildContext context) {
-    final filter = _filters[_filterIndex];
     final backRow = AppBackRow(title: LocaleKeys.residentsMoreCards.tr());
     final filterLabels = [
       LocaleKeys.residentsCardsActive.tr(),
       LocaleKeys.residentsCardsLostReports.tr(),
       LocaleKeys.residentsCardsBlocked.tr(),
     ];
-    return AppLoadView<List<ResidentCardRowEntity>>(
-      key: ValueKey(filter),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetResidentCards>()(
-          GetResidentCardsParams(compoundId: compoundId, filter: filter),
-        ),
-      ),
+    return AppLoadView<Map<String, List<ResidentCardRowEntity>>>(
+      load: _loadAll,
       backRow: backRow,
-      builder: (context, cards, reload) => AppScaffold(
-        backRow: backRow,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ResidentsCardsBody(
-              filters: filterLabels,
-              initialFilterIndex: _filterIndex,
-              onFilterSelected: (index) => setState(() => _filterIndex = index),
-              statusLabel: filterLabels[_filterIndex],
-              cards: [
-                for (final card in cards)
-                  ResidentsCardEntity(
-                    id: card.credentialId,
-                    icon: _iconOfKind(card.kind),
-                    residentName: card.holderName,
-                    line: [card.unitName, card.serial]
-                        .whereType<String>()
-                        .where((part) => part.isNotEmpty)
-                        .join(' · '),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final cards =
+                lists[_filters[filterIndex]] ?? const <ResidentCardRowEntity>[];
+            return AppScaffold(
+              backRow: backRow,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ResidentsCardsBody(
+                    filters: [
+                      for (var i = 0; i < _filters.length; i++)
+                        '${filterLabels[i]} ${ltrIsolate('${(lists[_filters[i]] ?? const []).length}')}',
+                    ],
+                    initialFilterIndex: filterIndex,
+                    onFilterSelected: context.read<SelectionCubit>().select,
+                    statusLabel: filterLabels[filterIndex],
+                    cards: [
+                      for (final card in cards)
+                        ResidentsCardEntity(
+                          id: card.credentialId,
+                          icon: _iconOfKind(card.kind),
+                          residentName: card.holderName,
+                          line: [card.unitName, card.serial]
+                              .whereType<String>()
+                              .where((part) => part.isNotEmpty)
+                              .join(' · '),
+                        ),
+                    ],
+                    onCardPressed: (card) async {
+                      await context.push(
+                        ResidentsRoutes.blockCard(card.id),
+                        extra: cards
+                            .firstWhere((row) => row.credentialId == card.id),
+                      );
+                      await reload();
+                    },
                   ),
-              ],
-              onCardPressed: (card) => context.push(
-                ResidentsRoutes.blockCard(card.id),
-                extra: cards.firstWhere((row) => row.credentialId == card.id),
+                  if (cards.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.creditCard,
+                      title: LocaleKeys.residentsBackendNoCards.tr(),
+                      line: '',
+                    ),
+                ],
               ),
-            ),
-            if (cards.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.creditCard,
-                title: LocaleKeys.residentsBackendNoCards.tr(),
-                line: '',
+              pinned: AppPinnedActions(
+                primary: AppPrimaryButton(
+                  label: LocaleKeys.residentsCardsIssue.tr(),
+                  icon: AppIcons.plus,
+                  onPressed: () async {
+                    await context.push(ResidentsRoutes.issueCard);
+                    await reload();
+                  },
+                ),
               ),
-          ],
-        ),
-        pinned: AppPinnedActions(
-          primary: AppPrimaryButton(
-            label: LocaleKeys.residentsCardsIssue.tr(),
-            icon: AppIcons.plus,
-            onPressed: () => context.push(ResidentsRoutes.issueCard),
-          ),
+            );
+          },
         ),
       ),
     );

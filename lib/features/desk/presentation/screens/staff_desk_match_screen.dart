@@ -13,6 +13,7 @@ import '../../../../core/widgets/app_secondary_button.dart';
 import '../../domain/entities/desk_backend_entities.dart';
 import '../../domain/entities/desk_lost_item_entity.dart';
 import '../desk_routes.dart';
+import '../helpers/desk_found_item_texts.dart';
 import '../widgets/desk_match/desk_match_body.dart';
 
 class StaffDeskMatchScreen extends StatelessWidget {
@@ -22,16 +23,19 @@ class StaffDeskMatchScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unitText = item.reportUnitId == null
-        ? ''
-        : LocaleKeys.deskBackendUnit
-            .tr(namedArgs: {'id': '${item.reportUnitId}'});
+    final unitText = item.reportUnitName ??
+        (item.reportUnitId == null
+            ? ''
+            : LocaleKeys.deskBackendUnit
+                .tr(namedArgs: {'id': '${item.reportUnitId}'}));
     return AppScaffold(
       backRow: AppBackRow(title: LocaleKeys.deskLostMatch.tr()),
       body: DeskMatchBody(
-        residentName:
-            unitText.isNotEmpty ? unitText : LocaleKeys.deskLostMatch.tr(),
-        description: item.reportDescription ?? item.description ?? item.what,
+        residentName: item.reporterName ??
+            (unitText.isNotEmpty ? unitText : LocaleKeys.deskLostMatch.tr()),
+        description: item.reportDescription ??
+            item.description ??
+            DeskFoundItemTexts.kind(item.what),
         facts: [
           if (unitText.isNotEmpty)
             AppInfoLineData(
@@ -49,8 +53,8 @@ class StaffDeskMatchScreen extends StatelessWidget {
         storedItem: DeskLostItemEntity(
           id: item.id,
           icon: AppIcons.archive,
-          title: item.what,
-          line: [item.description, item.storagePlace]
+          title: DeskFoundItemTexts.kind(item.what),
+          line: [item.description, item.foundAtPlace, item.storagePlace]
               .whereType<String>()
               .where((part) => part.isNotEmpty)
               .join(' · '),

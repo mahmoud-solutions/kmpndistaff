@@ -45,8 +45,6 @@ class DeskRemoteDataSourceImpl implements DeskRemoteDataSource {
     );
   }
 
-  /// parcels_list: (id, unit_id, carrier, delivery_way, status,
-  /// waiting_time, call_attempts).
   @override
   Future<List<DeskParcelRowEntity>> getParcels({
     required int compoundId,
@@ -65,6 +63,11 @@ class DeskRemoteDataSourceImpl implements DeskRemoteDataSource {
           deliveryWay: row.readStringOrDefault('delivery_way', 'pickup'),
           waitingFor: parsePgInterval(row['waiting_time']),
           callAttempts: row.readIntOrNull('call_attempts') ?? 0,
+          unitName: row.readStringOrNull('unit_name'),
+          residentName: row.readStringOrNull('resident_name'),
+          residentPhone: row.readStringOrNull('resident_phone'),
+          deliveredToName: row.readStringOrNull('delivered_to_name'),
+          status: row.readStringOrDefault('status', 'waiting'),
         ),
     ];
   }
@@ -73,8 +76,6 @@ class DeskRemoteDataSourceImpl implements DeskRemoteDataSource {
   Future<void> logCallAttempt(String parcelId) =>
       _rpc.callRpcFunction('parcel_call_attempt', {'p_parcel_id': parcelId});
 
-  /// lost_items: (found_item_id, what, description, storage_place,
-  /// lost_report_id, report_description, unit_id).
   @override
   Future<List<DeskFoundItemRowEntity>> getStoredItems(int compoundId) async {
     final rows = await _rpc.callRpcFunctionReturningList(
@@ -91,6 +92,11 @@ class DeskRemoteDataSourceImpl implements DeskRemoteDataSource {
           lostReportId: row.readStringOrNull('lost_report_id'),
           reportDescription: row.readStringOrNull('report_description'),
           reportUnitId: row.readIntOrNull('unit_id'),
+          foundAtPlace: row.readStringOrNull('found_at_place'),
+          foundAt: row.readLocalDateTimeOrNull('found_at'),
+          reportUnitName: row.readStringOrNull('unit_name'),
+          reporterName: row.readStringOrNull('reporter_name'),
+          reporterPhone: row.readStringOrNull('reporter_phone'),
         ),
     ];
   }

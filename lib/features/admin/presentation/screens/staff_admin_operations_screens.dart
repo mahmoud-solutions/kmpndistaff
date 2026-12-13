@@ -1,9 +1,11 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
+import '../../../../core/helpers/load_all.dart';
 import '../../../../core/localization/locale_keys.dart';
 import '../../../../core/roles/staff_role.dart';
 import '../../../../core/theme/app_dimensions.dart';
@@ -38,6 +40,7 @@ import '../../domain/usecases/schedule_admin_shift.dart';
 import '../../domain/usecases/set_admin_staff_status.dart';
 import '../../domain/usecases/update_admin_staff_member.dart';
 import '../admin_routes.dart';
+import '../cubit/admin_audit_cubit.dart';
 import '../widgets/admin_attendance/admin_attendance_body.dart';
 import '../widgets/admin_audit/admin_audit_body.dart';
 import '../widgets/admin_cover/admin_cover_body.dart';
@@ -404,14 +407,9 @@ class _StaffAdminAttendanceScreenState
   }
 }
 
-class StaffAdminAuditScreen extends StatefulWidget {
+class StaffAdminAuditScreen extends StatelessWidget {
   const StaffAdminAuditScreen({super.key});
 
-  @override
-  State<StaffAdminAuditScreen> createState() => _StaffAdminAuditScreenState();
-}
-
-class _StaffAdminAuditScreenState extends State<StaffAdminAuditScreen> {
   static const int _pageSize = 30;
   static const List<String?> _sections = [
     null,
@@ -429,11 +427,7 @@ class _StaffAdminAuditScreenState extends State<StaffAdminAuditScreen> {
     'account',
   ];
 
-  int _filterIndex = 0;
-  final List<AdminAuditEntryEntity> _extraEntries = [];
-  bool _hasMore = true;
-
-  List<String> _sectionLabels() => [
+  static List<String> _sectionLabels() => [
         LocaleKeys.commonAll.tr(),
         LocaleKeys.adminAuditGates.tr(),
         LocaleKeys.adminBackendSecuritySection.tr(),
@@ -465,99 +459,113 @@ class _StaffAdminAuditScreenState extends State<StaffAdminAuditScreen> {
   @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.adminMoreAudit.tr());
-    final section = _sections[_filterIndex];
     final isArabic = context.locale.languageCode == 'ar';
-    return AppLoadView<List<AdminAuditEntryEntity>>(
-      key: ValueKey(section),
+    final labels = _sectionLabels();
+    return AppLoadView<List<List<AdminAuditEntryEntity>>>(
       load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetAdminAuditLog>()(
-          GetAdminAuditLogParams(
-            compoundId: compoundId,
-            section: section,
-            limit: _pageSize,
-          ),
-        ),
+        (compoundId) => loadAll([
+          for (final section in _sections)
+            serviceLocator<GetAdminAuditLog>()(
+              GetAdminAuditLogParams(
+                compoundId: compoundId,
+                section: section,
+                limit: _pageSize,
+              ),
+            ),
+        ]),
       ),
       backRow: backRow,
-      builder: (context, firstPage, reload) {
-        final entries = [...firstPage, ..._extraEntries];
-        final canLoadMore =
-            _hasMore && entries.isNotEmpty && entries.length >= _pageSize;
-        return AppBackendAction(
-          builder: (context, isBusy, send) => AppScaffold(
-            backRow: backRow,
-            body: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AdminAuditBody(
-                  filters: _sectionLabels(),
-                  initialFilterIndex: _filterIndex,
-                  onFilterSelected: (index) => setState(() {
-                    _filterIndex = index;
-                    _extraEntries.clear();
-                    _hasMore = true;
-                  }),
-                  entries: [
-                    for (final e in entries)
-                      () {
-                        final actor = isArabic
-                            ? (e.actorName ?? e.actorNameEn)
-                            : (e.actorNameEn ?? e.actorName);
-                        final subject = isArabic
-                            ? (e.subjectName ?? e.subjectNameEn)
-                            : (e.subjectNameEn ?? e.subjectName);
-                        final sentence = [actor, e.action, subject]
-                            .whereType<String>()
-                            .where((s) => s.isNotEmpty)
-                            .join(' · ');
-                        return AdminLogEntryEntity(
-                          icon: _iconForSection(e.section),
-                          sentence: sentence,
-                          area: e.section,
-                          time: e.createdAt != null
-                              ? formatClock(clockOf(e.createdAt!))
-                              : '',
-                        );
-                      }(),
+      builder: (context, firstPages, reload) => BlocProvider(
+        create: (_) => AdminAuditCubit(),
+        child: BlocBuilder<AdminAuditCubit, AdminAuditState>(
+          builder: (context, audit) {
+            final index = audit.sectionIndex;
+            final entries = [...firstPages[index], ...audit.extraOf(index)];
+            final canLoadMore = !audit.finishedSections.contains(index) &&
+                entries.length >= _pageSize;
+            return AppBackendAction(
+              builder: (context, isBusy, send) => AppScaffold(
+                backRow: backRow,
+                body: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AdminAuditBody(
+                      filters: [
+                        for (var i = 0; i < labels.length; i++)
+                          firstPages[i].length >= _pageSize
+                              ? '${labels[i]} ${ltrIsolate('$_pageSize+')}'
+                              : '${labels[i]} ${ltrIsolate('${firstPages[i].length}')}',
+                      ],
+                      initialFilterIndex: index,
+                      onFilterSelected:
+                          context.read<AdminAuditCubit>().selectSection,
+                      entries: [
+                        for (final e in entries)
+                          AdminLogEntryEntity(
+                            icon: _iconForSection(e.section),
+                            sentence: [
+                              isArabic
+                                  ? (e.actorName ?? e.actorNameEn)
+                                  : (e.actorNameEn ?? e.actorName),
+                              e.action,
+                              isArabic
+                                  ? (e.subjectName ?? e.subjectNameEn)
+                                  : (e.subjectNameEn ?? e.subjectName),
+                            ]
+                                .whereType<String>()
+                                .where((part) => part.isNotEmpty)
+                                .join(' · '),
+                            area: _sectionLabelOf(e.section),
+                            time: e.createdAt != null
+                                ? formatClock(clockOf(e.createdAt!))
+                                : '',
+                          ),
+                      ],
+                    ),
+                    if (entries.isEmpty)
+                      AppStatusBody.message(
+                        icon: AppIcons.fileText,
+                        title: LocaleKeys.adminBackendNoAudit.tr(),
+                        line: '',
+                      ),
                   ],
                 ),
-                if (entries.isEmpty)
-                  AppStatusBody.message(
-                    icon: AppIcons.fileText,
-                    title: LocaleKeys.adminBackendNoAudit.tr(),
-                    line: '',
-                  ),
-              ],
-            ),
-            pinned: canLoadMore
-                ? AppPinnedActions(
-                    primary: AppPrimaryButton(
-                      label: LocaleKeys.adminBackendLoadMore.tr(),
-                      icon: AppIcons.chevronDown,
-                      isLoading: isBusy,
-                      onPressed: () => send<List<AdminAuditEntryEntity>>(
-                        () => StaffCompound.run(
-                          (compoundId) => serviceLocator<GetAdminAuditLog>()(
-                            GetAdminAuditLogParams(
-                              compoundId: compoundId,
-                              section: section,
-                              before: entries.last.id,
-                              limit: _pageSize,
+                pinned: canLoadMore
+                    ? AppPinnedActions(
+                        primary: AppPrimaryButton(
+                          label: LocaleKeys.adminBackendLoadMore.tr(),
+                          icon: AppIcons.chevronDown,
+                          isLoading: isBusy,
+                          onPressed: () => send<List<AdminAuditEntryEntity>>(
+                            () => StaffCompound.run(
+                              (compoundId) =>
+                                  serviceLocator<GetAdminAuditLog>()(
+                                GetAdminAuditLogParams(
+                                  compoundId: compoundId,
+                                  section: _sections[index],
+                                  before: entries.last.id,
+                                  limit: _pageSize,
+                                ),
+                              ),
                             ),
+                            onSuccess: (nextPage) => context
+                                .read<AdminAuditCubit>()
+                                .addPage(index, nextPage, _pageSize),
                           ),
                         ),
-                        onSuccess: (nextPage) => setState(() {
-                          _extraEntries.addAll(nextPage);
-                          if (nextPage.length < _pageSize) _hasMore = false;
-                        }),
-                      ),
-                    ),
-                  )
-                : null,
-          ),
-        );
-      },
+                      )
+                    : null,
+              ),
+            );
+          },
+        ),
+      ),
     );
+  }
+
+  static String _sectionLabelOf(String section) {
+    final index = _sections.indexOf(section);
+    return index <= 0 ? section : _sectionLabels()[index];
   }
 }
 

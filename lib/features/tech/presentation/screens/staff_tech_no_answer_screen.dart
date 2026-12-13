@@ -16,6 +16,7 @@ import '../../../../core/widgets/app_scaffold.dart';
 import '../../domain/entities/tech_work_order_entity.dart';
 import '../../domain/usecases/get_tech_task.dart';
 import '../../domain/usecases/mark_work_order_resident_absent.dart';
+import '../cubit/tech_refresh_cubit.dart';
 import '../tech_routes.dart';
 import '../widgets/tech_no_answer/tech_no_answer_body.dart';
 
@@ -92,6 +93,7 @@ class _StaffTechNoAnswerScreenState extends State<StaffTechNoAnswerScreen> {
                   onSuccess: (_) {
                     context.showAppMessage(
                         LocaleKeys.techBackendSentToPlanner.tr());
+                    serviceLocator<TechRefreshCubit>().tasksChanged();
                     context.go(TechRoutes.tasks);
                   },
                 ),

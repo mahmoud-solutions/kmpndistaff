@@ -52,4 +52,6 @@ abstract interface class PlannerRepository {
   /// plan_contractor_done.
   ResultVoid completeContractor(
       {required String orderId, required String note, required int version});
+
+  ResultFuture<List<PlannerDueRowEntity>> getDueTasks(int compoundId);
 }

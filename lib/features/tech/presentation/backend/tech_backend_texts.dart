@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../shift/presentation/helpers/shift_time_formatting.dart';
@@ -56,9 +57,23 @@ abstract final class TechBackendTexts {
         if (order.isUrgent) LocaleKeys.techBackendUrgent.tr(),
       ].whereType<String>().join('، ');
 
+  static String photosLabel(int count) => switch (count) {
+        1 => LocaleKeys.techBackendPhotoOne.tr(),
+        2 => LocaleKeys.techBackendPhotoTwo.tr(),
+        _ => LocaleKeys.techBackendPhotoMany
+            .tr(namedArgs: {'count': ltrIsolate('$count')}),
+      };
+
+  static String windowLabel(String code) => switch (code) {
+        'morning' => LocaleKeys.techBackendWindowMorning.tr(),
+        'afternoon' => LocaleKeys.techBackendWindowAfternoon.tr(),
+        'evening' => LocaleKeys.techBackendWindowEvening.tr(),
+        _ => code,
+      };
+
   static String time(TechWorkOrderEntity order) {
     final dueAt = order.dueAt;
-    if (order.preferredWindow != null) return order.preferredWindow!;
+    if (order.preferredWindow case final window?) return windowLabel(window);
     return dueAt == null ? '' : clockOf(dueAt);
   }
 

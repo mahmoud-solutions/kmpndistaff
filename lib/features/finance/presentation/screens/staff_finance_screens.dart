@@ -1,16 +1,20 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
+import '../../../../core/helpers/load_all.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/presentation/selection_cubit.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_load_view.dart';
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/app_status_body.dart';
 import '../../../../core/widgets/app_surface_scope.dart';
 import '../../../auth/presentation/staff_compound.dart';
+import '../../../shift/presentation/helpers/shift_time_formatting.dart';
 import '../../domain/entities/finance_amount_row_entity.dart';
 import '../../domain/entities/finance_backend_entities.dart';
 import '../../domain/entities/finance_decision_entity.dart';
@@ -96,25 +100,63 @@ class StaffFinanceHomeScreen extends StatelessWidget {
 }
 
 /// Invoices, payments or refunds with a backend, with their filters.
-class StaffFinanceListScreen extends StatefulWidget {
+class StaffFinanceListScreen extends StatelessWidget {
   const StaffFinanceListScreen({super.key, required this.kind});
 
   final FinanceListKind kind;
 
-  @override
-  State<StaffFinanceListScreen> createState() => _StaffFinanceListScreenState();
-}
+  static String _methodLabel(String? code) => switch (code) {
+        'card' => LocaleKeys.financeBackendMethodCard.tr(),
+        'wallet' => LocaleKeys.financeBackendMethodWallet.tr(),
+        'apple_pay' => 'Apple Pay',
+        'google_pay' => 'Google Pay',
+        'deposit' => LocaleKeys.financeBackendMethodDeposit.tr(),
+        _ => '',
+      };
 
-class _StaffFinanceListScreenState extends State<StaffFinanceListScreen> {
-  late int _filterIndex = widget.kind == FinanceListKind.invoices ? 1 : 0;
+  static String _purposeLabel(String? code) => switch (code) {
+        'bills' => LocaleKeys.financeBackendPurposeBills.tr(),
+        'booking' => LocaleKeys.financeBackendPurposeBooking.tr(),
+        'deposit_topup' => LocaleKeys.financeBackendPurposeTopup.tr(),
+        _ => '',
+      };
 
-  List<String> get _filterCodes => switch (widget.kind) {
+  static String _refundReasonLabel(String? code) => switch (code) {
+        'booking_free_cancel' =>
+          LocaleKeys.financeBackendRefundFreeCancel.tr(),
+        'facility_closed' => LocaleKeys.financeBackendRefundFacilityClosed.tr(),
+        'booking_expired' => LocaleKeys.financeBackendRefundExpired.tr(),
+        'exception_approved' || 'other' =>
+          LocaleKeys.financeBackendRefundException.tr(),
+        'dispute' => LocaleKeys.financeBackendRefundDispute.tr(),
+        _ => '',
+      };
+
+  String _lineOf(FinanceRowEntity row) {
+    final at = row.happenedAt;
+    final parts = switch (kind) {
+      FinanceListKind.invoices => [row.line],
+      FinanceListKind.payments => [
+          if (row.status == 'failed') LocaleKeys.financeBackendPaymentFailed.tr(),
+          _purposeLabel(row.purpose),
+          _methodLabel(row.method),
+          if (at != null) formatClock(clockOf(at)),
+        ],
+      FinanceListKind.refunds => [
+          _refundReasonLabel(row.reason),
+          row.line,
+        ],
+    };
+    return parts.where((part) => part.isNotEmpty).join(' · ');
+  }
+
+  List<String> get _filterCodes => switch (kind) {
         FinanceListKind.invoices => const ['due', 'overdue', 'paid'],
         FinanceListKind.payments => const ['today', 'week'],
         FinanceListKind.refunds => const ['pending', 'automatic', 'rejected'],
       };
 
-  List<String> get _filterLabels => switch (widget.kind) {
+  List<String> get _filterLabels => switch (kind) {
         FinanceListKind.invoices => [
             LocaleKeys.financeInvoicesDue.tr(),
             LocaleKeys.financeInvoicesOverdue.tr(),
@@ -133,8 +175,7 @@ class _StaffFinanceListScreenState extends State<StaffFinanceListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filter = _filterCodes[_filterIndex];
-    final (title, subtitle, icon) = switch (widget.kind) {
+    final (title, subtitle, icon) = switch (kind) {
       FinanceListKind.invoices => (
           LocaleKeys.financeInvoicesTitle.tr(),
           LocaleKeys.financeInvoicesSubtitle.tr(),
@@ -151,17 +192,28 @@ class _StaffFinanceListScreenState extends State<StaffFinanceListScreen> {
           AppIcons.undo2,
         ),
     };
-    return AppLoadView<List<FinanceRowEntity>>(
-      key: ValueKey(filter),
+    final codes = _filterCodes;
+    final labels = _filterLabels;
+    return AppLoadView<List<List<FinanceRowEntity>>>(
       load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetFinanceRows>()(GetFinanceRowsParams(
-          compoundId: compoundId,
-          kind: widget.kind,
-          filter: filter,
-        )),
+        (compoundId) => loadAll([
+          for (final filter in codes)
+            serviceLocator<GetFinanceRows>()(GetFinanceRowsParams(
+              compoundId: compoundId,
+              kind: kind,
+              filter: filter,
+            )),
+        ]),
       ),
       hasTabBar: true,
-      builder: (context, rows, reload) => AppScaffold(
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) =>
+            SelectionCubit(kind == FinanceListKind.invoices ? 1 : 0),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+        final rows = lists[filterIndex];
+        return AppScaffold(
         hasTabBar: true,
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -169,11 +221,17 @@ class _StaffFinanceListScreenState extends State<StaffFinanceListScreen> {
             FinanceAmountListBodyWidget(
               title: title,
               subtitle: subtitle,
-              filters: _filterLabels,
-              initialFilterIndex: _filterIndex,
-              onFilterSelected: (index) => setState(() => _filterIndex = index),
-              onRowPressed: widget.kind == FinanceListKind.refunds
-                  ? (row) => context.push(FinanceRoutes.refund(row.id))
+              filters: [
+                for (var i = 0; i < labels.length; i++)
+                  '${labels[i]} ${ltrIsolate('${lists[i].length}')}',
+              ],
+              initialFilterIndex: filterIndex,
+              onFilterSelected: context.read<SelectionCubit>().select,
+              onRowPressed: kind == FinanceListKind.refunds
+                  ? (row) async {
+                      await context.push(FinanceRoutes.refund(row.id));
+                      await reload();
+                    }
                   : null,
               rows: [
                 for (final row in rows)
@@ -181,7 +239,7 @@ class _StaffFinanceListScreenState extends State<StaffFinanceListScreen> {
                     id: row.id,
                     icon: icon,
                     title: row.title,
-                    line: row.line,
+                    line: _lineOf(row),
                     amount: formatMoney(row.amountPiastres / 100),
                   ),
               ],
@@ -193,6 +251,9 @@ class _StaffFinanceListScreenState extends State<StaffFinanceListScreen> {
                 line: '',
               ),
           ],
+        ),
+      );
+          },
         ),
       ),
     );

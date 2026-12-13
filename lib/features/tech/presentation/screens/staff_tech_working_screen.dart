@@ -1,8 +1,10 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/helpers/call_contact.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
 import '../../../../core/theme/app_icons.dart';
@@ -20,6 +22,8 @@ import '../../domain/usecases/get_tech_task.dart';
 import '../../domain/usecases/mark_work_order_part_arrived.dart';
 import '../../domain/usecases/wait_for_work_order_part.dart';
 import '../backend/tech_backend_texts.dart';
+import '../cubit/tech_part_sheet_cubit.dart';
+import '../cubit/tech_refresh_cubit.dart';
 import '../tech_routes.dart';
 import '../widgets/tech_working/tech_working_body.dart';
 import '../widgets/tech_working/tech_working_part_sheet_widget.dart';
@@ -55,6 +59,8 @@ class StaffTechWorkingScreen extends StatelessWidget {
               facts: StaffTechTaskScreen.factsOf(order),
               residentLetter: firstLetter(residentName),
               residentName: residentName,
+              onCallPressed: () =>
+                  callContact(context, order.residentPhone),
             ),
             pinned: AppPinnedActions(
               secondary: isWaiting
@@ -62,56 +68,66 @@ class StaffTechWorkingScreen extends StatelessWidget {
                   : AppSecondaryButton(
                       label: LocaleKeys.techTaskWaitingPart.tr(),
                       icon: AppIcons.circlePause,
-                      onPressed: () {
-                        final partController = TextEditingController();
-                        var bringerIndex = 0;
-                        showAppFloatingSheet<void>(
-                          context,
-                          builder: (sheetContext) => TechWorkingPartSheetWidget(
-                            initialPart: '',
-                            partController: partController,
-                            options: [
-                              AppChoiceData(
-                                icon: AppIcons.house,
-                                title: LocaleKeys.techTaskResidentBrings.tr(),
-                                line: LocaleKeys.techTaskResidentBringsLine
-                                    .tr(namedArgs: {'name': residentName}),
-                              ),
-                              AppChoiceData(
-                                icon: AppIcons.user,
-                                title: LocaleKeys.techTaskIBring.tr(),
-                                line: LocaleKeys.techTaskIBringLine.tr(),
-                              ),
-                            ],
-                            onBringerChanged: (index) => bringerIndex = index,
-                            onPausePressed: () {
-                              final part = partController.text.trim();
-                              if (part.isEmpty) {
-                                context.showAppMessage(
-                                    LocaleKeys.techBackendTypePart.tr());
-                                return;
-                              }
-                              Navigator.pop(sheetContext);
-                              send(
-                                () => serviceLocator<WaitForWorkOrderPart>()(
-                                  WaitForWorkOrderPartParams(
-                                    id: order.id,
-                                    partName: part,
-                                    broughtBy: _bringers[bringerIndex],
-                                    version: order.version,
+                      onPressed: () => showAppFloatingSheet<void>(
+                        context,
+                        builder: (sheetContext) => BlocProvider(
+                          create: (_) => TechPartSheetCubit(),
+                          child: Builder(
+                            builder: (cubitContext) {
+                              final sheet =
+                                  cubitContext.read<TechPartSheetCubit>();
+                              return TechWorkingPartSheetWidget(
+                                initialPart: '',
+                                partController: sheet.partController,
+                                options: [
+                                  AppChoiceData(
+                                    icon: AppIcons.house,
+                                    title:
+                                        LocaleKeys.techTaskResidentBrings.tr(),
+                                    line: LocaleKeys.techTaskResidentBringsLine
+                                        .tr(namedArgs: {'name': residentName}),
                                   ),
-                                ),
-                                onSuccess: (_) {
-                                  context.showAppMessage(
-                                      LocaleKeys.techBackendPaused.tr());
-                                  context.go(TechRoutes.tasks);
+                                  AppChoiceData(
+                                    icon: AppIcons.user,
+                                    title: LocaleKeys.techTaskIBring.tr(),
+                                    line: LocaleKeys.techTaskIBringLine.tr(),
+                                  ),
+                                ],
+                                onBringerChanged: sheet.selectBringer,
+                                onPausePressed: () {
+                                  final part = sheet.partController.text.trim();
+                                  if (part.isEmpty) {
+                                    context.showAppMessage(
+                                        LocaleKeys.techBackendTypePart.tr());
+                                    return;
+                                  }
+                                  final bringer = _bringers[sheet.state];
+                                  Navigator.pop(sheetContext);
+                                  send(
+                                    () =>
+                                        serviceLocator<WaitForWorkOrderPart>()(
+                                      WaitForWorkOrderPartParams(
+                                        id: order.id,
+                                        partName: part,
+                                        broughtBy: bringer,
+                                        version: order.version,
+                                      ),
+                                    ),
+                                    onSuccess: (_) {
+                                      context.showAppMessage(
+                                          LocaleKeys.techBackendPaused.tr());
+                                      serviceLocator<TechRefreshCubit>().tasksChanged();
+                                      context.go(TechRoutes.tasks);
+                                    },
+                                  );
                                 },
+                                onCancelPressed: () =>
+                                    Navigator.pop(sheetContext),
                               );
                             },
-                            onCancelPressed: () => Navigator.pop(sheetContext),
                           ),
-                        ).whenComplete(partController.dispose);
-                      },
+                        ),
+                      ),
                     ),
               primary: isWaiting
                   ? AppPrimaryButton(

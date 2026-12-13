@@ -25,6 +25,8 @@ class AppTextField extends StatefulWidget {
     this.isOnPage = false,
     this.autofocus = false,
     this.initialValue,
+    this.textInputAction,
+    this.onSubmitted,
   });
 
   final String? label;
@@ -42,6 +44,8 @@ class AppTextField extends StatefulWidget {
   final bool isOnPage;
   final bool autofocus;
   final String? initialValue;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   State<AppTextField> createState() => _AppTextFieldState();
@@ -112,6 +116,8 @@ class _AppTextFieldState extends State<AppTextField> {
                   keyboardType: widget.keyboardType,
                   inputFormatters: widget.inputFormatters,
                   onChanged: widget.onChanged,
+                  textInputAction: widget.textInputAction,
+                  onSubmitted: widget.onSubmitted,
                   textDirection:
                       widget.isLeftToRight ? TextDirection.ltr : null,
                   style: AppTextStyles.body.tint(palette.text),

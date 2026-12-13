@@ -1,29 +1,41 @@
 import 'dart:typed_data';
 
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../localization/locale_keys.dart';
+import '../theme/app_icons.dart';
+import '../widgets/app_confirm_sheet_content.dart';
+import 'helper_functions.dart';
 
 enum PickPhotoOutcome { picked, cancelled, failed }
 
-Future<(PickPhotoOutcome, Uint8List?)> pickPhotoBytes() async {
-  final picker = ImagePicker();
-  XFile? photo;
+Future<(PickPhotoOutcome, Uint8List?)> pickPhotoBytes(
+    BuildContext context) async {
+  final source = await showAppFloatingSheet<ImageSource>(
+    context,
+    builder: (sheetContext) => AppConfirmSheetContent(
+      icon: AppIcons.camera,
+      title: LocaleKeys.photoSourceTitle.tr(),
+      message: LocaleKeys.photoSourceLine.tr(),
+      confirmLabel: LocaleKeys.photoSourceCamera.tr(),
+      confirmIcon: AppIcons.camera,
+      cancelLabel: LocaleKeys.photoSourceGallery.tr(),
+      onConfirm: () => Navigator.pop(sheetContext, ImageSource.camera),
+      onCancel: () => Navigator.pop(sheetContext, ImageSource.gallery),
+    ),
+  );
+  if (source == null) return (PickPhotoOutcome.cancelled, null);
   try {
-    photo = await picker.pickImage(
-      source: ImageSource.camera,
+    final photo = await ImagePicker().pickImage(
+      source: source,
       maxWidth: 1600,
       imageQuality: 70,
     );
+    if (photo == null) return (PickPhotoOutcome.cancelled, null);
+    return (PickPhotoOutcome.picked, await photo.readAsBytes());
   } catch (_) {
-    try {
-      photo = await picker.pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1600,
-        imageQuality: 70,
-      );
-    } catch (_) {
-      return (PickPhotoOutcome.failed, null);
-    }
+    return (PickPhotoOutcome.failed, null);
   }
-  if (photo == null) return (PickPhotoOutcome.cancelled, null);
-  return (PickPhotoOutcome.picked, await photo.readAsBytes());
 }

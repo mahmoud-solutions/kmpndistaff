@@ -20,6 +20,7 @@ class TechDeliveryBody extends StatelessWidget {
     required this.facts,
     required this.residentLetter,
     required this.residentName,
+    this.onCallPressed,
   });
 
   final String title;
@@ -27,6 +28,7 @@ class TechDeliveryBody extends StatelessWidget {
   final List<AppInfoLineData> facts;
   final String residentLetter;
   final String residentName;
+  final VoidCallback? onCallPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +56,11 @@ class TechDeliveryBody extends StatelessWidget {
             ),
           ),
           Gap.h12,
-          TechResidentRowWidget(letter: residentLetter, name: residentName),
+          TechResidentRowWidget(
+            letter: residentLetter,
+            name: residentName,
+            onCallPressed: onCallPressed,
+          ),
         ],
       ),
     );

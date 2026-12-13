@@ -40,4 +40,6 @@ abstract interface class PlannerRemoteDataSource {
 
   Future<void> completeContractor(
       {required String orderId, required String note, required int version});
+
+  Future<List<PlannerDueRowEntity>> getDueTasks(int compoundId);
 }

@@ -32,11 +32,19 @@ class FinanceRowEntity extends Equatable {
     required this.line,
     required this.amountPiastres,
     this.status,
+    this.purpose,
+    this.method,
+    this.reason,
+    this.happenedAt,
   });
 
   final String id;
   final String title;
   final String line;
+  final String? purpose;
+  final String? method;
+  final String? reason;
+  final DateTime? happenedAt;
 
   /// 100 piastres = 1 EGP.
   final int amountPiastres;

@@ -11,6 +11,7 @@ import 'screens/planner_task_screen.dart';
 import 'screens/planner_tasks_screen.dart';
 import 'screens/planner_technicians_screen.dart';
 import '../../../core/config/app_env.dart';
+import 'screens/staff_planner_due_screen.dart';
 import 'screens/staff_planner_screens.dart';
 import 'screens/staff_planner_task_screen.dart';
 
@@ -88,7 +89,9 @@ abstract final class PlannerRoutes {
           GoRoute(
             path: dueTimesSegment,
             parentNavigatorKey: rootNavigatorKey,
-            builder: (context, state) => const PlannerDueScreen(),
+            builder: (context, state) => AppEnv.hasBackend
+                ? const StaffPlannerDueScreen()
+                : const PlannerDueScreen(),
           ),
           GoRoute(
             path: recurringSegment,

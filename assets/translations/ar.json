@@ -397,7 +397,11 @@
       "outcome": "النتيجة",
       "closedDone": "تم إغلاق البلاغ",
       "unknownReporter": "غير معروف",
-      "urgent": "عاجل"
+      "urgent": "عاجل",
+      "map": "الخريطة",
+      "mapLine": "المكان محدد على الخريطة",
+      "openMap": "افتح",
+      "mapFailed": "تعذّر فتح خرائط جوجل"
     },
     "newIncident": {
       "title": "بلاغ جديد",
@@ -419,7 +423,8 @@
       "attachPhoto": "إرفاق صورة",
       "notifyManagement": "إبلاغ الإدارة فورًا",
       "notifyManagementLine": "للحالات الخطيرة فقط",
-      "send": "إرسال البلاغ"
+      "send": "إرسال البلاغ",
+      "placeHint": "اضغط لتحديد المكان على الخريطة"
     },
     "patrols": {
       "title": "الجولات",
@@ -948,7 +953,13 @@
       "entryWhenAwayNotAllowed": "غير مسموح بالدخول",
       "cleaningFinished": "تم إنهاء جولة النظافة",
       "parcelPickedUp": "تم تأكيد استلام الطرد",
-      "deliverDone": "تم التسليم"
+      "deliverDone": "تم التسليم",
+      "windowMorning": "صباحًا",
+      "windowAfternoon": "ظهرًا",
+      "windowEvening": "مساءً",
+      "photoOne": "صورة من الساكن",
+      "photoTwo": "صورتان من الساكن",
+      "photoMany": "{count} صور من الساكن"
     }
   },
   "planner": {
@@ -966,7 +977,11 @@
       "filterWaitingPart": "بانتظار قطعة",
       "filterNotSolved": "لم تُحل",
       "filterNoTechnician": "لا يوجد فني",
-      "filterDone": "منتهية"
+      "filterDone": "منتهية",
+      "filterCount": "{label} {count}",
+      "empty": "لا توجد مهام هنا",
+      "urgent": "عاجلة",
+      "noTechnician": "بدون فني"
     },
     "decision": {
       "title": "قرار المهمة",
@@ -1010,14 +1025,19 @@
       "late": "متأخرة",
       "onTime": "في موعدها",
       "minutesLeft": "بقي {count} دقيقة",
-      "hourLeft": "بقيت ساعة"
+      "hourLeft": "بقيت ساعة",
+      "minutesLate": "متأخرة {count} دقيقة",
+      "hoursLeft": "بقي {count} ساعات",
+      "hoursLate": "متأخرة {count} ساعات",
+      "empty": "لا توجد مهام هنا"
     },
     "technicians": {
       "title": "الفنيون",
       "subtitle": "فنيو الوردية الآن",
       "available": "متاح",
       "onBreak": "استراحة",
-      "outside": "خارج الكمبوند"
+      "outside": "خارج الكمبوند",
+      "empty": "لا يوجد فنيون في الوردية الآن"
     },
     "recurring": {
       "title": "الصيانة الدورية",
@@ -1474,7 +1494,13 @@
       "chooseResidentFirst": "اختر الساكن أولًا",
       "liftRestriction": "رفع التقييد",
       "liftSuspension": "رفع الإيقاف",
-      "serialLabel": "الرقم التسلسلي (اختياري)"
+      "serialLabel": "الرقم التسلسلي (اختياري)",
+      "kindHousehold": "إضافة فرد للوحدة",
+      "roleOwnerOccupier": "مالك مقيم",
+      "roleOwnerLandlord": "مالك مؤجِّر",
+      "roleTenant": "مستأجر",
+      "roleHouseholdAdult": "فرد من الأسرة",
+      "roleHouseholdJunior": "فرد قاصر من الأسرة"
     }
   },
   "desk": {
@@ -1541,7 +1567,10 @@
       "addPhoto": "إضافة صورة",
       "addPhotoLine": "تساعد صاحبه على التعرف عليه",
       "hint": "يُطابَق تلقائيًا مع بلاغات الفقد من السكان",
-      "save": "حفظ في المفقودات"
+      "save": "حفظ في المفقودات",
+      "card": "بطاقة",
+      "jewellery": "مجوهرات",
+      "childItem": "غرض طفل"
     },
     "match": {
       "described": "ما وصفته {name}",
@@ -1639,7 +1668,11 @@
       "parcelDelivered": "تم تسليم الطرد للساكن",
       "deliverToResident": "تسليم للساكن",
       "chooseHouseholdMember": "اختر المستلم من الوحدة",
-      "noHouseholdMembers": "لا يوجد أعضاء مسجلون في هذه الوحدة"
+      "noHouseholdMembers": "لا يوجد أعضاء مسجلون في هذه الوحدة",
+      "deliveredTo": "{unit} · استلمه {name}",
+      "matchOf": "بلاغ من {name}",
+      "noFoundItems": "لا توجد أغراض محفوظة",
+      "noFoundItemsLine": "سجّل أي غرض يُعثر عليه ليظهر هنا"
     }
   },
   "followup": {
@@ -2368,7 +2401,10 @@
       "scheduleTitle": "وقت النشر",
       "scheduleInOneHour": "بعد ساعة",
       "scheduleTomorrowMorning": "غدًا الساعة 9 صباحًا",
-      "scheduled": "تمت جدولة الإعلان"
+      "scheduled": "تمت جدولة الإعلان",
+      "scheduledAt": "يُنشر {time}",
+      "publishNow": "انشر الآن",
+      "publishNowQuestion": "سيصل الإعلان إلى المستلمين فورًا بدل موعده المجدول."
     }
   },
   "finance": {
@@ -2597,7 +2633,24 @@
       "registrationHeld": "تم تعليق التسجيل ماليًا",
       "financeNoteOk": "تمت المراجعة المالية",
       "financeNoteHold": "توجد مستحقات مفتوحة تحتاج مراجعة",
-      "openDues": "المستحقات المفتوحة"
+      "openDues": "المستحقات المفتوحة",
+      "reasonAmountWrong": "المبلغ غير صحيح",
+      "reasonAlreadyPaid": "مدفوعة بالفعل",
+      "reasonNotMyUnit": "ليست وحدتي",
+      "reasonServiceNotProvided": "الخدمة لم تُقدَّم",
+      "reasonOther": "سبب آخر",
+      "methodCard": "بطاقة",
+      "methodWallet": "محفظة",
+      "methodDeposit": "من الرصيد",
+      "purposeBills": "فواتير",
+      "purposeBooking": "حجز مرفق",
+      "purposeTopup": "شحن رصيد",
+      "refundFreeCancel": "إلغاء مجاني",
+      "refundFacilityClosed": "إغلاق المرفق",
+      "refundExpired": "انتهاء الحجز",
+      "refundException": "طلب استثناء",
+      "refundDispute": "اعتراض",
+      "paymentFailed": "فشل الدفع"
     }
   },
   "admin": {
@@ -2827,5 +2880,30 @@
     "breakLine": "صلاة أو طعام أو راحة",
     "endShift": "إنهاء الوردية",
     "endShiftLine": "تسليم الوردية وملخصها"
+  },
+  "locationPicker": {
+    "title": "تحديد المكان",
+    "searchHint": "ابحث عن مكان أو عنوان",
+    "search": "بحث",
+    "myLocation": "موقعي الحالي",
+    "confirm": "تأكيد المكان",
+    "resolving": "جارٍ تحديد العنوان…",
+    "noAddress": "حرّك الخريطة لوضع الدبوس على المكان",
+    "pinnedPlace": "المكان المحدد على الخريطة",
+    "notFound": "لم يُعثر على هذا المكان",
+    "serviceOff": "خدمة الموقع مغلقة، فعّلها من الإعدادات",
+    "denied": "لم يُسمح بالوصول إلى الموقع",
+    "deniedForever": "الوصول إلى الموقع مرفوض، فعّله من الإعدادات",
+    "failed": "تعذّر تحديد موقعك الحالي"
+  },
+  "photoSource": {
+    "title": "إرفاق صورة",
+    "line": "التقط صورة الآن أو اخترها من الصور",
+    "camera": "الكاميرا",
+    "gallery": "من الصور"
+  },
+  "photoViewer": {
+    "title": "الصور",
+    "failed": "تعذّر تحميل الصورة"
   }
 }

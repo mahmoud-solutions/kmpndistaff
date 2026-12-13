@@ -19,14 +19,15 @@ class DeskParcelsBody extends StatelessWidget {
       required this.parcels,
       this.onParcelPressed,
       this.onFilterChanged,
+      this.initialFilterIndex = 0,
       this.emptyLine});
 
   final List<String> filters;
   final List<DeskParcelEntity> parcels;
   final ValueChanged<DeskParcelEntity>? onParcelPressed;
   final ValueChanged<int>? onFilterChanged;
+  final int initialFilterIndex;
 
-  /// Shown instead of the list when [parcels] is empty.
   final String? emptyLine;
 
   @override
@@ -38,7 +39,9 @@ class DeskParcelsBody extends StatelessWidget {
             title: LocaleKeys.deskParcelsTitle.tr(),
             subtitle: LocaleKeys.deskParcelsSubtitle.tr()),
         AppSelectableFilterChipRow(
-            labels: filters, onSelected: onFilterChanged),
+            labels: filters,
+            initialIndex: initialFilterIndex,
+            onSelected: onFilterChanged),
         Gap.h20,
         Padding(
           padding: AppSpace.screenHorizontal,

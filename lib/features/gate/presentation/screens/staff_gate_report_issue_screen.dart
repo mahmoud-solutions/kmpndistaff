@@ -3,9 +3,9 @@ import 'dart:typed_data';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/helpers/pick_photo.dart';
 import '../../../../core/localization/locale_keys.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
@@ -76,39 +76,21 @@ class _StaffGateReportIssueScreenState
     super.dispose();
   }
 
-  /// Takes a photo with the camera; where there is no camera (a simulator)
-  /// it falls back to the photo library.
   Future<void> _attachPhoto() async {
     if (_photos.length >= _maxPhotos) {
       context.showAppMessage(LocaleKeys.gateReportPhotoLimit.tr());
       return;
     }
-    final picker = ImagePicker();
-    XFile? photo;
-    try {
-      photo = await picker.pickImage(
-        source: ImageSource.camera,
-        maxWidth: 1600,
-        imageQuality: 70,
-      );
-    } catch (_) {
-      try {
-        photo = await picker.pickImage(
-          source: ImageSource.gallery,
-          maxWidth: 1600,
-          imageQuality: 70,
-        );
-      } catch (_) {
-        if (mounted) {
-          context.showAppMessage(LocaleKeys.gateReportPhotoFailed.tr());
-        }
-        return;
-      }
-    }
-    if (photo == null) return;
-    final bytes = await photo.readAsBytes();
+    final (outcome, bytes) = await pickPhotoBytes(context);
     if (!mounted) return;
-    setState(() => _photos.add(bytes));
+    switch (outcome) {
+      case PickPhotoOutcome.picked:
+        if (bytes != null) setState(() => _photos.add(bytes));
+      case PickPhotoOutcome.failed:
+        context.showAppMessage(LocaleKeys.gateReportPhotoFailed.tr());
+      case PickPhotoOutcome.cancelled:
+        break;
+    }
   }
 
   @override

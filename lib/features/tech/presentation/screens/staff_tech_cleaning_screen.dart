@@ -18,6 +18,7 @@ import '../../domain/entities/tech_work_order_entity.dart';
 import '../../domain/usecases/finish_cleaning_round.dart';
 import '../../domain/usecases/get_tech_task.dart';
 import '../../domain/usecases/set_cleaning_item.dart';
+import '../cubit/tech_refresh_cubit.dart';
 import '../tech_routes.dart';
 import '../widgets/tech_cleaning/tech_cleaning_body.dart';
 
@@ -79,6 +80,7 @@ class StaffTechCleaningScreen extends StatelessWidget {
                   onSuccess: (_) {
                     context.showAppMessage(
                         LocaleKeys.techBackendCleaningFinished.tr());
+                    serviceLocator<TechRefreshCubit>().tasksChanged();
                     context.go(TechRoutes.tasks);
                   },
                 ),

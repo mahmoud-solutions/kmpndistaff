@@ -21,6 +21,7 @@ class TechTaskBody extends StatelessWidget {
     required this.residentName,
     this.onCallPressed,
     this.onPhotosPressed,
+    this.photosLabel,
   });
 
   final String reference;
@@ -31,6 +32,7 @@ class TechTaskBody extends StatelessWidget {
   final String residentName;
   final VoidCallback? onCallPressed;
   final VoidCallback? onPhotosPressed;
+  final String? photosLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -51,13 +53,15 @@ class TechTaskBody extends StatelessWidget {
               letter: residentLetter,
               name: residentName,
               onCallPressed: onCallPressed),
-          Gap.h8,
-          AppListRowCard(
-            icon: AppIcons.images,
-            title: LocaleKeys.techTaskPhotosFromResident.tr(),
-            subtitle: LocaleKeys.techTaskTapToView.tr(),
-            onTap: onPhotosPressed ?? () {},
-          ),
+          if (photosLabel case final label?) ...[
+            Gap.h8,
+            AppListRowCard(
+              icon: AppIcons.images,
+              title: label,
+              subtitle: LocaleKeys.techTaskTapToView.tr(),
+              onTap: onPhotosPressed,
+            ),
+          ],
         ],
       ),
     );

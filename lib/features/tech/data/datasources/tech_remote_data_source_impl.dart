@@ -61,6 +61,7 @@ class TechRemoteDataSourceImpl implements TechRemoteDataSource {
       allowsEntryWhenAway: allowsEntry is bool ? allowsEntry : null,
       description: detail.readStringOrNull('description'),
       place: detail.readStringOrNull('place'),
+      photoPaths: detail.readListOfStrings('photo_paths'),
       cleaningItems: [
         for (final (i, item) in detail.readListOfMaps('cleaning_items').indexed)
           TechCleaningItemEntity(

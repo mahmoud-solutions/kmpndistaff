@@ -6,6 +6,7 @@ import 'data/repositories/planner_repository_impl.dart';
 import 'domain/repositories/planner_repository.dart';
 import 'domain/usecases/get_planner_summary.dart';
 import 'domain/usecases/get_planner_tasks.dart';
+import 'domain/usecases/get_planner_due_tasks.dart';
 import 'domain/usecases/get_technicians_on_shift.dart';
 import 'domain/usecases/create_planned_task.dart';
 import 'domain/usecases/close_planner_order.dart';
@@ -32,6 +33,8 @@ void registerPlannerFeature() {
         () => GetPlannerTasks(serviceLocator<PlannerRepository>()))
     ..registerLazySingleton(
         () => GetTechniciansOnShift(serviceLocator<PlannerRepository>()))
+    ..registerLazySingleton(
+        () => GetPlannerDueTasks(serviceLocator<PlannerRepository>()))
     ..registerLazySingleton(
         () => CreatePlannedTask(serviceLocator<PlannerRepository>()))
     ..registerLazySingleton(

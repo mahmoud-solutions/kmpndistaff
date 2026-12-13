@@ -32,7 +32,7 @@ enum DeskParcelStatus {
   final String code;
 }
 
-/// A row of `parcels_list` (the server sends the unit id, not its name).
+/// A row of `parcels_list`.
 class DeskParcelRowEntity extends Equatable {
   const DeskParcelRowEntity({
     required this.id,
@@ -41,10 +41,22 @@ class DeskParcelRowEntity extends Equatable {
     required this.deliveryWay,
     this.waitingFor,
     this.callAttempts = 0,
+    this.unitName,
+    this.residentName,
+    this.residentPhone,
+    this.deliveredToName,
+    this.status = 'waiting',
   });
 
   final String id;
   final int unitId;
+  final String status;
+
+  bool get isDelivered => status == 'delivered';
+  final String? unitName;
+  final String? residentName;
+  final String? residentPhone;
+  final String? deliveredToName;
 
   /// amazon, aramex, dhl, bosta, noon, other.
   final String carrier;
@@ -70,7 +82,18 @@ class DeskFoundItemRowEntity extends Equatable {
     this.lostReportId,
     this.reportDescription,
     this.reportUnitId,
+    this.foundAtPlace,
+    this.foundAt,
+    this.reportUnitName,
+    this.reporterName,
+    this.reporterPhone,
   });
+
+  final String? foundAtPlace;
+  final DateTime? foundAt;
+  final String? reportUnitName;
+  final String? reporterName;
+  final String? reporterPhone;
 
   final String id;
   final String what;

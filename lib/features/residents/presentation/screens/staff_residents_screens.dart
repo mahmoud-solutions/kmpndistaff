@@ -1,10 +1,13 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/presentation/selection_cubit.dart';
 import '../../../../core/result/result.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
@@ -64,9 +67,13 @@ class StaffResidentsInboxScreen extends StatelessWidget {
         GetComplaintsParams(compoundId: compoundId, status: 'open'),
       ),
     );
-    // The complaints count is extra: without the right it shows 0.
     return inbox.map(
-      (rows) => (rows, complaints.getOrElse((_) => const []).length),
+      (rows) => (
+        rows
+            .where((row) => ResidentsBackend.shownInboxKinds.contains(row.kind))
+            .toList(),
+        complaints.getOrElse((_) => const []).length,
+      ),
     );
   }
 
@@ -476,70 +483,92 @@ class StaffResidentsAdScreen extends StatelessWidget {
 }
 
 /// «الشكاوى» with a backend: open or closed (`complaints_list`).
-class StaffResidentsComplaintsScreen extends StatefulWidget {
+class StaffResidentsComplaintsScreen extends StatelessWidget {
   const StaffResidentsComplaintsScreen({super.key});
 
-  @override
-  State<StaffResidentsComplaintsScreen> createState() =>
-      _StaffResidentsComplaintsScreenState();
-}
-
-class _StaffResidentsComplaintsScreenState
-    extends State<StaffResidentsComplaintsScreen> {
   static const List<String> _statuses = ['open', 'closed'];
-  int _filterIndex = 0;
+
+  static ResultFuture<Map<String, List<ComplaintRowEntity>>> _loadAll() =>
+      StaffCompound.run((compoundId) async {
+        final results = await Future.wait([
+          for (final status in _statuses)
+            serviceLocator<GetComplaints>()(
+              GetComplaintsParams(compoundId: compoundId, status: status),
+            ),
+        ]);
+        final lists = <String, List<ComplaintRowEntity>>{};
+        for (var i = 0; i < results.length; i++) {
+          final failure = results[i].getLeft().toNullable();
+          if (failure != null) return Left(failure);
+          lists[_statuses[i]] = results[i].getOrElse((_) => const []);
+        }
+        return Right(lists);
+      });
 
   @override
   Widget build(BuildContext context) {
-    final status = _statuses[_filterIndex];
-    return AppLoadView<List<ComplaintRowEntity>>(
-      key: ValueKey(status),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetComplaints>()(
-          GetComplaintsParams(compoundId: compoundId, status: status),
-        ),
-      ),
+    return AppLoadView<Map<String, List<ComplaintRowEntity>>>(
+      load: _loadAll,
       hasTabBar: true,
-      builder: (context, complaints, reload) => AppScaffold(
-        hasTabBar: true,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ResidentsComplaintsBody(
-              filters: [
-                LocaleKeys.residentsComplaintsOpen.tr(),
-                LocaleKeys.residentsComplaintsClosed.tr(),
-              ],
-              initialFilterIndex: _filterIndex,
-              onFilterSelected: (index) => setState(() => _filterIndex = index),
-              complaints: [
-                for (final complaint in complaints)
-                  ResidentsComplaintEntity(
-                    id: complaint.id,
-                    icon: AppIcons.messageSquare,
-                    title: complaint.subject,
-                    from: LocaleKeys.residentsComplaintsFrom.tr(namedArgs: {
-                      'name': [complaint.complainantName, complaint.unitName]
-                          .whereType<String>()
-                          .join('، '),
-                    }),
-                    time: complaint.lastMessageAt == null
-                        ? ''
-                        : clockOf(complaint.lastMessageAt!),
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final complaints =
+                lists[_statuses[filterIndex]] ?? const <ComplaintRowEntity>[];
+            String labelOf(String text, String status) =>
+                '$text ${ltrIsolate('${(lists[status] ?? const []).length}')}';
+            return AppScaffold(
+              hasTabBar: true,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ResidentsComplaintsBody(
+                    filters: [
+                      labelOf(LocaleKeys.residentsComplaintsOpen.tr(), 'open'),
+                      labelOf(
+                          LocaleKeys.residentsComplaintsClosed.tr(), 'closed'),
+                    ],
+                    initialFilterIndex: filterIndex,
+                    onFilterSelected: context.read<SelectionCubit>().select,
+                    complaints: [
+                      for (final complaint in complaints)
+                        ResidentsComplaintEntity(
+                          id: complaint.id,
+                          icon: AppIcons.messageSquare,
+                          title: complaint.subject,
+                          from: LocaleKeys.residentsComplaintsFrom
+                              .tr(namedArgs: {
+                            'name': [
+                              complaint.complainantName,
+                              complaint.unitName
+                            ].whereType<String>().join('، '),
+                          }),
+                          time: complaint.lastMessageAt == null
+                              ? ''
+                              : clockOf(complaint.lastMessageAt!),
+                        ),
+                    ],
+                    onComplaintPressed: (complaint) async {
+                      await context.push(
+                        ResidentsRoutes.complaint(complaint.id),
+                        extra: complaints
+                            .firstWhere((row) => row.id == complaint.id),
+                      );
+                      await reload();
+                    },
                   ),
-              ],
-              onComplaintPressed: (complaint) => context.push(
-                  ResidentsRoutes.complaint(complaint.id),
-                  extra:
-                      complaints.firstWhere((row) => row.id == complaint.id)),
-            ),
-            if (complaints.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.messageSquare,
-                title: LocaleKeys.residentsBackendNoComplaints.tr(),
-                line: '',
+                  if (complaints.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.messageSquare,
+                      title: LocaleKeys.residentsBackendNoComplaints.tr(),
+                      line: '',
+                    ),
+                ],
               ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -641,15 +670,9 @@ class StaffResidentsComplaintScreen extends StatelessWidget {
 }
 
 /// «الوحدات» with a backend (`units_list`).
-class StaffResidentsUnitsScreen extends StatefulWidget {
+class StaffResidentsUnitsScreen extends StatelessWidget {
   const StaffResidentsUnitsScreen({super.key});
 
-  @override
-  State<StaffResidentsUnitsScreen> createState() =>
-      _StaffResidentsUnitsScreenState();
-}
-
-class _StaffResidentsUnitsScreenState extends State<StaffResidentsUnitsScreen> {
   static const List<String?> _filters = [
     null,
     'occupied',
@@ -657,59 +680,90 @@ class _StaffResidentsUnitsScreenState extends State<StaffResidentsUnitsScreen> {
     'vacant',
     'suspended',
   ];
-  int _filterIndex = 0;
+
+  static ResultFuture<List<List<UnitRowEntity>>> _loadAll() =>
+      StaffCompound.run((compoundId) async {
+        final results = await Future.wait([
+          for (final filter in _filters)
+            serviceLocator<GetUnits>()(
+              GetUnitsParams(compoundId: compoundId, filter: filter),
+            ),
+        ]);
+        final lists = <List<UnitRowEntity>>[];
+        for (final result in results) {
+          final failure = result.getLeft().toNullable();
+          if (failure != null) return Left(failure);
+          lists.add(result.getOrElse((_) => const []));
+        }
+        return Right(lists);
+      });
 
   @override
   Widget build(BuildContext context) {
-    final filter = _filters[_filterIndex];
-    return AppLoadView<List<UnitRowEntity>>(
-      key: ValueKey(filter),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetUnits>()(
-          GetUnitsParams(compoundId: compoundId, filter: filter),
-        ),
-      ),
+    return AppLoadView<List<List<UnitRowEntity>>>(
+      load: _loadAll,
       hasTabBar: true,
-      builder: (context, units, reload) => AppScaffold(
-        hasTabBar: true,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ResidentsUnitsBody(
-              filters: [
-                LocaleKeys.commonAll.tr(),
-                LocaleKeys.residentsUnitsOccupied.tr(),
-                LocaleKeys.residentsUnitsRented.tr(),
-                LocaleKeys.residentsUnitsVacant.tr(),
-                LocaleKeys.residentsUnitsSuspended.tr(),
-              ],
-              initialFilterIndex: _filterIndex,
-              onFilterSelected: (index) => setState(() => _filterIndex = index),
-              units: [
-                for (final unit in units)
-                  ResidentsUnitEntity(
-                    id: '${unit.unitId}',
-                    icon: unit.suspended != null || unit.isRestricted
-                        ? AppIcons.ban
-                        : AppIcons.building,
-                    name: unit.name,
-                    line: [unit.primaryResident, unit.occupancy]
-                        .whereType<String>()
-                        .join('، '),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final units = lists[filterIndex];
+            final labels = [
+              LocaleKeys.commonAll.tr(),
+              LocaleKeys.residentsUnitsOccupied.tr(),
+              LocaleKeys.residentsUnitsRented.tr(),
+              LocaleKeys.residentsUnitsVacant.tr(),
+              LocaleKeys.residentsUnitsSuspended.tr(),
+            ];
+            return AppScaffold(
+              hasTabBar: true,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ResidentsUnitsBody(
+                    filters: [
+                      for (var i = 0; i < labels.length; i++)
+                        '${labels[i]} ${ltrIsolate('${lists[i].length}')}',
+                    ],
+                    initialFilterIndex: filterIndex,
+                    onFilterSelected: context.read<SelectionCubit>().select,
+                    units: [
+                      for (final unit in units)
+                        ResidentsUnitEntity(
+                          id: '${unit.unitId}',
+                          icon: unit.suspended != null || unit.isRestricted
+                              ? AppIcons.ban
+                              : AppIcons.building,
+                          name: unit.name,
+                          line: [
+                            unit.primaryResident,
+                            unit.suspended != null
+                                ? LocaleKeys.residentsUnitsSuspended.tr()
+                                : ResidentsBackend.occupancyLabel(unit.occupancy),
+                          ]
+                              .whereType<String>()
+                              .join('، '),
+                        ),
+                    ],
+                    onUnitPressed: (entity) async {
+                      await context.push(
+                        ResidentsRoutes.unit(entity.id),
+                        extra: units
+                            .firstWhere((row) => '${row.unitId}' == entity.id),
+                      );
+                      await reload();
+                    },
                   ),
-              ],
-              onUnitPressed: (entity) => context.push(
-                ResidentsRoutes.unit(entity.id),
-                extra: units.firstWhere((row) => '${row.unitId}' == entity.id),
+                  if (units.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.building,
+                      title: LocaleKeys.residentsBackendNoUnits.tr(),
+                      line: '',
+                    ),
+                ],
               ),
-            ),
-            if (units.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.building,
-                title: LocaleKeys.residentsBackendNoUnits.tr(),
-                line: '',
-              ),
-          ],
+            );
+          },
         ),
       ),
     );

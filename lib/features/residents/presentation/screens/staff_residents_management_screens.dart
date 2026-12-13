@@ -30,6 +30,7 @@ import '../../domain/usecases/restrict_unit_services.dart';
 import '../../domain/usecases/search_compound_residents.dart';
 import '../../domain/usecases/set_member_permissions.dart';
 import '../../domain/usecases/suspend_unit.dart';
+import '../backend/residents_backend.dart';
 import '../residents_routes.dart';
 import '../widgets/residents_list/residents_list_body.dart';
 import '../widgets/residents_permissions/residents_permissions_body.dart';
@@ -140,12 +141,15 @@ class StaffResidentsUnitScreen extends StatelessWidget {
       load: () => serviceLocator<GetUnitHousehold>()(unitId),
       backRow: backRow,
       builder: (context, members, reload) {
-        final ownerRow = members.where((m) => m.role == 'owner').firstOrNull ??
-            members.firstOrNull;
+        final ownerRow = members
+            .where((m) => m.role?.startsWith('owner') ?? false)
+            .firstOrNull;
         final tenantRow = members.where((m) => m.role == 'tenant').firstOrNull;
         final unitName = unitRow?.name ?? '#$unitId';
-        final statusLabel =
-            unitRow?.occupancy ?? LocaleKeys.residentsUnitsTitle.tr();
+        final statusLabel = unitRow?.suspended != null
+            ? LocaleKeys.residentsUnitsSuspended.tr()
+            : ResidentsBackend.occupancyLabel(unitRow?.occupancy) ??
+                LocaleKeys.residentsUnitsTitle.tr();
         final owner = ownerRow == null
             ? ResidentsPersonEntity(
                 id: '0',
@@ -158,7 +162,7 @@ class StaffResidentsUnitScreen extends StatelessWidget {
                 letter: firstLetter(ownerRow.name),
                 name: LocaleKeys.residentsUnitOwnerLine
                     .tr(namedArgs: {'name': ownerRow.name}),
-                line: ownerRow.relationship ?? ownerRow.status ?? '',
+                line: ResidentsBackend.roleLabel(ownerRow.role),
               );
         final tenant = tenantRow == null
             ? ResidentsPersonEntity(
@@ -172,7 +176,7 @@ class StaffResidentsUnitScreen extends StatelessWidget {
                 letter: firstLetter(tenantRow.name),
                 name: LocaleKeys.residentsUnitTenantLine
                     .tr(namedArgs: {'name': tenantRow.name}),
-                line: tenantRow.relationship ?? tenantRow.status ?? '',
+                line: ResidentsBackend.roleLabel(tenantRow.role),
               );
         return AppScaffold(
           backRow: backRow,

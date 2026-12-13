@@ -26,7 +26,6 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
     );
   }
 
-  /// planner_tasks: (id, status, place, technician_profile_id, trade).
   @override
   Future<List<PlannerTaskRowEntity>> getTasks({
     required int compoundId,
@@ -44,7 +43,38 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
           place: row.readStringOrNull('place'),
           technicianProfileId: row.readIntOrNull('technician_profile_id'),
           trade: row.readStringOrNull('trade'),
+          title: row.readStringOrNull('title'),
+          unitName: row.readStringOrNull('unit_name'),
+          technicianName: row.readStringOrNull('technician_name'),
+          isUrgent: row.readBoolOrDefault('urgent'),
+          dueAt: row.readLocalDateTimeOrNull('due_at'),
         ),
+    ];
+  }
+
+  @override
+  Future<List<PlannerDueRowEntity>> getDueTasks(int compoundId) async {
+    final result = await _rpc.callRpcFunction(
+      'planner_due_tasks',
+      {'p_compound_id': compoundId},
+    );
+    return [
+      if (result is List)
+        for (final item in result)
+          if (item is Map)
+            () {
+              final row = Map<String, dynamic>.from(item);
+              return PlannerDueRowEntity(
+                id: row.readStringOrDefault('id'),
+                minutesLeft: row.readIntOrNull('minutes_left') ?? 0,
+                title: row.readStringOrNull('title'),
+                trade: row.readStringOrNull('trade'),
+                place: row.readStringOrNull('place'),
+                unitName: row.readStringOrNull('unit_name'),
+                technicianName: row.readStringOrNull('technician_name'),
+                isUrgent: row.readBoolOrDefault('urgent'),
+              );
+            }(),
     ];
   }
 
@@ -69,7 +99,8 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
           profileId: row.readIntOrNull('profile_id') ?? 0,
           openTasks: row.readIntOrNull('open_tasks') ?? 0,
           status: row.readStringOrDefault('status', 'available'),
-          name: names[row.readIntOrNull('profile_id')],
+          name: row.readStringOrNull('name') ??
+              names[row.readIntOrNull('profile_id')],
           trade: row.readStringOrNull('trade'),
         ),
     ];

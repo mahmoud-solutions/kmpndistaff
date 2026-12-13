@@ -1,10 +1,14 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/presentation/selection_cubit.dart';
+import '../../../../core/result/result.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_backend_action.dart';
@@ -38,7 +42,6 @@ IconData _iconOfType(String type) => switch (type) {
       _ => AppIcons.megaphone,
     };
 
-/// The announcements home with a backend (`announcements_home`).
 class StaffAnnouncementsHomeScreen extends StatelessWidget {
   const StaffAnnouncementsHomeScreen({super.key});
 
@@ -77,8 +80,8 @@ class StaffAnnouncementsHomeScreen extends StatelessWidget {
                       'count': ltrIsolate('${home.nextRecipients}'),
                     }),
               onScheduledPressed: () => context.go(AnnouncementsRoutes.posts),
-              onPublishNowPressed: nextId == null
-                  ? () {}
+              onPublishNowPressed: nextId == null || isBusy
+                  ? null
                   : () => send(
                         () => serviceLocator<PublishAnnouncementNow>()(nextId),
                         onSuccess: (_) {
@@ -87,8 +90,10 @@ class StaffAnnouncementsHomeScreen extends StatelessWidget {
                           reload();
                         },
                       ),
-              onNewPressed: () =>
-                  context.push(AnnouncementsRoutes.newAnnouncement),
+              onNewPressed: () async {
+                await context.push(AnnouncementsRoutes.newAnnouncement);
+                await reload();
+              },
             ),
           ),
         );
@@ -97,66 +102,133 @@ class StaffAnnouncementsHomeScreen extends StatelessWidget {
   }
 }
 
-/// «الإعلانات» with a backend: published, scheduled or drafts.
-class StaffAnnouncementsListScreen extends StatefulWidget {
+class StaffAnnouncementsListScreen extends StatelessWidget {
   const StaffAnnouncementsListScreen({super.key});
 
-  @override
-  State<StaffAnnouncementsListScreen> createState() =>
-      _StaffAnnouncementsListScreenState();
-}
+  static ResultFuture<Map<AnnouncementsFilter, List<AnnouncementRowEntity>>>
+      _loadAll() => StaffCompound.run((compoundId) async {
+            final results = await Future.wait([
+              for (final filter in AnnouncementsFilter.values)
+                serviceLocator<GetAnnouncements>()(
+                  GetAnnouncementsParams(
+                      compoundId: compoundId, filter: filter),
+                ),
+            ]);
+            final lists =
+                <AnnouncementsFilter, List<AnnouncementRowEntity>>{};
+            for (var i = 0; i < results.length; i++) {
+              final failure = results[i].getLeft().toNullable();
+              if (failure != null) return Left(failure);
+              lists[AnnouncementsFilter.values[i]] =
+                  results[i].getOrElse((_) => const []);
+            }
+            return Right(lists);
+          });
 
-class _StaffAnnouncementsListScreenState
-    extends State<StaffAnnouncementsListScreen> {
-  int _filterIndex = 0;
+  static String _lineOf(
+    AnnouncementRowEntity row,
+    AnnouncementsFilter filter,
+    String languageCode,
+  ) {
+    final sendAt = row.sendAt;
+    return switch (filter) {
+      AnnouncementsFilter.published =>
+        LocaleKeys.announcementsBackendLine.tr(namedArgs: {
+          'audience': LocaleKeys.announcementsBackendPeople
+              .tr(namedArgs: {'count': ltrIsolate('${row.recipientCount}')}),
+          'rate': ltrIsolate('${row.readRate}%'),
+        }),
+      AnnouncementsFilter.scheduled => sendAt == null
+          ? ''
+          : LocaleKeys.announcementsBackendScheduledAt.tr(namedArgs: {
+              'time': '${dayAndDateOf(sendAt, languageCode)} '
+                  '${formatClock(clockOf(sendAt))}',
+            }),
+      AnnouncementsFilter.drafts => LocaleKeys.announcementsListDrafts.tr(),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
-    final filter = AnnouncementsFilter.values[_filterIndex];
-    return AppLoadView<List<AnnouncementRowEntity>>(
-      key: ValueKey(filter),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetAnnouncements>()(
-          GetAnnouncementsParams(compoundId: compoundId, filter: filter),
-        ),
-      ),
+    final languageCode = context.locale.languageCode;
+    return AppLoadView<Map<AnnouncementsFilter, List<AnnouncementRowEntity>>>(
+      load: _loadAll,
       hasTabBar: true,
-      builder: (context, rows, reload) => AppScaffold(
-        hasTabBar: true,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AnnouncementsListBody(
-              filters: [
-                LocaleKeys.announcementsListPublished.tr(),
-                LocaleKeys.announcementsListScheduled.tr(),
-                LocaleKeys.announcementsListDrafts.tr(),
-              ],
-              initialFilterIndex: _filterIndex,
-              onFilterSelected: (index) => setState(() => _filterIndex = index),
-              posts: [
-                for (final row in rows)
-                  AnnouncementsPostEntity(
-                    id: '${row.id}',
-                    icon: _iconOfType(row.typeCode),
-                    title: row.subject,
-                    line: LocaleKeys.announcementsBackendLine.tr(namedArgs: {
-                      'audience': LocaleKeys.announcementsBackendPeople.tr(
-                          namedArgs: {
-                            'count': ltrIsolate('${row.recipientCount}')
-                          }),
-                      'rate': ltrIsolate('${row.readRate}%'),
-                    }),
-                  ),
-              ],
-            ),
-            if (rows.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.megaphone,
-                title: LocaleKeys.announcementsBackendNone.tr(),
-                line: LocaleKeys.announcementsBackendNoneLine.tr(),
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final filter = AnnouncementsFilter.values[filterIndex];
+            final rows = lists[filter] ?? const <AnnouncementRowEntity>[];
+            String labelOf(String text, AnnouncementsFilter of) =>
+                '$text ${ltrIsolate('${(lists[of] ?? const []).length}')}';
+            return AppBackendAction(
+              builder: (context, isBusy, send) => AppScaffold(
+                hasTabBar: true,
+                body: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AnnouncementsListBody(
+                      filters: [
+                        labelOf(LocaleKeys.announcementsListPublished.tr(),
+                            AnnouncementsFilter.published),
+                        labelOf(LocaleKeys.announcementsListScheduled.tr(),
+                            AnnouncementsFilter.scheduled),
+                        labelOf(LocaleKeys.announcementsListDrafts.tr(),
+                            AnnouncementsFilter.drafts),
+                      ],
+                      initialFilterIndex: filterIndex,
+                      onFilterSelected: context.read<SelectionCubit>().select,
+                      posts: [
+                        for (final row in rows)
+                          AnnouncementsPostEntity(
+                            id: '${row.id}',
+                            icon: _iconOfType(row.typeCode),
+                            title: row.subject,
+                            line: _lineOf(row, filter, languageCode),
+                          ),
+                      ],
+                      onPostPressed: filter != AnnouncementsFilter.scheduled ||
+                              isBusy
+                          ? null
+                          : (post) async {
+                              final isConfirmed = await showAppConfirmSheet(
+                                context,
+                                icon: AppIcons.send,
+                                title: post.title,
+                                message: LocaleKeys
+                                    .announcementsBackendPublishNowQuestion
+                                    .tr(),
+                                confirmLabel: LocaleKeys
+                                    .announcementsBackendPublishNow
+                                    .tr(),
+                                confirmIcon: AppIcons.send,
+                              );
+                              if (!isConfirmed || !context.mounted) return;
+                              send(
+                                () => serviceLocator<PublishAnnouncementNow>()(
+                                    int.parse(post.id)),
+                                onSuccess: (_) {
+                                  context.showAppMessage(LocaleKeys
+                                      .announcementsBackendPublished
+                                      .tr());
+                                  reload();
+                                },
+                              );
+                            },
+                    ),
+                    if (rows.isEmpty)
+                      AppStatusBody.message(
+                        icon: AppIcons.megaphone,
+                        title: LocaleKeys.announcementsBackendNone.tr(),
+                        line: LocaleKeys.announcementsBackendNoneLine.tr(),
+                      ),
+                  ],
+                ),
               ),
-          ],
+            );
+          },
         ),
       ),
     );

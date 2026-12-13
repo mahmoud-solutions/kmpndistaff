@@ -39,6 +39,11 @@ class PlannerTaskRowEntity extends Equatable {
     this.place,
     this.technicianProfileId,
     this.trade,
+    this.title,
+    this.unitName,
+    this.technicianName,
+    this.isUrgent = false,
+    this.dueAt,
   });
 
   final String id;
@@ -46,9 +51,39 @@ class PlannerTaskRowEntity extends Equatable {
   final String? place;
   final int? technicianProfileId;
   final String? trade;
+  final String? title;
+  final String? unitName;
+  final String? technicianName;
+  final bool isUrgent;
+  final DateTime? dueAt;
 
   @override
-  List<Object?> get props => [id, status, technicianProfileId];
+  List<Object?> get props => [id, status, technicianProfileId, title];
+}
+
+class PlannerDueRowEntity extends Equatable {
+  const PlannerDueRowEntity({
+    required this.id,
+    required this.minutesLeft,
+    this.title,
+    this.trade,
+    this.place,
+    this.unitName,
+    this.technicianName,
+    this.isUrgent = false,
+  });
+
+  final String id;
+  final int minutesLeft;
+  final String? title;
+  final String? trade;
+  final String? place;
+  final String? unitName;
+  final String? technicianName;
+  final bool isUrgent;
+
+  @override
+  List<Object?> get props => [id, minutesLeft];
 }
 
 /// A technician on shift (`technicians_on_shift`) with the name from

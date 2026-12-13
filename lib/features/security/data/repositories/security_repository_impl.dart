@@ -58,14 +58,18 @@ class SecurityRepositoryImpl implements SecurityRepository {
           required String place,
           String? description,
           List<Uint8List> photos = const [],
-          bool notifyManagement = false}) =>
+          bool notifyManagement = false,
+          double? latitude,
+          double? longitude}) =>
       runAndCatchFailure(() => _remote.reportIncident(
           compoundId: compoundId,
           typeCode: typeCode,
           place: place,
           description: description,
           photos: photos,
-          notifyManagement: notifyManagement));
+          notifyManagement: notifyManagement,
+          latitude: latitude,
+          longitude: longitude));
 
   @override
   ResultFuture<SecurityIncidentsPageEntity> getIncidents(

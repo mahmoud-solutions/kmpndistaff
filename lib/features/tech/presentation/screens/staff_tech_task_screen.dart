@@ -3,8 +3,10 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/helpers/call_contact.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/network/storage_files.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_backend_action.dart';
@@ -12,6 +14,7 @@ import '../../../../core/widgets/app_choice_data.dart';
 import '../../../../core/widgets/app_info_line_data.dart';
 import '../../../../core/widgets/app_load_view.dart';
 import '../../../../core/widgets/app_messages.dart';
+import '../../../../core/widgets/app_photo_viewer_screen.dart';
 import '../../../../core/widgets/app_pinned_actions.dart';
 import '../../../../core/widgets/app_primary_button.dart';
 import '../../../../core/widgets/app_scaffold.dart';
@@ -77,6 +80,16 @@ class StaffTechTaskScreen extends StatelessWidget {
               facts: factsOf(order),
               residentLetter: firstLetter(residentName),
               residentName: residentName,
+              onCallPressed: () =>
+                  callContact(context, order.residentPhone),
+              photosLabel: order.photoPaths.isEmpty
+                  ? null
+                  : TechBackendTexts.photosLabel(order.photoPaths.length),
+              onPhotosPressed: () => openPhotoViewer(
+                context,
+                bucket: StorageFiles.maintenance,
+                paths: order.photoPaths,
+              ),
             ),
             pinned: AppPinnedActions(
               explanation: order.status.canStartGoing

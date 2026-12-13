@@ -1,10 +1,14 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/presentation/selection_cubit.dart';
+import '../../../../core/result/result.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_info_line_data.dart';
@@ -97,58 +101,80 @@ class StaffFacilitiesTodayScreen extends StatelessWidget {
   }
 }
 
-/// «الحجوزات» with a backend: `bookings_list` today, tomorrow or cancelled.
-/// Tapping a booking opens its check-in.
-class StaffFacilitiesBookingsScreen extends StatefulWidget {
+class StaffFacilitiesBookingsScreen extends StatelessWidget {
   const StaffFacilitiesBookingsScreen({super.key});
 
-  @override
-  State<StaffFacilitiesBookingsScreen> createState() =>
-      _StaffFacilitiesBookingsScreenState();
-}
-
-class _StaffFacilitiesBookingsScreenState
-    extends State<StaffFacilitiesBookingsScreen> {
-  int _filterIndex = 0;
+  static ResultFuture<Map<FacilityBookingsFilter, List<FacilityBookingEntity>>>
+      _loadAll() => StaffCompound.run((compoundId) async {
+            final results = await Future.wait([
+              for (final filter in FacilityBookingsFilter.values)
+                serviceLocator<GetFacilityBookings>()(
+                  GetFacilityBookingsParams(
+                      compoundId: compoundId, filter: filter),
+                ),
+            ]);
+            final lists =
+                <FacilityBookingsFilter, List<FacilityBookingEntity>>{};
+            for (var i = 0; i < results.length; i++) {
+              final failure = results[i].getLeft().toNullable();
+              if (failure != null) return Left(failure);
+              lists[FacilityBookingsFilter.values[i]] =
+                  results[i].getOrElse((_) => const []);
+            }
+            return Right(lists);
+          });
 
   @override
   Widget build(BuildContext context) {
     final languageCode = context.locale.languageCode;
-    final filter = FacilityBookingsFilter.values[_filterIndex];
-    return AppLoadView<List<FacilityBookingEntity>>(
-      key: ValueKey(filter),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetFacilityBookings>()(
-          GetFacilityBookingsParams(compoundId: compoundId, filter: filter),
-        ),
-      ),
+    return AppLoadView<Map<FacilityBookingsFilter, List<FacilityBookingEntity>>>(
+      load: _loadAll,
       hasTabBar: true,
-      builder: (context, bookings, reload) => AppScaffold(
-        hasTabBar: true,
-        body: FacilitiesBookingsBody(
-          filters: [
-            LocaleKeys.commonToday.tr(),
-            LocaleKeys.facilitiesBookingsTomorrow.tr(),
-            LocaleKeys.facilitiesBookingsCancelled.tr(),
-          ],
-          initialFilterIndex: _filterIndex,
-          onFilterSelected: (index) => setState(() => _filterIndex = index),
-          bookings: [
-            for (final booking in bookings)
-              FacilitiesBackend.bookingRow(booking, languageCode),
-          ],
-          onBookingPressed: filter == FacilityBookingsFilter.cancelled
-              ? null
-              : (row) => context.push(
-                    FacilitiesRoutes.result(FacilitiesScanStatus.valid),
-                    extra: bookings
-                        .firstWhere((booking) => booking.bookingId == row.id),
-                  ),
-          emptyState: AppStatusBody.message(
-            icon: AppIcons.calendarCheck,
-            title: LocaleKeys.facilitiesBackendNoBookings.tr(),
-            line: LocaleKeys.facilitiesBackendNoBookingsLine.tr(),
-          ),
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final filter = FacilityBookingsFilter.values[filterIndex];
+            final bookings =
+                lists[filter] ?? const <FacilityBookingEntity>[];
+            String labelOf(String text, FacilityBookingsFilter of) =>
+                '$text ${ltrIsolate('${(lists[of] ?? const []).length}')}';
+            return AppScaffold(
+              hasTabBar: true,
+              body: FacilitiesBookingsBody(
+                filters: [
+                  labelOf(LocaleKeys.commonToday.tr(),
+                      FacilityBookingsFilter.today),
+                  labelOf(LocaleKeys.facilitiesBookingsTomorrow.tr(),
+                      FacilityBookingsFilter.tomorrow),
+                  labelOf(LocaleKeys.facilitiesBookingsCancelled.tr(),
+                      FacilityBookingsFilter.cancelled),
+                ],
+                initialFilterIndex: filterIndex,
+                onFilterSelected: context.read<SelectionCubit>().select,
+                bookings: [
+                  for (final booking in bookings)
+                    FacilitiesBackend.bookingRow(booking, languageCode),
+                ],
+                onBookingPressed: filter == FacilityBookingsFilter.cancelled
+                    ? null
+                    : (row) async {
+                        await context.push(
+                          FacilitiesRoutes.result(FacilitiesScanStatus.valid),
+                          extra: bookings.firstWhere(
+                              (booking) => booking.bookingId == row.id),
+                        );
+                        await reload();
+                      },
+                emptyState: AppStatusBody.message(
+                  icon: AppIcons.calendarCheck,
+                  title: LocaleKeys.facilitiesBackendNoBookings.tr(),
+                  line: LocaleKeys.facilitiesBackendNoBookingsLine.tr(),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

@@ -29,7 +29,7 @@ class AnnouncementsMoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppScaffold(
-      surface: AppSurface.dark,
+      surface: AppSurface.light,
       hasTabBar: true,
       body: AnnouncementsMoreBody(onSignOutPressed: () => _signOut(context)),
     );

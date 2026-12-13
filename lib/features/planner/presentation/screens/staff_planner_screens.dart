@@ -1,10 +1,14 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/presentation/selection_cubit.dart';
+import '../../../../core/result/result.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_backend_action.dart';
@@ -15,6 +19,7 @@ import '../../../../core/widgets/app_messages.dart';
 import '../../../../core/widgets/app_pinned_actions.dart';
 import '../../../../core/widgets/app_primary_button.dart';
 import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../core/widgets/app_status_body.dart';
 import '../../../../core/widgets/app_surface_scope.dart';
 import '../../../auth/presentation/staff_compound.dart';
 import '../../../shift/presentation/helpers/shift_time_formatting.dart';
@@ -87,55 +92,91 @@ class StaffPlannerHomeScreen extends StatelessWidget {
   }
 }
 
-/// «المهام» with a backend: `planner_tasks` per filter.
-class StaffPlannerTasksScreen extends StatefulWidget {
+typedef _PlannerTaskLists = Map<PlannerTasksFilter, List<PlannerTaskRowEntity>>;
+
+class StaffPlannerTasksScreen extends StatelessWidget {
   const StaffPlannerTasksScreen({super.key});
 
-  @override
-  State<StaffPlannerTasksScreen> createState() =>
-      _StaffPlannerTasksScreenState();
-}
+  static const List<String> _filterKeys = [
+    LocaleKeys.plannerTasksFilterInProgress,
+    LocaleKeys.plannerTasksFilterWaitingPart,
+    LocaleKeys.plannerTasksFilterNotSolved,
+    LocaleKeys.plannerTasksFilterNoTechnician,
+    LocaleKeys.plannerTasksFilterDone,
+  ];
 
-class _StaffPlannerTasksScreenState extends State<StaffPlannerTasksScreen> {
-  PlannerTasksFilter _filter = PlannerTasksFilter.inProgress;
+  static ResultFuture<_PlannerTaskLists> _loadAll() =>
+      StaffCompound.run((compoundId) async {
+        final results = await Future.wait([
+          for (final filter in PlannerTasksFilter.values)
+            serviceLocator<GetPlannerTasks>()(
+                GetPlannerTasksParams(compoundId: compoundId, filter: filter)),
+        ]);
+        final lists = <PlannerTasksFilter, List<PlannerTaskRowEntity>>{};
+        for (var i = 0; i < results.length; i++) {
+          final failure = results[i].getLeft().toNullable();
+          if (failure != null) return Left(failure);
+          lists[PlannerTasksFilter.values[i]] =
+              results[i].getOrElse((_) => const []);
+        }
+        return Right(lists);
+      });
+
+  static PlannerTaskEntity taskOf(PlannerTaskRowEntity row) => PlannerTaskEntity(
+        id: row.id,
+        icon: row.isUrgent ? AppIcons.triangleAlert : AppIcons.wrench,
+        title: row.title ?? TechBackendTexts.trade(row.trade),
+        line: [
+          row.unitName ?? row.place,
+          row.technicianName ?? LocaleKeys.plannerTasksNoTechnician.tr(),
+          if (row.isUrgent) LocaleKeys.plannerTasksUrgent.tr(),
+        ].whereType<String>().join(' · '),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final filter = _filter;
-    return AppLoadView<List<PlannerTaskRowEntity>>(
-      key: ValueKey(filter),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetPlannerTasks>()(
-            GetPlannerTasksParams(compoundId: compoundId, filter: filter)),
-      ),
+    return AppLoadView<_PlannerTaskLists>(
+      load: _loadAll,
       hasTabBar: true,
-      builder: (context, rows, reload) => AppScaffold(
-        hasTabBar: true,
-        body: PlannerTasksBody(
-          filters: [
-            LocaleKeys.plannerTasksFilterInProgress.tr(),
-            LocaleKeys.plannerTasksFilterWaitingPart.tr(),
-            LocaleKeys.plannerTasksFilterNotSolved.tr(),
-            LocaleKeys.plannerTasksFilterNoTechnician.tr(),
-            LocaleKeys.plannerTasksFilterDone.tr(),
-          ],
-          onFilterChanged: (index) =>
-              setState(() => _filter = PlannerTasksFilter.values[index]),
-          tasks: [
-            for (final row in rows)
-              PlannerTaskEntity(
-                id: row.id,
-                icon: AppIcons.wrench,
-                title: TechBackendTexts.trade(row.trade),
-                line: [
-                  row.place,
-                  if (row.technicianProfileId case final id?)
-                    LocaleKeys.plannerBackendTechnicianNumber
-                        .tr(namedArgs: {'id': '$id'}),
-                ].whereType<String>().join(' · '),
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final rows = lists[PlannerTasksFilter.values[filterIndex]] ??
+                const <PlannerTaskRowEntity>[];
+            return AppScaffold(
+              hasTabBar: true,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PlannerTasksBody(
+                    selectedIndex: filterIndex,
+                    filters: [
+                      for (var i = 0; i < _filterKeys.length; i++)
+                        LocaleKeys.plannerTasksFilterCount.tr(namedArgs: {
+                          'label': _filterKeys[i].tr(),
+                          'count': ltrIsolate(
+                              '${(lists[PlannerTasksFilter.values[i]] ?? const []).length}'),
+                        }),
+                    ],
+                    onFilterChanged: context.read<SelectionCubit>().select,
+                    tasks: [for (final row in rows) taskOf(row)],
+                    onTaskPressed: (task) async {
+                      await context.push(PlannerRoutes.task(task.id));
+                      await reload();
+                    },
+                  ),
+                  if (rows.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.clipboardCheck,
+                      title: LocaleKeys.plannerTasksEmpty.tr(),
+                      line: '',
+                    ),
+                ],
               ),
-          ],
-          onTaskPressed: (task) => context.push(PlannerRoutes.task(task.id)),
+            );
+          },
         ),
       ),
     );
@@ -155,7 +196,10 @@ class StaffPlannerTechniciansScreen extends StatelessWidget {
       refreshEvery: const Duration(minutes: 1),
       builder: (context, technicians, reload) => AppScaffold(
         hasTabBar: true,
-        body: PlannerTechniciansBody(
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PlannerTechniciansBody(
           filters: [LocaleKeys.plannerBackendAllTechnicians.tr()],
           technicians: [
             for (final technician in technicians)
@@ -182,6 +226,14 @@ class StaffPlannerTechniciansScreen extends StatelessWidget {
                   },
                 );
               }(),
+          ],
+        ),
+            if (technicians.isEmpty)
+              AppStatusBody.message(
+                icon: AppIcons.users,
+                title: LocaleKeys.plannerTechniciansEmpty.tr(),
+                line: '',
+              ),
           ],
         ),
       ),

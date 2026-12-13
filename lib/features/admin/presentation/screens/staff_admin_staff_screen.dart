@@ -1,10 +1,13 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
+import '../../../../core/helpers/load_all.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/presentation/selection_cubit.dart';
 import '../../../../core/roles/staff_role.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_load_view.dart';
@@ -18,22 +21,15 @@ import '../admin_routes.dart';
 import '../widgets/admin_staff/admin_staff_body.dart';
 
 /// «الموظفون» with a backend (`staff_list`), by group.
-class StaffAdminStaffScreen extends StatefulWidget {
+class StaffAdminStaffScreen extends StatelessWidget {
   const StaffAdminStaffScreen({super.key});
 
-  @override
-  State<StaffAdminStaffScreen> createState() => _StaffAdminStaffScreenState();
-}
-
-class _StaffAdminStaffScreenState extends State<StaffAdminStaffScreen> {
   static const List<String?> _groups = [
     null,
     'security',
     'maintenance',
     'offices',
   ];
-  int _filterIndex = 0;
-
   static String _rolesOf(StaffDirectoryEntity member) => [
         for (final key in member.roles)
           for (final role in StaffRole.values)
@@ -42,54 +38,72 @@ class _StaffAdminStaffScreenState extends State<StaffAdminStaffScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final group = _groups[_filterIndex];
-    return AppLoadView<List<StaffDirectoryEntity>>(
-      key: ValueKey(group),
+    return AppLoadView<List<List<StaffDirectoryEntity>>>(
       load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetStaffDirectory>()(
-          GetStaffDirectoryParams(compoundId: compoundId, group: group),
-        ),
+        (compoundId) => loadAll([
+          for (final group in _groups)
+            serviceLocator<GetStaffDirectory>()(
+              GetStaffDirectoryParams(compoundId: compoundId, group: group),
+            ),
+        ]),
       ),
       hasTabBar: true,
-      builder: (context, staff, reload) => AppScaffold(
-        hasTabBar: true,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AdminStaffBody(
-              subtitle: LocaleKeys.adminStaffSubtitle.tr(namedArgs: {
-                'count': ltrIsolate('${staff.length}'),
-                'compound': LocaleKeys.rolesAdminPost.tr(),
-              }),
-              filters: [
-                LocaleKeys.commonAll.tr(),
-                LocaleKeys.adminStaffSecurity.tr(),
-                LocaleKeys.adminStaffMaintenance.tr(),
-                LocaleKeys.adminStaffOffices.tr(),
-              ],
-              initialFilterIndex: _filterIndex,
-              onFilterSelected: (index) => setState(() => _filterIndex = index),
-              members: [
-                for (final member in staff)
-                  AdminStaffMemberEntity(
-                    id: member.staffMemberId,
-                    letter: firstLetter(member.name),
-                    name: member.name,
-                    role: _rolesOf(member),
-                    isOnShift: member.isOnDuty,
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final staff = lists[filterIndex];
+            final labels = [
+              LocaleKeys.commonAll.tr(),
+              LocaleKeys.adminStaffSecurity.tr(),
+              LocaleKeys.adminStaffMaintenance.tr(),
+              LocaleKeys.adminStaffOffices.tr(),
+            ];
+            return AppScaffold(
+              hasTabBar: true,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AdminStaffBody(
+                    subtitle: LocaleKeys.adminStaffSubtitle.tr(namedArgs: {
+                      'count': ltrIsolate('${lists.first.length}'),
+                      'compound': LocaleKeys.rolesAdminPost.tr(),
+                    }),
+                    filters: [
+                      for (var i = 0; i < labels.length; i++)
+                        '${labels[i]} ${ltrIsolate('${lists[i].length}')}',
+                    ],
+                    initialFilterIndex: filterIndex,
+                    onFilterSelected: context.read<SelectionCubit>().select,
+                    members: [
+                      for (final member in staff)
+                        AdminStaffMemberEntity(
+                          id: member.staffMemberId,
+                          letter: firstLetter(member.name),
+                          name: member.name,
+                          role: _rolesOf(member),
+                          isOnShift: member.isOnDuty,
+                        ),
+                    ],
+                    onMemberPressed: (member) async {
+                      await context.push(AdminRoutes.profile(member.id));
+                      await reload();
+                    },
+                    onAddPressed: () async {
+                      await context.push(AdminRoutes.add);
+                      await reload();
+                    },
                   ),
-              ],
-              onMemberPressed: (member) =>
-                  context.push(AdminRoutes.profile(member.id)),
-              onAddPressed: () => context.push(AdminRoutes.add),
-            ),
-            if (staff.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.users,
-                title: LocaleKeys.adminBackendNoStaff.tr(),
-                line: '',
+                  if (staff.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.users,
+                      title: LocaleKeys.adminBackendNoStaff.tr(),
+                      line: '',
+                    ),
+                ],
               ),
-          ],
+            );
+          },
         ),
       ),
     );

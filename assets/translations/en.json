@@ -397,7 +397,11 @@
       "outcome": "Outcome",
       "closedDone": "The incident was closed",
       "unknownReporter": "Unknown",
-      "urgent": "Urgent"
+      "urgent": "Urgent",
+      "map": "Map",
+      "mapLine": "Pinned on the map",
+      "openMap": "Open",
+      "mapFailed": "Could not open Google Maps"
     },
     "newIncident": {
       "title": "New incident",
@@ -419,7 +423,8 @@
       "attachPhoto": "Attach a photo",
       "notifyManagement": "Notify the management now",
       "notifyManagementLine": "For serious cases only",
-      "send": "Send the report"
+      "send": "Send the report",
+      "placeHint": "Tap to pick the place on the map"
     },
     "patrols": {
       "title": "Patrols",
@@ -948,7 +953,13 @@
       "entryWhenAwayNotAllowed": "No entry allowed",
       "cleaningFinished": "Cleaning round finished",
       "parcelPickedUp": "Parcel pickup confirmed",
-      "deliverDone": "Delivered"
+      "deliverDone": "Delivered",
+      "windowMorning": "Morning",
+      "windowAfternoon": "Afternoon",
+      "windowEvening": "Evening",
+      "photoOne": "1 photo from the resident",
+      "photoTwo": "2 photos from the resident",
+      "photoMany": "{count} photos from the resident"
     }
   },
   "gate": {
@@ -1431,7 +1442,11 @@
       "filterWaitingPart": "Waiting for a part",
       "filterNotSolved": "Not solved",
       "filterNoTechnician": "No technician",
-      "filterDone": "Done"
+      "filterDone": "Done",
+      "filterCount": "{label} {count}",
+      "empty": "No tasks here",
+      "urgent": "Urgent",
+      "noTechnician": "No technician"
     },
     "decision": {
       "title": "Task decision",
@@ -1520,14 +1535,19 @@
       "late": "Late",
       "onTime": "On time",
       "minutesLeft": "{count} min left",
-      "hourLeft": "1 hour left"
+      "hourLeft": "1 hour left",
+      "minutesLate": "{count} minutes late",
+      "hoursLeft": "{count} hours left",
+      "hoursLate": "{count} hours late",
+      "empty": "No tasks here"
     },
     "technicians": {
       "title": "Technicians",
       "subtitle": "Shift technicians now",
       "available": "Available",
       "onBreak": "On break",
-      "outside": "Outside compound"
+      "outside": "Outside compound",
+      "empty": "No technicians on shift now"
     },
     "recurring": {
       "title": "Recurring maintenance",
@@ -1939,7 +1959,13 @@
       "chooseResidentFirst": "Choose the resident first",
       "liftRestriction": "Lift restriction",
       "liftSuspension": "Lift suspension",
-      "serialLabel": "Serial number (optional)"
+      "serialLabel": "Serial number (optional)",
+      "kindHousehold": "Household member",
+      "roleOwnerOccupier": "Owner (lives here)",
+      "roleOwnerLandlord": "Owner (landlord)",
+      "roleTenant": "Tenant",
+      "roleHouseholdAdult": "Household adult",
+      "roleHouseholdJunior": "Household minor"
     }
   },
   "desk": {
@@ -2006,7 +2032,10 @@
       "addPhoto": "Add a photo",
       "addPhotoLine": "Helps the owner recognise it",
       "hint": "Matched automatically against residents' loss reports",
-      "save": "Save to lost & found"
+      "save": "Save to lost & found",
+      "card": "Card",
+      "jewellery": "Jewellery",
+      "childItem": "Child item"
     },
     "match": {
       "described": "What {name} described",
@@ -2104,7 +2133,11 @@
       "parcelDelivered": "Parcel delivered",
       "deliverToResident": "Deliver to resident",
       "chooseHouseholdMember": "Choose recipient from the unit",
-      "noHouseholdMembers": "No registered members found for this unit"
+      "noHouseholdMembers": "No registered members found for this unit",
+      "deliveredTo": "{unit} · received by {name}",
+      "matchOf": "Reported by {name}",
+      "noFoundItems": "No stored items",
+      "noFoundItemsLine": "Register any found item from the add button"
     }
   },
   "followup": {
@@ -2368,7 +2401,10 @@
       "scheduleTitle": "Publish time",
       "scheduleInOneHour": "In 1 hour",
       "scheduleTomorrowMorning": "Tomorrow at 9:00 AM",
-      "scheduled": "Announcement scheduled"
+      "scheduled": "Announcement scheduled",
+      "scheduledAt": "Goes out {time}",
+      "publishNow": "Publish now",
+      "publishNowQuestion": "It goes out to recipients now instead of its scheduled time."
     }
   },
   "finance": {
@@ -2597,7 +2633,24 @@
       "registrationHeld": "Registration placed on financial hold",
       "financeNoteOk": "Financial review completed",
       "financeNoteHold": "Open dues require review",
-      "openDues": "Open dues"
+      "openDues": "Open dues",
+      "reasonAmountWrong": "Wrong amount",
+      "reasonAlreadyPaid": "Already paid",
+      "reasonNotMyUnit": "Not my unit",
+      "reasonServiceNotProvided": "Service not provided",
+      "reasonOther": "Other",
+      "methodCard": "Card",
+      "methodWallet": "Wallet",
+      "methodDeposit": "Deposit",
+      "purposeBills": "Bills",
+      "purposeBooking": "Booking",
+      "purposeTopup": "Top-up",
+      "refundFreeCancel": "Free cancellation",
+      "refundFacilityClosed": "Facility closed",
+      "refundExpired": "Booking expired",
+      "refundException": "Exception request",
+      "refundDispute": "Dispute",
+      "paymentFailed": "Failed"
     }
   },
   "admin": {
@@ -2827,5 +2880,30 @@
     "breakLine": "Prayer, food or rest",
     "endShift": "End shift",
     "endShiftLine": "Shift handover and summary"
+  },
+  "locationPicker": {
+    "title": "Pick location",
+    "searchHint": "Search for a place or address",
+    "search": "Search",
+    "myLocation": "My location",
+    "confirm": "Confirm location",
+    "resolving": "Finding the address…",
+    "noAddress": "Move the map to put the pin on the place",
+    "pinnedPlace": "Pinned place on the map",
+    "notFound": "Place not found",
+    "serviceOff": "Location services are off",
+    "denied": "Location access was not allowed",
+    "deniedForever": "Location access is blocked, allow it in Settings",
+    "failed": "Could not get your location"
+  },
+  "photoSource": {
+    "title": "Attach a photo",
+    "line": "Take a photo now or choose one",
+    "camera": "Camera",
+    "gallery": "From photos"
+  },
+  "photoViewer": {
+    "title": "Photos",
+    "failed": "Could not load the photo"
   }
 }

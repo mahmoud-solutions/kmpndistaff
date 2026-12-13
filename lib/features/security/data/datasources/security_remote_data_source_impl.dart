@@ -189,6 +189,8 @@ class SecurityRemoteDataSourceImpl implements SecurityRemoteDataSource {
     String? description,
     List<Uint8List> photos = const [],
     bool notifyManagement = false,
+    double? latitude,
+    double? longitude,
   }) async {
     final storage = _storage;
     if (photos.isNotEmpty && storage == null) {
@@ -213,6 +215,10 @@ class SecurityRemoteDataSourceImpl implements SecurityRemoteDataSource {
               : description!.trim(),
           if (photoPaths.isNotEmpty) 'p_photo_paths': photoPaths,
           'p_notify_management': notifyManagement,
+          if (latitude != null && longitude != null) ...{
+            'p_latitude': latitude,
+            'p_longitude': longitude,
+          },
         }) ??
         const <String, dynamic>{};
     return SecurityReportedIncidentEntity(
@@ -276,6 +282,8 @@ class SecurityRemoteDataSourceImpl implements SecurityRemoteDataSource {
       outcomeCode: json.readStringOrNull('outcome_code'),
       resolutionNotes: json.readStringOrNull('resolution_notes'),
       cameraId: json.readStringOrNull('camera_id'),
+      latitude: json.readDoubleOrNull('latitude'),
+      longitude: json.readDoubleOrNull('longitude'),
     );
   }
 

@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
+import '../../../../core/helpers/load_all.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/presentation/selection_cubit.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_backend_action.dart';
@@ -45,69 +48,83 @@ import '../widgets/finance_registration/finance_registration_body.dart';
 import '../widgets/finance_reports/finance_reports_body.dart';
 import '../widgets/finance_shared/finance_amount_list_body_widget.dart';
 
-class StaffFinanceDisputesScreen extends StatefulWidget {
+class StaffFinanceDisputesScreen extends StatelessWidget {
   const StaffFinanceDisputesScreen({super.key});
 
-  @override
-  State<StaffFinanceDisputesScreen> createState() =>
-      _StaffFinanceDisputesScreenState();
-}
-
-class _StaffFinanceDisputesScreenState
-    extends State<StaffFinanceDisputesScreen> {
   static const List<String> _statuses = ['new', 'answered'];
-  int _filterIndex = 0;
+
+  static String _reasonLabel(String? code) => switch (code) {
+        'amount_wrong' => LocaleKeys.financeBackendReasonAmountWrong.tr(),
+        'already_paid' => LocaleKeys.financeBackendReasonAlreadyPaid.tr(),
+        'not_my_unit' => LocaleKeys.financeBackendReasonNotMyUnit.tr(),
+        'service_not_provided' =>
+          LocaleKeys.financeBackendReasonServiceNotProvided.tr(),
+        _ => LocaleKeys.financeBackendReasonOther.tr(),
+      };
 
   @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.financeMoreDisputes.tr());
-    final status = _statuses[_filterIndex];
-    return AppLoadView<List<FinanceDisputeRowEntity>>(
-      key: ValueKey(status),
+    return AppLoadView<List<List<FinanceDisputeRowEntity>>>(
       load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetFinanceDisputes>()(
-          GetFinanceDisputesParams(compoundId: compoundId, status: status),
-        ),
+        (compoundId) => loadAll([
+          for (final status in _statuses)
+            serviceLocator<GetFinanceDisputes>()(
+              GetFinanceDisputesParams(compoundId: compoundId, status: status),
+            ),
+        ]),
       ),
       backRow: backRow,
-      builder: (context, rows, reload) => AppScaffold(
-        backRow: backRow,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FinanceAmountListBodyWidget(
-              filters: [
-                LocaleKeys.financeDisputesNew.tr(),
-                LocaleKeys.financeDisputesAnswered.tr(),
-              ],
-              initialFilterIndex: _filterIndex,
-              onFilterSelected: (index) => setState(() => _filterIndex = index),
-              onRowPressed: (row) async {
-                await context.push(FinanceRoutes.dispute(row.id));
-                reload();
-              },
-              rows: [
-                for (final row in rows)
-                  FinanceAmountRowEntity(
-                    id: row.disputeId,
-                    icon: AppIcons.messageSquareWarning,
-                    title: [row.unitName, row.submitterName]
-                        .whereType<String>()
-                        .join(' · '),
-                    line: [row.billNumber, row.reason]
-                        .whereType<String>()
-                        .join(' · '),
-                    amount: formatMoney(row.balancePiastres / 100),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final rows = lists[filterIndex];
+            final labels = [
+              LocaleKeys.financeDisputesNew.tr(),
+              LocaleKeys.financeDisputesAnswered.tr(),
+            ];
+            return AppScaffold(
+              backRow: backRow,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FinanceAmountListBodyWidget(
+                    filters: [
+                      for (var i = 0; i < labels.length; i++)
+                        '${labels[i]} ${ltrIsolate('${lists[i].length}')}',
+                    ],
+                    initialFilterIndex: filterIndex,
+                    onFilterSelected: context.read<SelectionCubit>().select,
+                    onRowPressed: (row) async {
+                      await context.push(FinanceRoutes.dispute(row.id));
+                      await reload();
+                    },
+                    rows: [
+                      for (final row in rows)
+                        FinanceAmountRowEntity(
+                          id: row.disputeId,
+                          icon: AppIcons.messageSquareWarning,
+                          title: [row.unitName, row.submitterName]
+                              .whereType<String>()
+                              .join(' · '),
+                          line: [row.billNumber, _reasonLabel(row.reason)]
+                              .whereType<String>()
+                              .join(' · '),
+                          amount: formatMoney(row.balancePiastres / 100),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-            if (rows.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.messageSquareWarning,
-                title: LocaleKeys.financeBackendNone.tr(),
-                line: '',
+                  if (rows.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.messageSquareWarning,
+                      title: LocaleKeys.financeBackendNone.tr(),
+                      line: '',
+                    ),
+                ],
               ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -162,7 +179,10 @@ class _StaffFinanceDisputeScreenState extends State<StaffFinanceDisputeScreen> {
         final headerTitle =
             [billTitle, amountText].whereType<String>().join(' · ');
         final residentText =
-            [detail.reason, detail.details].whereType<String>().join('\n');
+            [
+          StaffFinanceDisputesScreen._reasonLabel(detail.reason),
+          detail.details,
+        ].whereType<String>().join('\n');
         final isAnswered = detail.decision != null ||
             detail.status == 'answered' ||
             detail.status == 'decided';
@@ -247,31 +267,29 @@ class _StaffFinanceDisputeScreenState extends State<StaffFinanceDisputeScreen> {
   }
 }
 
-class StaffFinanceOverdueScreen extends StatefulWidget {
+class StaffFinanceOverdueScreen extends StatelessWidget {
   const StaffFinanceOverdueScreen({super.key});
 
-  @override
-  State<StaffFinanceOverdueScreen> createState() =>
-      _StaffFinanceOverdueScreenState();
-}
-
-class _StaffFinanceOverdueScreenState extends State<StaffFinanceOverdueScreen> {
   static const List<String> _ages = ['lt30', '30to90', 'gt90'];
-  int _rangeIndex = 1;
 
   @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.financeMoreOverdue.tr());
-    final age = _ages[_rangeIndex];
-    return AppLoadView<List<FinanceOverdueUnitRowEntity>>(
-      key: ValueKey(age),
+    return AppLoadView<List<List<FinanceOverdueUnitRowEntity>>>(
       load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetFinanceOverdueUnits>()(
-          GetFinanceOverdueUnitsParams(compoundId: compoundId, age: age),
-        ),
+        (compoundId) => loadAll([
+          for (final age in _ages)
+            serviceLocator<GetFinanceOverdueUnits>()(
+              GetFinanceOverdueUnitsParams(compoundId: compoundId, age: age),
+            ),
+        ]),
       ),
       backRow: backRow,
-      builder: (context, rows, reload) {
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(1),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, rangeIndex) {
+        final rows = lists[rangeIndex];
         final unitCount = rows.isNotEmpty && rows.first.unitCount > 0
             ? rows.first.unitCount
             : rows.length;
@@ -286,13 +304,12 @@ class _StaffFinanceOverdueScreenState extends State<StaffFinanceOverdueScreen> {
               children: [
                 FinanceOverdueBody(
                   ranges: [
-                    LocaleKeys.financeOverdueUnder30.tr(),
-                    LocaleKeys.financeOverdueFrom30to90.tr(),
-                    LocaleKeys.financeOverdueOver90.tr(),
+                    '${LocaleKeys.financeOverdueUnder30.tr()} ${ltrIsolate('${lists[0].length}')}',
+                    '${LocaleKeys.financeOverdueFrom30to90.tr()} ${ltrIsolate('${lists[1].length}')}',
+                    '${LocaleKeys.financeOverdueOver90.tr()} ${ltrIsolate('${lists[2].length}')}',
                   ],
-                  initialRangeIndex: _rangeIndex,
-                  onRangeSelected: (index) =>
-                      setState(() => _rangeIndex = index),
+                  initialRangeIndex: rangeIndex,
+                  onRangeSelected: context.read<SelectionCubit>().select,
                   facts: [
                     AppFactData(
                       number: ltrIsolate('$unitCount'),
@@ -363,36 +380,36 @@ class _StaffFinanceOverdueScreenState extends State<StaffFinanceOverdueScreen> {
             ),
           ),
         );
-      },
+          },
+        ),
+      ),
     );
   }
 }
 
-class StaffFinanceReportsScreen extends StatefulWidget {
+class StaffFinanceReportsScreen extends StatelessWidget {
   const StaffFinanceReportsScreen({super.key});
 
-  @override
-  State<StaffFinanceReportsScreen> createState() =>
-      _StaffFinanceReportsScreenState();
-}
-
-class _StaffFinanceReportsScreenState extends State<StaffFinanceReportsScreen> {
   static const List<String> _ranges = ['6m', '1y', 'all'];
-  int _periodIndex = 0;
 
   @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.financeMoreReports.tr());
-    final range = _ranges[_periodIndex];
-    return AppLoadView<FinanceReportEntity>(
-      key: ValueKey(range),
+    return AppLoadView<List<FinanceReportEntity>>(
       load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetFinanceReports>()(
-          GetFinanceReportsParams(compoundId: compoundId, range: range),
-        ),
+        (compoundId) => loadAll([
+          for (final range in _ranges)
+            serviceLocator<GetFinanceReports>()(
+              GetFinanceReportsParams(compoundId: compoundId, range: range),
+            ),
+        ]),
       ),
       backRow: backRow,
-      builder: (context, report, reload) {
+      builder: (context, reports, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, periodIndex) {
+        final report = reports[periodIndex];
         final totalCollectedPiastres = report.months.fold<int>(
           0,
           (sum, m) => sum + m.collectedPiastres,
@@ -410,8 +427,8 @@ class _StaffFinanceReportsScreenState extends State<StaffFinanceReportsScreen> {
               LocaleKeys.financeReportsYear.tr(),
               LocaleKeys.financeReportsAllTime.tr(),
             ],
-            initialPeriodIndex: _periodIndex,
-            onPeriodSelected: (index) => setState(() => _periodIndex = index),
+            initialPeriodIndex: periodIndex,
+            onPeriodSelected: context.read<SelectionCubit>().select,
             bars: [
               for (final m in report.months)
                 AppBarChartBarData(
@@ -445,7 +462,9 @@ class _StaffFinanceReportsScreenState extends State<StaffFinanceReportsScreen> {
             ],
           ),
         );
-      },
+          },
+        ),
+      ),
     );
   }
 }

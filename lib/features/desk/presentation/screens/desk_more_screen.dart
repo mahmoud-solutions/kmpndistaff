@@ -29,7 +29,7 @@ class DeskMoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppScaffold(
-      surface: AppSurface.dark,
+      surface: AppSurface.light,
       hasTabBar: true,
       body: DeskMoreBody(onSignOutPressed: () => _signOut(context)),
     );

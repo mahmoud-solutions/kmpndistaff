@@ -89,4 +89,8 @@ class PlannerRepositoryImpl implements PlannerRepository {
           required int version}) =>
       runAndCatchFailure(() => _remote.completeContractor(
           orderId: orderId, note: note, version: version));
+
+  @override
+  ResultFuture<List<PlannerDueRowEntity>> getDueTasks(int compoundId) =>
+      runAndCatchFailure(() => _remote.getDueTasks(compoundId));
 }

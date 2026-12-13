@@ -6,8 +6,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
+import '../../../../core/helpers/open_map.dart';
 import '../../../../core/helpers/pick_photo.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/location/location_picker_screen.dart';
 import '../../../../core/presentation/selection_cubit.dart';
 import '../../../../core/result/result.dart';
 import '../../../../core/theme/app_icons.dart';
@@ -19,6 +21,7 @@ import '../../../../core/widgets/app_messages.dart';
 import '../../../../core/widgets/app_pinned_actions.dart';
 import '../../../../core/widgets/app_primary_button.dart';
 import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../core/widgets/app_small_pill_button.dart';
 import '../../../../core/widgets/app_status_body.dart';
 import '../../../auth/presentation/staff_compound.dart';
 import '../../domain/entities/security_backend_entities.dart';
@@ -200,6 +203,27 @@ class StaffSecurityIncidentScreen extends StatelessWidget {
                 ? null
                 : SecurityIncidentTexts.outcomeTitle(detail.outcomeCode),
             extraLines: [
+              if (detail.hasCoordinates)
+                AppInfoLineData(
+                  icon: AppIcons.map,
+                  label: LocaleKeys.securityIncidentMap.tr(),
+                  value: LocaleKeys.securityIncidentMapLine.tr(),
+                  trailing: AppSmallPillButton(
+                    label: LocaleKeys.securityIncidentOpenMap.tr(),
+                    icon: AppIcons.externalLink,
+                    isFilled: false,
+                    onPressed: () async {
+                      final isOpened = await openInGoogleMaps(
+                        latitude: detail.latitude,
+                        longitude: detail.longitude,
+                      );
+                      if (!isOpened && context.mounted) {
+                        context.showAppMessage(
+                            LocaleKeys.securityIncidentMapFailed.tr());
+                      }
+                    },
+                  ),
+                ),
               if (detail.gateName case final gate?)
                 AppInfoLineData(
                     icon: AppIcons.doorOpen,
@@ -252,7 +276,7 @@ class StaffSecurityNewIncidentScreen extends StatelessWidget {
       context.showAppMessage(LocaleKeys.gateReportPhotoLimit.tr());
       return;
     }
-    final (outcome, bytes) = await pickPhotoBytes();
+    final (outcome, bytes) = await pickPhotoBytes(context);
     if (!context.mounted) return;
     switch (outcome) {
       case PickPhotoOutcome.picked:
@@ -289,6 +313,15 @@ class StaffSecurityNewIncidentScreen extends StatelessWidget {
                 showDuplicateNotice: false,
                 onTypeSelected: cubit.selectType,
                 placeController: cubit.placeController,
+                onPlacePressed: isBusy
+                    ? null
+                    : () async {
+                        final picked = await pickLocation(
+                          context,
+                          initial: cubit.location,
+                        );
+                        if (picked != null) cubit.setLocation(picked);
+                      },
                 detailsController: cubit.detailsController,
                 photos: form.photos,
                 onAttachPhotoPressed:
@@ -321,6 +354,8 @@ class StaffSecurityNewIncidentScreen extends StatelessWidget {
                             description: cubit.detailsController.text,
                             photos: form.photos,
                             notifyManagement: form.notifyManagement,
+                            latitude: cubit.location?.latitude,
+                            longitude: cubit.location?.longitude,
                           ),
                         ),
                       ),

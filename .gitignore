@@ -50,3 +50,4 @@ app.*.map.json
 # Local only
 _claude_tmp/
 config/dev.json
+ios/Flutter/Maps.xcconfig

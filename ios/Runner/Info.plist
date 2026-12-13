@@ -81,6 +81,10 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>الكاميرا بتستخدم لمسح كود التصريح على البوابة وتصوير البلاغات.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>الموقع يُستخدم لتحديد مكان البلاغ على الخريطة.</string>
+	<key>GMSApiKey</key>
+	<string>$(GOOGLE_MAPS_API_KEY)</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>الميكروفون بيستخدم لتسجيل رسالة صوتية عند تسليم الوردية.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

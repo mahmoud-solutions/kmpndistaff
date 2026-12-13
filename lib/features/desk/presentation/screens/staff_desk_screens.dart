@@ -1,10 +1,14 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/helpers/call_contact.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/presentation/selection_cubit.dart';
 import '../../../../core/result/result.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
@@ -16,6 +20,7 @@ import '../../../../core/widgets/app_pinned_actions.dart';
 import '../../../../core/widgets/app_primary_button.dart';
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/app_secondary_button.dart';
+import '../../../../core/widgets/app_status_body.dart';
 import '../../../../core/widgets/app_surface_scope.dart';
 import '../../../auth/presentation/staff_compound.dart';
 import '../../domain/entities/desk_backend_entities.dart';
@@ -28,7 +33,9 @@ import '../../domain/usecases/get_parcels.dart';
 import '../../domain/usecases/get_stored_found_items.dart';
 import '../../domain/usecases/log_parcel_call_attempt.dart';
 import '../../domain/usecases/register_found_item.dart';
+import '../cubit/desk_found_item_cubit.dart';
 import '../desk_routes.dart';
+import '../helpers/desk_found_item_texts.dart';
 import '../widgets/desk_found_item/desk_found_item_body.dart';
 import '../widgets/desk_home/desk_home_body.dart';
 import '../widgets/desk_lost/desk_lost_body.dart';
@@ -38,9 +45,11 @@ import '../widgets/staff_desk_identity/staff_desk_household_sheet_widget.dart';
 
 /// Texts shared by the desk screens with a backend.
 abstract final class _DeskTexts {
-  /// The server sends the unit id only (see the backend requests doc).
   static String unit(int unitId) =>
       LocaleKeys.deskBackendUnit.tr(namedArgs: {'id': '$unitId'});
+
+  static String unitOf(DeskParcelRowEntity row) =>
+      row.unitName ?? unit(row.unitId);
 
   static String carrier(String code) => switch (code) {
         'amazon' => LocaleKeys.deskSampleAmazon.tr(),
@@ -128,61 +137,85 @@ class StaffDeskHomeScreen extends StatelessWidget {
   }
 }
 
-/// «الطرود» with a backend: `parcels_list` per state.
-class StaffDeskParcelsScreen extends StatefulWidget {
+class StaffDeskParcelsScreen extends StatelessWidget {
   const StaffDeskParcelsScreen({super.key});
 
-  @override
-  State<StaffDeskParcelsScreen> createState() => _StaffDeskParcelsScreenState();
-}
-
-class _StaffDeskParcelsScreenState extends State<StaffDeskParcelsScreen> {
-  DeskParcelStatus _status = DeskParcelStatus.waiting;
+  static ResultFuture<Map<DeskParcelStatus, List<DeskParcelRowEntity>>>
+      _loadAll() => StaffCompound.run((compoundId) async {
+            final results = await Future.wait([
+              for (final status in DeskParcelStatus.values)
+                serviceLocator<GetParcels>()(
+                    GetParcelsParams(compoundId: compoundId, status: status)),
+            ]);
+            final lists = <DeskParcelStatus, List<DeskParcelRowEntity>>{};
+            for (var i = 0; i < results.length; i++) {
+              final failure = results[i].getLeft().toNullable();
+              if (failure != null) return Left(failure);
+              lists[DeskParcelStatus.values[i]] =
+                  results[i].getOrElse((_) => const []);
+            }
+            return Right(lists);
+          });
 
   @override
   Widget build(BuildContext context) {
-    final status = _status;
-    return AppLoadView<List<DeskParcelRowEntity>>(
-      key: ValueKey(status),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetParcels>()(
-            GetParcelsParams(compoundId: compoundId, status: status)),
-      ),
+    return AppLoadView<Map<DeskParcelStatus, List<DeskParcelRowEntity>>>(
+      load: _loadAll,
       hasTabBar: true,
-      builder: (context, rows, reload) => AppScaffold(
-        hasTabBar: true,
-        body: DeskParcelsBody(
-          filters: [
-            LocaleKeys.deskParcelsFilterWaiting.tr(),
-            LocaleKeys.deskParcelsFilterOnTheWay.tr(),
-            LocaleKeys.deskParcelsFilterDelivered.tr(),
-          ],
-          emptyLine: LocaleKeys.deskBackendNoParcels.tr(),
-          onFilterChanged: (index) =>
-              setState(() => _status = DeskParcelStatus.values[index]),
-          parcels: [
-            for (final row in rows)
-              DeskParcelEntity(
-                id: row.id,
-                residentName: _DeskTexts.unit(row.unitId),
-                carrier: _DeskTexts.carrier(row.carrier),
-                unit: _DeskTexts.deliveryWay(row.deliveryWay),
-                receivedAgo: _DeskTexts.waited(row.waitingFor),
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final status = DeskParcelStatus.values[filterIndex];
+            final rows = lists[status] ?? const <DeskParcelRowEntity>[];
+            String labelOf(String text, DeskParcelStatus of) =>
+                '$text ${ltrIsolate('${(lists[of] ?? const []).length}')}';
+            return AppScaffold(
+              hasTabBar: true,
+              body: DeskParcelsBody(
+                filters: [
+                  labelOf(LocaleKeys.deskParcelsFilterWaiting.tr(),
+                      DeskParcelStatus.waiting),
+                  labelOf(LocaleKeys.deskParcelsFilterOnTheWay.tr(),
+                      DeskParcelStatus.onTheWay),
+                  labelOf(LocaleKeys.deskParcelsFilterDelivered.tr(),
+                      DeskParcelStatus.delivered),
+                ],
+                initialFilterIndex: filterIndex,
+                emptyLine: LocaleKeys.deskBackendNoParcels.tr(),
+                onFilterChanged: context.read<SelectionCubit>().select,
+                parcels: [
+                  for (final row in rows)
+                    DeskParcelEntity(
+                      id: row.id,
+                      residentName: row.residentName ?? _DeskTexts.unitOf(row),
+                      carrier: _DeskTexts.carrier(row.carrier),
+                      unit: row.deliveredToName != null
+                          ? LocaleKeys.deskBackendDeliveredTo.tr(namedArgs: {
+                              'unit': _DeskTexts.unitOf(row),
+                              'name': row.deliveredToName!,
+                            })
+                          : '${_DeskTexts.unitOf(row)} · ${_DeskTexts.deliveryWay(row.deliveryWay)}',
+                      receivedAgo: _DeskTexts.waited(row.waitingFor),
+                    ),
+                ],
+                onParcelPressed: (parcel) async {
+                  await context.push(
+                    DeskRoutes.parcel(parcel.id),
+                    extra: rows.firstWhere((row) => row.id == parcel.id),
+                  );
+                  await reload();
+                },
               ),
-          ],
-          onParcelPressed: (parcel) => context.push(
-            DeskRoutes.parcel(parcel.id),
-            extra: rows.firstWhere((row) => row.id == parcel.id),
-          ),
+            );
+          },
         ),
       ),
     );
   }
 }
 
-/// One parcel with a backend: its facts and «اتصلت بالساكن»
-/// (`parcel_call_attempt`). Handing it over needs the resident's profile,
-/// which `parcels_list` does not return yet.
 class StaffDeskParcelScreen extends StatelessWidget {
   const StaffDeskParcelScreen({super.key, required this.parcel});
 
@@ -190,7 +223,8 @@ class StaffDeskParcelScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unit = _DeskTexts.unit(parcel.unitId);
+    final unit = _DeskTexts.unitOf(parcel);
+    final residentName = parcel.residentName ?? unit;
     return AppBackendAction(
       builder: (context, isBusy, send) => AppScaffold(
         backRow: AppBackRow(title: LocaleKeys.deskParcelTitle.tr()),
@@ -216,11 +250,14 @@ class StaffDeskParcelScreen extends StatelessWidget {
                   .tr(namedArgs: {'count': '${parcel.callAttempts}'}),
             ),
           ],
-          residentLetter: '#',
-          residentName: unit,
-          residentLine: '',
+          residentLetter: firstLetter(residentName),
+          residentName: residentName,
+          residentLine: parcel.residentName == null ? '' : unit,
+          onCallPressed: () => callContact(context, parcel.residentPhone),
         ),
-        pinned: AppPinnedActions(
+        pinned: parcel.isDelivered
+            ? null
+            : AppPinnedActions(
           secondary: parcel.deliveryWay == 'pickup'
               ? AppSecondaryButton(
                   label: LocaleKeys.deskBackendLogCall.tr(),
@@ -316,7 +353,10 @@ class StaffDeskLostScreen extends StatelessWidget {
         final matchedItems = items.where((item) => item.hasMatch).toList();
         return AppScaffold(
           hasTabBar: true,
-          body: DeskLostBody(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DeskLostBody(
             requestTitle: LocaleKeys.deskBackendMatchesTitle
                 .tr(namedArgs: {'count': '${matchedItems.length}'}),
             requestLine: LocaleKeys.deskBackendMatchesLine.tr(),
@@ -347,13 +387,29 @@ class StaffDeskLostScreen extends StatelessWidget {
                 DeskLostItemEntity(
                   id: item.id,
                   icon: AppIcons.archive,
-                  title: item.what,
-                  line: [item.description, item.storagePlace]
+                  title: DeskFoundItemTexts.kind(item.what),
+                  line: [
+                    item.description,
+                    item.foundAtPlace,
+                    item.storagePlace,
+                  ]
                       .whereType<String>()
                       .where((part) => part.isNotEmpty)
                       .join(' · '),
-                  foundWhen:
-                      item.hasMatch ? LocaleKeys.deskBackendHasMatch.tr() : '',
+                  foundWhen: item.hasMatch
+                      ? (item.reporterName == null
+                          ? LocaleKeys.deskBackendHasMatch.tr()
+                          : LocaleKeys.deskBackendMatchOf.tr(
+                              namedArgs: {'name': item.reporterName!}))
+                      : '',
+                ),
+            ],
+          ),
+              if (items.isEmpty)
+                AppStatusBody.message(
+                  icon: AppIcons.archive,
+                  title: LocaleKeys.deskBackendNoFoundItems.tr(),
+                  line: LocaleKeys.deskBackendNoFoundItemsLine.tr(),
                 ),
             ],
           ),
@@ -363,93 +419,77 @@ class StaffDeskLostScreen extends StatelessWidget {
   }
 }
 
-/// «لقيت حاجة» with a backend: `register_found_item`.
-class StaffDeskFoundItemScreen extends StatefulWidget {
+class StaffDeskFoundItemScreen extends StatelessWidget {
   const StaffDeskFoundItemScreen({super.key});
 
   @override
-  State<StaffDeskFoundItemScreen> createState() =>
-      _StaffDeskFoundItemScreenState();
-}
-
-class _StaffDeskFoundItemScreenState extends State<StaffDeskFoundItemScreen> {
-  final TextEditingController _descriptionController = TextEditingController();
-  final TextEditingController _placeController = TextEditingController();
-  int _kindIndex = 0;
-  int _storageIndex = 0;
-
-  List<String> get _kinds => [
-        LocaleKeys.deskFoundItemBag.tr(),
-        LocaleKeys.deskFoundItemKeys.tr(),
-        LocaleKeys.deskFoundItemPhone.tr(),
-        LocaleKeys.deskFoundItemWallet.tr(),
-        LocaleKeys.deskSampleOther.tr(),
-      ];
-
-  List<String> get _storagePlaces => [
-        LocaleKeys.deskFoundItemDrawer1.tr(),
-        LocaleKeys.deskFoundItemDrawer2.tr(),
-        LocaleKeys.deskFoundItemSafe.tr(),
-      ];
-
-  @override
-  void dispose() {
-    _descriptionController.dispose();
-    _placeController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final kinds = _kinds;
-    final storagePlaces = _storagePlaces;
-    return AppBackendAction(
-      builder: (context, isBusy, send) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.deskHomeFoundSomething.tr()),
-        body: DeskFoundItemBody(
-          kinds: kinds,
-          initialKindIndex: _kindIndex,
-          initialDescription: '',
-          initialPlace: '',
-          storagePlaces: storagePlaces,
-          initialStorageIndex: _storageIndex,
-          onKindChanged: (index) => _kindIndex = index,
-          onStorageChanged: (index) => _storageIndex = index,
-          descriptionController: _descriptionController,
-          placeController: _placeController,
-        ),
-        pinned: AppPinnedActions(
-          explanation: LocaleKeys.deskFoundItemHint.tr(),
-          primary: AppPrimaryButton(
-            label: LocaleKeys.deskFoundItemSave.tr(),
-            icon: AppIcons.archive,
-            isLoading: isBusy,
-            onPressed: () {
-              if (_placeController.text.trim().isEmpty) {
-                context
-                    .showAppMessage(LocaleKeys.deskBackendPlaceRequired.tr());
-                return;
-              }
-              send(
-                () => StaffCompound.run(
-                  (compoundId) => serviceLocator<RegisterFoundItem>()(
-                    RegisterFoundItemParams(
-                      compoundId: compoundId,
-                      what: kinds[_kindIndex],
-                      description: _descriptionController.text,
-                      foundAtPlace: _placeController.text,
-                      storagePlace: storagePlaces[_storageIndex],
-                    ),
-                  ),
+    final storagePlaces = [
+      LocaleKeys.deskFoundItemDrawer1.tr(),
+      LocaleKeys.deskFoundItemDrawer2.tr(),
+      LocaleKeys.deskFoundItemSafe.tr(),
+    ];
+    return BlocProvider(
+      create: (_) => DeskFoundItemCubit(),
+      child: Builder(
+        builder: (context) {
+          final form = context.read<DeskFoundItemCubit>();
+          return AppBackendAction(
+            builder: (context, isBusy, send) => AppScaffold(
+              backRow:
+                  AppBackRow(title: LocaleKeys.deskHomeFoundSomething.tr()),
+              body: DeskFoundItemBody(
+                kinds: [
+                  for (final code in DeskFoundItemTexts.kindCodes)
+                    DeskFoundItemTexts.kind(code),
+                ],
+                initialKindIndex: form.state.kindIndex,
+                initialDescription: '',
+                initialPlace: '',
+                storagePlaces: storagePlaces,
+                initialStorageIndex: form.state.storageIndex,
+                onKindChanged: form.selectKind,
+                onStorageChanged: form.selectStorage,
+                descriptionController: form.descriptionController,
+                placeController: form.placeController,
+              ),
+              pinned: AppPinnedActions(
+                explanation: LocaleKeys.deskFoundItemHint.tr(),
+                primary: AppPrimaryButton(
+                  label: LocaleKeys.deskFoundItemSave.tr(),
+                  icon: AppIcons.archive,
+                  isLoading: isBusy,
+                  onPressed: () {
+                    if (form.placeController.text.trim().isEmpty) {
+                      context.showAppMessage(
+                          LocaleKeys.deskBackendPlaceRequired.tr());
+                      return;
+                    }
+                    send(
+                      () => StaffCompound.run(
+                        (compoundId) => serviceLocator<RegisterFoundItem>()(
+                          RegisterFoundItemParams(
+                            compoundId: compoundId,
+                            what: DeskFoundItemTexts
+                                .kindCodes[form.state.kindIndex],
+                            description: form.descriptionController.text,
+                            foundAtPlace: form.placeController.text,
+                            storagePlace: storagePlaces[form.state.storageIndex],
+                          ),
+                        ),
+                      ),
+                      onSuccess: (_) {
+                        context.showAppMessage(
+                            LocaleKeys.deskBackendItemSaved.tr());
+                        context.pop();
+                      },
+                    );
+                  },
                 ),
-                onSuccess: (_) {
-                  context.showAppMessage(LocaleKeys.deskBackendItemSaved.tr());
-                  context.pop();
-                },
-              );
-            },
-          ),
-        ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

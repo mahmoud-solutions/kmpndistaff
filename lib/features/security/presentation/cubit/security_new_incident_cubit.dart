@@ -4,6 +4,8 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/location/picked_location.dart';
+
 class SecurityNewIncidentState extends Equatable {
   const SecurityNewIncidentState({
     this.typeIndex = 0,
@@ -37,6 +39,12 @@ class SecurityNewIncidentCubit extends Cubit<SecurityNewIncidentState> {
 
   final TextEditingController placeController = TextEditingController();
   final TextEditingController detailsController = TextEditingController();
+  PickedLocation? location;
+
+  void setLocation(PickedLocation picked) {
+    location = picked;
+    placeController.text = picked.label;
+  }
 
   void selectType(int index) => emit(state.copyWith(typeIndex: index));
 

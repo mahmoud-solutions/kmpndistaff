@@ -29,7 +29,7 @@ class FollowupMoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppScaffold(
-      surface: AppSurface.dark,
+      surface: AppSurface.light,
       hasTabBar: true,
       body: FollowupMoreBody(
         onSignOutPressed: () => _signOut(context),

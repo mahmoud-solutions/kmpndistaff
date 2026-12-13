@@ -16,6 +16,7 @@ import '../../../../core/widgets/app_scaffold.dart';
 import '../../domain/entities/tech_work_order_entity.dart';
 import '../../domain/usecases/finish_work_order.dart';
 import '../../domain/usecases/get_tech_task.dart';
+import '../cubit/tech_refresh_cubit.dart';
 import '../tech_routes.dart';
 import '../widgets/tech_blocked/tech_blocked_body.dart';
 
@@ -102,6 +103,7 @@ class _StaffTechBlockedScreenState extends State<StaffTechBlockedScreen> {
                   onSuccess: (_) {
                     context.showAppMessage(
                         LocaleKeys.techBackendSentToPlanner.tr());
+                    serviceLocator<TechRefreshCubit>().tasksChanged();
                     context.go(TechRoutes.tasks);
                   },
                 );

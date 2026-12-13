@@ -21,6 +21,7 @@ class SecurityNewIncidentBody extends StatelessWidget {
     this.onTypeSelected,
     this.onPresetSelected,
     this.placeController,
+    this.onPlacePressed,
     this.detailsController,
     this.showDuplicateNotice = true,
     this.photos = const [],
@@ -38,6 +39,7 @@ class SecurityNewIncidentBody extends StatelessWidget {
   final ValueChanged<int>? onTypeSelected;
   final ValueChanged<int>? onPresetSelected;
   final TextEditingController? placeController;
+  final VoidCallback? onPlacePressed;
   final TextEditingController? detailsController;
   final bool showDuplicateNotice;
   final List<Uint8List> photos;
@@ -81,6 +83,7 @@ class SecurityNewIncidentBody extends StatelessWidget {
               SecurityNewIncidentDetailsCardWidget(
                 initialPlace: initialPlace,
                 placeController: placeController,
+                onPlacePressed: onPlacePressed,
                 detailsController: detailsController,
                 photos: photos,
                 onAttachPhotoPressed: onAttachPhotoPressed,

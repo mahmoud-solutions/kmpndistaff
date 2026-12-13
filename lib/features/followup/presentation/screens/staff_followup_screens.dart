@@ -1,10 +1,14 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/presentation/selection_cubit.dart';
+import '../../../../core/result/result.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_backend_action.dart';
@@ -89,67 +93,84 @@ class StaffFollowupHomeScreen extends StatelessWidget {
   }
 }
 
-/// «التقييمات» with a backend: all, low, high or reviewed.
-class StaffFollowupRatingsScreen extends StatefulWidget {
+class StaffFollowupRatingsScreen extends StatelessWidget {
   const StaffFollowupRatingsScreen({super.key});
 
-  @override
-  State<StaffFollowupRatingsScreen> createState() =>
-      _StaffFollowupRatingsScreenState();
-}
-
-class _StaffFollowupRatingsScreenState
-    extends State<StaffFollowupRatingsScreen> {
   static const List<String> _filterCodes = ['all', 'low', 'high', 'reviewed'];
-  int _filterIndex = 0;
+
+  static ResultFuture<Map<String, List<RatingRowEntity>>> _loadAll() =>
+      StaffCompound.run((compoundId) async {
+        final results = await Future.wait([
+          for (final code in _filterCodes)
+            serviceLocator<GetRatings>()(
+                GetRatingsParams(compoundId: compoundId, filter: code)),
+        ]);
+        final lists = <String, List<RatingRowEntity>>{};
+        for (var i = 0; i < results.length; i++) {
+          final failure = results[i].getLeft().toNullable();
+          if (failure != null) return Left(failure);
+          lists[_filterCodes[i]] = results[i].getOrElse((_) => const []);
+        }
+        return Right(lists);
+      });
 
   @override
   Widget build(BuildContext context) {
-    final filter = _filterCodes[_filterIndex];
-    return AppLoadView<List<RatingRowEntity>>(
-      key: ValueKey(filter),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetRatings>()(
-          GetRatingsParams(compoundId: compoundId, filter: filter),
-        ),
-      ),
+    return AppLoadView<Map<String, List<RatingRowEntity>>>(
+      load: _loadAll,
       hasTabBar: true,
-      builder: (context, ratings, reload) => AppScaffold(
-        hasTabBar: true,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FollowupRatingsBody(
-              filters: [
-                LocaleKeys.commonAll.tr(),
-                LocaleKeys.followupRatingsFilterLow.tr(),
-                LocaleKeys.followupRatingsFilterHigh.tr(),
-                LocaleKeys.followupRatingsFilterReviewed.tr(),
-              ],
-              initialFilterIndex: _filterIndex,
-              onFilterSelected: (index) => setState(() => _filterIndex = index),
-              ratings: [
-                for (final rating in ratings)
-                  FollowupRatingEntity(
-                    id: rating.id,
-                    icon: rating.trade == 'electricity'
-                        ? AppIcons.lightbulb
-                        : AppIcons.wrench,
-                    title: _ratingTitle(rating),
-                    technicianName: rating.technicianName ?? '',
-                    score: rating.stars,
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final ratings =
+                lists[_filterCodes[filterIndex]] ?? const <RatingRowEntity>[];
+            String labelOf(String text, String code) =>
+                '$text ${ltrIsolate('${(lists[code] ?? const []).length}')}';
+            return AppScaffold(
+              hasTabBar: true,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FollowupRatingsBody(
+                    filters: [
+                      labelOf(LocaleKeys.commonAll.tr(), 'all'),
+                      labelOf(LocaleKeys.followupRatingsFilterLow.tr(), 'low'),
+                      labelOf(
+                          LocaleKeys.followupRatingsFilterHigh.tr(), 'high'),
+                      labelOf(LocaleKeys.followupRatingsFilterReviewed.tr(),
+                          'reviewed'),
+                    ],
+                    initialFilterIndex: filterIndex,
+                    onFilterSelected: context.read<SelectionCubit>().select,
+                    ratings: [
+                      for (final rating in ratings)
+                        FollowupRatingEntity(
+                          id: rating.id,
+                          icon: rating.trade == 'electricity'
+                              ? AppIcons.lightbulb
+                              : AppIcons.wrench,
+                          title: _ratingTitle(rating),
+                          technicianName: rating.technicianName ?? '',
+                          score: rating.stars,
+                        ),
+                    ],
+                    onRatingPressed: (rating) async {
+                      await context.push(FollowupRoutes.rating(rating.id));
+                      await reload();
+                    },
                   ),
-              ],
-              onRatingPressed: (rating) =>
-                  context.push(FollowupRoutes.rating(rating.id)),
-            ),
-            if (ratings.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.star,
-                title: LocaleKeys.followupBackendNone.tr(),
-                line: LocaleKeys.followupBackendNoneLine.tr(),
+                  if (ratings.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.star,
+                      title: LocaleKeys.followupBackendNone.tr(),
+                      line: LocaleKeys.followupBackendNoneLine.tr(),
+                    ),
+                ],
               ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -236,53 +257,76 @@ class StaffFollowupRatingScreen extends StatelessWidget {
   }
 }
 
-/// «حسب الفني» with a backend (`ratings_by_technician`).
-class StaffFollowupByTechnicianScreen extends StatefulWidget {
+class StaffFollowupByTechnicianScreen extends StatelessWidget {
   const StaffFollowupByTechnicianScreen({super.key});
 
-  @override
-  State<StaffFollowupByTechnicianScreen> createState() =>
-      _StaffFollowupByTechnicianScreenState();
-}
-
-class _StaffFollowupByTechnicianScreenState
-    extends State<StaffFollowupByTechnicianScreen> {
   static const List<String> _periods = ['month', 'three_months'];
-  int _periodIndex = 0;
+
+  static ResultFuture<Map<String, List<TechnicianScoreEntity>>> _loadAll() =>
+      StaffCompound.run((compoundId) async {
+        final results = await Future.wait([
+          for (final period in _periods)
+            serviceLocator<GetRatingsByTechnician>()(
+                GetRatingsByTechnicianParams(
+                    compoundId: compoundId, period: period)),
+        ]);
+        final lists = <String, List<TechnicianScoreEntity>>{};
+        for (var i = 0; i < results.length; i++) {
+          final failure = results[i].getLeft().toNullable();
+          if (failure != null) return Left(failure);
+          lists[_periods[i]] = results[i].getOrElse((_) => const []);
+        }
+        return Right(lists);
+      });
 
   @override
   Widget build(BuildContext context) {
-    final period = _periods[_periodIndex];
     final backRow =
         AppBackRow(title: LocaleKeys.followupByTechnicianTitle.tr());
-    return AppLoadView<List<TechnicianScoreEntity>>(
-      key: ValueKey(period),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetRatingsByTechnician>()(
-          GetRatingsByTechnicianParams(compoundId: compoundId, period: period),
-        ),
-      ),
+    return AppLoadView<Map<String, List<TechnicianScoreEntity>>>(
+      load: _loadAll,
       backRow: backRow,
-      builder: (context, technicians, reload) => AppScaffold(
-        backRow: backRow,
-        body: FollowupByTechnicianBody(
-          periods: [
-            LocaleKeys.followupByTechnicianThisMonth.tr(),
-            LocaleKeys.followupByTechnicianLast3Months.tr(),
-          ],
-          initialPeriodIndex: _periodIndex,
-          onPeriodSelected: (index) => setState(() => _periodIndex = index),
-          technicians: [
-            for (final technician in technicians)
-              FollowupTechnicianScoreEntity(
-                letter: firstLetter(technician.name),
-                name: technician.name,
-                line: LocaleKeys.followupBackendRatingsCount.tr(namedArgs: {
-                  'count': ltrIsolate('${technician.ratingCount}'),
-                }),
-                average: technician.averageStars.toStringAsFixed(1),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, periodIndex) {
+            final technicians = lists[_periods[periodIndex]] ??
+                const <TechnicianScoreEntity>[];
+            return AppScaffold(
+              backRow: backRow,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FollowupByTechnicianBody(
+                    periods: [
+                      LocaleKeys.followupByTechnicianThisMonth.tr(),
+                      LocaleKeys.followupByTechnicianLast3Months.tr(),
+                    ],
+                    initialPeriodIndex: periodIndex,
+                    onPeriodSelected: context.read<SelectionCubit>().select,
+                    technicians: [
+                      for (final technician in technicians)
+                        FollowupTechnicianScoreEntity(
+                          letter: firstLetter(technician.name),
+                          name: technician.name,
+                          line: LocaleKeys.followupBackendRatingsCount
+                              .tr(namedArgs: {
+                            'count': ltrIsolate('${technician.ratingCount}'),
+                          }),
+                          average: technician.averageStars.toStringAsFixed(1),
+                        ),
+                    ],
+                  ),
+                  if (technicians.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.star,
+                      title: LocaleKeys.followupBackendNone.tr(),
+                      line: LocaleKeys.followupBackendNoneLine.tr(),
+                    ),
+                ],
               ),
-          ],
+            );
+          },
         ),
       ),
     );

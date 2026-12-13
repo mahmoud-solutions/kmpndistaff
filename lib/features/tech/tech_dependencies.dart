@@ -16,6 +16,7 @@ import 'domain/usecases/report_fault.dart';
 import 'domain/usecases/set_cleaning_item.dart';
 import 'domain/usecases/finish_cleaning_round.dart';
 import 'domain/usecases/mark_parcel_picked_up.dart';
+import 'presentation/cubit/tech_refresh_cubit.dart';
 
 /// Everything the Tech feature needs, created on first use.
 void registerTechFeature() {
@@ -46,5 +47,6 @@ void registerTechFeature() {
     ..registerLazySingleton(
         () => FinishCleaningRound(serviceLocator<TechRepository>()))
     ..registerLazySingleton(
-        () => MarkParcelPickedUp(serviceLocator<TechRepository>()));
+        () => MarkParcelPickedUp(serviceLocator<TechRepository>()))
+    ..registerLazySingleton(TechRefreshCubit.new);
 }
