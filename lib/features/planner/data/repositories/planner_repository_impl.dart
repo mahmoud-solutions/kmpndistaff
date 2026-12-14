@@ -29,13 +29,17 @@ class PlannerRepositoryImpl implements PlannerRepository {
           required String trade,
           required String place,
           required String description,
-          required bool urgent}) =>
+          required bool urgent,
+          double? latitude,
+          double? longitude}) =>
       runAndCatchFailure(() => _remote.createPlannedTask(
           compoundId: compoundId,
           trade: trade,
           place: place,
           description: description,
-          urgent: urgent));
+          urgent: urgent,
+          latitude: latitude,
+          longitude: longitude));
 
   @override
   ResultVoid closeOrder(
@@ -93,4 +97,28 @@ class PlannerRepositoryImpl implements PlannerRepository {
   @override
   ResultFuture<List<PlannerDueRowEntity>> getDueTasks(int compoundId) =>
       runAndCatchFailure(() => _remote.getDueTasks(compoundId));
+
+  @override
+  ResultFuture<List<PlannerAssignableTechnicianEntity>> getAssignableTechnicians(
+          int compoundId) =>
+      runAndCatchFailure(() => _remote.getAssignableTechnicians(compoundId));
+
+  @override
+  ResultVoid assignTechnician(
+          {required String orderId,
+          required int technicianProfileId,
+          required int version}) =>
+      runAndCatchFailure(() => _remote.assignTechnician(
+          orderId: orderId,
+          technicianProfileId: technicianProfileId,
+          version: version));
+
+  @override
+  ResultVoid scheduleTask(
+          {required String orderId,
+          required DateTime date,
+          required String window,
+          required int version}) =>
+      runAndCatchFailure(() => _remote.scheduleTask(
+          orderId: orderId, date: date, window: window, version: version));
 }

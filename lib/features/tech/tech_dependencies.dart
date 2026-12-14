@@ -1,5 +1,6 @@
 import '../../core/di/service_locator.dart';
 import '../../core/network/rpc_client.dart';
+import '../../core/network/storage_files.dart';
 import 'data/datasources/tech_remote_data_source.dart';
 import 'data/datasources/tech_remote_data_source_impl.dart';
 import 'data/repositories/tech_repository_impl.dart';
@@ -22,7 +23,10 @@ import 'presentation/cubit/tech_refresh_cubit.dart';
 void registerTechFeature() {
   serviceLocator
     ..registerLazySingleton<TechRemoteDataSource>(
-      () => TechRemoteDataSourceImpl(serviceLocator<RpcClient>()),
+      () => TechRemoteDataSourceImpl(
+        serviceLocator<RpcClient>(),
+        serviceLocator<StorageFiles>(),
+      ),
     )
     ..registerLazySingleton<TechRepository>(
       () => TechRepositoryImpl(serviceLocator<TechRemoteDataSource>()),

@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/network/rpc_client.dart';
+import '../../../../core/network/storage_files.dart';
 import '../../../../core/utils/json_x.dart';
 import '../../domain/entities/tech_cleaning_item_entity.dart';
 import '../../domain/entities/tech_work_order_entity.dart';
@@ -8,9 +11,25 @@ import 'tech_remote_data_source.dart';
 
 /// Section W4-01 of the API guide (the technician's work orders).
 class TechRemoteDataSourceImpl implements TechRemoteDataSource {
-  TechRemoteDataSourceImpl(this._rpc);
+  TechRemoteDataSourceImpl(this._rpc, this._storage);
 
   final RpcClient _rpc;
+  final StorageFiles _storage;
+
+  Future<String?> _uploadPhoto({
+    required int compoundId,
+    required String workOrderId,
+    required String name,
+    required Uint8List? bytes,
+  }) async {
+    if (bytes == null) return null;
+    return _storage.upload(
+      bucket: StorageFiles.maintenance,
+      path: '$compoundId/maintenance/$workOrderId/$name-${const Uuid().v4()}.jpg',
+      bytes: bytes,
+      contentType: 'image/jpeg',
+    );
+  }
 
   static TechWorkOrderEntity _orderOf(DataMap json) => TechWorkOrderEntity(
         id: json.readStringOrDefault('id'),
@@ -62,6 +81,8 @@ class TechRemoteDataSourceImpl implements TechRemoteDataSource {
       description: detail.readStringOrNull('description'),
       place: detail.readStringOrNull('place'),
       photoPaths: detail.readListOfStrings('photo_paths'),
+      parcelId: detail.readMapOrNull('parcel')?.readStringOrNull('parcel_id'),
+      parcelStatus: detail.readMapOrNull('parcel')?.readStringOrNull('status'),
       cleaningItems: [
         for (final (i, item) in detail.readListOfMaps('cleaning_items').indexed)
           TechCleaningItemEntity(
@@ -87,15 +108,24 @@ class TechRemoteDataSourceImpl implements TechRemoteDataSource {
   @override
   Future<void> startWork({
     required String id,
+    required int compoundId,
     required String entryMethod,
     required int version,
-  }) =>
-      _rpc.callRpcFunctionKeepingNulls('wo_start', {
-        'p_id': id,
-        'p_entry_method': entryMethod,
-        'p_before_photo_path': null,
-        'p_expected_version': version,
-      });
+    Uint8List? beforePhoto,
+  }) async {
+    final photoPath = await _uploadPhoto(
+      compoundId: compoundId,
+      workOrderId: id,
+      name: 'before',
+      bytes: beforePhoto,
+    );
+    await _rpc.callRpcFunctionKeepingNulls('wo_start', {
+      'p_id': id,
+      'p_entry_method': entryMethod,
+      'p_before_photo_path': photoPath,
+      'p_expected_version': version,
+    });
+  }
 
   @override
   Future<void> waitForPart({
@@ -135,15 +165,24 @@ class TechRemoteDataSourceImpl implements TechRemoteDataSource {
   @override
   Future<void> residentAbsent({
     required String id,
+    required int compoundId,
     required String reason,
     required int version,
-  }) =>
-      _rpc.callRpcFunctionKeepingNulls('wo_resident_absent', {
-        'p_id': id,
-        'p_reason': reason,
-        'p_door_photo_path': null,
-        'p_expected_version': version,
-      });
+    Uint8List? doorPhoto,
+  }) async {
+    final photoPath = await _uploadPhoto(
+      compoundId: compoundId,
+      workOrderId: id,
+      name: 'door',
+      bytes: doorPhoto,
+    );
+    await _rpc.callRpcFunctionKeepingNulls('wo_resident_absent', {
+      'p_id': id,
+      'p_reason': reason,
+      'p_door_photo_path': photoPath,
+      'p_expected_version': version,
+    });
+  }
 
   @override
   Future<void> reportFault({
@@ -152,15 +191,31 @@ class TechRemoteDataSourceImpl implements TechRemoteDataSource {
     required String place,
     required String description,
     required bool urgent,
-  }) =>
-      _rpc.callRpcFunction('report_fault', {
-        'p_id': const Uuid().v7(),
-        'p_compound_id': compoundId,
-        'p_trade': trade,
-        'p_place': place.trim(),
-        'p_description': description.trim(),
-        'p_urgent': urgent,
-      });
+    Uint8List? photo,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final id = const Uuid().v7();
+    final photoPath = await _uploadPhoto(
+      compoundId: compoundId,
+      workOrderId: id,
+      name: 'fault',
+      bytes: photo,
+    );
+    await _rpc.callRpcFunction('report_fault', {
+      'p_id': id,
+      'p_compound_id': compoundId,
+      'p_trade': trade,
+      'p_place': place.trim(),
+      'p_description': description.trim(),
+      'p_urgent': urgent,
+      if (photoPath != null) 'p_photo_path': photoPath,
+      if (latitude != null && longitude != null) ...{
+        'p_latitude': latitude,
+        'p_longitude': longitude,
+      },
+    });
+  }
 
   @override
   Future<void> setCleaningItem({

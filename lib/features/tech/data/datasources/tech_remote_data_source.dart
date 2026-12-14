@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../domain/entities/tech_work_order_entity.dart';
 
 /// Calls of the Tech feature to the backend. Errors are thrown and
@@ -10,7 +12,11 @@ abstract interface class TechRemoteDataSource {
   Future<void> setOnTheWay({required String id, required int version});
 
   Future<void> startWork(
-      {required String id, required String entryMethod, required int version});
+      {required String id,
+      required int compoundId,
+      required String entryMethod,
+      required int version,
+      Uint8List? beforePhoto});
 
   Future<void> waitForPart(
       {required String id,
@@ -27,14 +33,21 @@ abstract interface class TechRemoteDataSource {
       required int version});
 
   Future<void> residentAbsent(
-      {required String id, required String reason, required int version});
+      {required String id,
+      required int compoundId,
+      required String reason,
+      required int version,
+      Uint8List? doorPhoto});
 
   Future<void> reportFault(
       {required int compoundId,
       required String trade,
       required String place,
       required String description,
-      required bool urgent});
+      required bool urgent,
+      Uint8List? photo,
+      double? latitude,
+      double? longitude});
 
   Future<void> setCleaningItem(
       {required String workOrderId,

@@ -15,7 +15,9 @@ abstract interface class PlannerRemoteDataSource {
       required String trade,
       required String place,
       required String description,
-      required bool urgent});
+      required bool urgent,
+      double? latitude,
+      double? longitude});
 
   Future<void> closeOrder(
       {required String orderId, required String reason, required int version});
@@ -42,4 +44,18 @@ abstract interface class PlannerRemoteDataSource {
       {required String orderId, required String note, required int version});
 
   Future<List<PlannerDueRowEntity>> getDueTasks(int compoundId);
+
+  Future<List<PlannerAssignableTechnicianEntity>> getAssignableTechnicians(
+      int compoundId);
+
+  Future<void> assignTechnician(
+      {required String orderId,
+      required int technicianProfileId,
+      required int version});
+
+  Future<void> scheduleTask(
+      {required String orderId,
+      required DateTime date,
+      required String window,
+      required int version});
 }

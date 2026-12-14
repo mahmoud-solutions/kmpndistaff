@@ -10,10 +10,14 @@ import '../../../../../core/widgets/app_note_field.dart';
 
 class TechDoneBody extends StatelessWidget {
   const TechDoneBody(
-      {super.key, required this.outcomes, this.onOutcomeChanged});
+      {super.key,
+      required this.outcomes,
+      this.onOutcomeChanged,
+      this.noteController});
 
   final List<AppChoiceData> outcomes;
   final ValueChanged<int>? onOutcomeChanged;
+  final TextEditingController? noteController;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +32,7 @@ class TechDoneBody extends StatelessWidget {
             child: AppNoteField(
               label: LocaleKeys.techDoneNote.tr(),
               hint: LocaleKeys.techDoneNoteHint.tr(),
+              controller: noteController,
               isOnCard: true,
             ),
           ),

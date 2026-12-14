@@ -52,6 +52,8 @@ class TechWorkOrderEntity extends Equatable {
     this.reference,
     this.cleaningItems = const [],
     this.photoPaths = const [],
+    this.parcelId,
+    this.parcelStatus,
   });
 
   final String id;
@@ -82,6 +84,8 @@ class TechWorkOrderEntity extends Equatable {
   final String? reference;
   final List<TechCleaningItemEntity> cleaningItems;
   final List<String> photoPaths;
+  final String? parcelId;
+  final String? parcelStatus;
 
   TechWorkOrderEntity withDetail({
     String? residentName,
@@ -92,6 +96,8 @@ class TechWorkOrderEntity extends Equatable {
     String? place,
     List<TechCleaningItemEntity>? cleaningItems,
     List<String>? photoPaths,
+    String? parcelId,
+    String? parcelStatus,
   }) =>
       TechWorkOrderEntity(
         id: id,
@@ -113,6 +119,8 @@ class TechWorkOrderEntity extends Equatable {
         reference: reference ?? this.reference,
         cleaningItems: cleaningItems ?? this.cleaningItems,
         photoPaths: photoPaths ?? this.photoPaths,
+        parcelId: parcelId ?? this.parcelId,
+        parcelStatus: parcelStatus ?? this.parcelStatus,
       );
 
   @override

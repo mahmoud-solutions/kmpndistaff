@@ -21,16 +21,20 @@ class TechFaultBody extends StatelessWidget {
       this.onAddPhotoPressed,
       this.onTypeChanged,
       this.placeController,
+    this.onPlacePressed,
       this.descriptionController,
-      this.onUrgentChanged});
+      this.onUrgentChanged,
+      this.photoAttached = false});
 
   final List<String> types;
   final String initialPlace;
   final VoidCallback? onAddPhotoPressed;
   final ValueChanged<int>? onTypeChanged;
   final TextEditingController? placeController;
+  final VoidCallback? onPlacePressed;
   final TextEditingController? descriptionController;
   final ValueChanged<bool>? onUrgentChanged;
+  final bool photoAttached;
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +60,8 @@ class TechFaultBody extends StatelessWidget {
                   controller: placeController,
                   initialValue: initialPlace,
                   helper: LocaleKeys.techFaultPlaceHelper.tr(),
+                  isReadOnly: onPlacePressed != null,
+                  onTap: onPlacePressed,
                 ),
               ],
             ),
@@ -81,10 +87,12 @@ class TechFaultBody extends StatelessWidget {
           ),
           Gap.h12,
           AppListRowCard(
-            icon: AppIcons.camera,
+            icon: photoAttached ? AppIcons.circleCheck : AppIcons.camera,
             title: LocaleKeys.techFaultAddPhoto.tr(),
-            subtitle: LocaleKeys.techFaultOptional.tr(),
-            onTap: onAddPhotoPressed ?? () {},
+            subtitle: photoAttached
+                ? LocaleKeys.techBackendPhotoAttached.tr()
+                : LocaleKeys.techFaultOptional.tr(),
+            onTap: onAddPhotoPressed,
           ),
         ],
       ),

@@ -19,6 +19,7 @@ class PlannerDecisionBody extends StatelessWidget {
     required this.facts,
     required this.options,
     this.onOptionChanged,
+    this.details,
   });
 
   final String title;
@@ -26,6 +27,7 @@ class PlannerDecisionBody extends StatelessWidget {
   final List<AppInfoLineData> facts;
   final List<AppChoiceData> options;
   final ValueChanged<int>? onOptionChanged;
+  final Widget? details;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +48,7 @@ class PlannerDecisionBody extends StatelessWidget {
               style: AppTextStyles.label.tint(context.palette.textSecondary)),
           Gap.h8,
           AppChoiceList(choices: options, onChanged: onOptionChanged),
+          if (details case final widget?) ...[Gap.h16, widget],
         ],
       ),
     );

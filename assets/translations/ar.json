@@ -959,7 +959,8 @@
       "windowEvening": "مساءً",
       "photoOne": "صورة من الساكن",
       "photoTwo": "صورتان من الساكن",
-      "photoMany": "{count} صور من الساكن"
+      "photoMany": "{count} صور من الساكن",
+      "photoAttached": "تم إرفاق الصورة، اضغط لتغييرها"
     }
   },
   "planner": {
@@ -1113,7 +1114,30 @@
       "noTechnicianAssigned": "لم يُعيَّن فني بعد",
       "visitWindow": "موعد الزيارة",
       "anotherTechnicianLine": "إعادة إسناد المهمة إلى فني آخر في الوردية",
-      "contractorExpectedDays": "متوقع خلال يومين"
+      "contractorExpectedDays": "متوقع خلال يومين",
+      "assignTechnician": "تعيين فني",
+      "changeAppointment": "تغيير الموعد",
+      "chooseTechnician": "اختر الفني",
+      "chooseTechnicianLine": "الفنيون في الوردية أولًا، ثم الأقل انشغالًا",
+      "techniciansEmpty": "لا يوجد فنيون نشطون في المجمع",
+      "technicianOption": "{trade} · {count} مهام مفتوحة · {shift}",
+      "onShift": "في الوردية",
+      "offShift": "خارج الوردية",
+      "technicianAssigned": "تم تعيين الفني",
+      "appointmentTitle": "موعد الزيارة",
+      "chooseDay": "اليوم",
+      "chooseWindow": "الفترة",
+      "saveAppointment": "حفظ الموعد",
+      "appointmentSaved": "تم تحديد موعد الزيارة",
+      "appointmentValue": "{date}، {window}",
+      "status": "الحالة",
+      "contractorDate": "الموعد المتوقع لانتهاء المقاول",
+      "contractorNote": "ملاحظة للمقاول (اختياري)",
+      "contractorNoteHint": "مثال: يحتاج قطعة غيار من المورد",
+      "closeReasonLabel": "سبب الإغلاق",
+      "closeReasonHint": "اكتب سبب إغلاق الطلب",
+      "fillCloseReason": "اكتب سبب الإغلاق أولًا",
+      "doneNote": "ملاحظة الإنهاء (اختياري)"
     }
   },
   "residents": {
@@ -2900,10 +2924,27 @@
     "title": "إرفاق صورة",
     "line": "التقط صورة الآن أو اخترها من الصور",
     "camera": "الكاميرا",
-    "gallery": "من الصور"
+    "gallery": "من الصور",
+    "failed": "تعذّر إرفاق الصورة"
   },
   "photoViewer": {
     "title": "الصور",
     "failed": "تعذّر تحميل الصورة"
+  },
+  "locationChoice": {
+    "title": "تحديد المكان",
+    "line": "استخدم موقعك الحالي، أو اختر المكان على الخريطة أو ابحث عنه",
+    "current": "موقعي الحالي",
+    "map": "اختيار من الخريطة",
+    "locating": "جارٍ تحديد موقعك…",
+    "currentPlace": "موقعي الحالي"
+  },
+  "locationAccess": {
+    "serviceTitle": "فعّل خدمة الموقع",
+    "serviceLine": "خدمة الموقع مغلقة على الهاتف. فعّلها من الإعدادات لنتمكن من معرفة مكانك الحالي.",
+    "permissionTitle": "اسمح بالوصول إلى الموقع",
+    "permissionLine": "يحتاج التطبيق إذن الوصول إلى موقعك لتحديد مكانك الحالي. اسمح به من الإعدادات.",
+    "openSettings": "فتح الإعدادات",
+    "notNow": "ليس الآن"
   }
 }

@@ -15,6 +15,7 @@ class EmergencyDeclareDetailsCardWidget extends StatelessWidget {
       required this.initialPlace,
       required this.initialMessage,
       this.placeController,
+      this.onPlacePressed,
       this.messageController,
       this.onStopPassesChanged});
 
@@ -23,6 +24,7 @@ class EmergencyDeclareDetailsCardWidget extends StatelessWidget {
 
   /// Given by the screen when it sends the declaration.
   final TextEditingController? placeController;
+  final VoidCallback? onPlacePressed;
   final TextEditingController? messageController;
   final ValueChanged<bool>? onStopPassesChanged;
 
@@ -36,7 +38,9 @@ class EmergencyDeclareDetailsCardWidget extends StatelessWidget {
               label: LocaleKeys.emergencyDeclarePlace.tr(),
               icon: AppIcons.mapPin,
               controller: placeController,
-              initialValue: initialPlace),
+              initialValue: initialPlace,
+              isReadOnly: onPlacePressed != null,
+              onTap: onPlacePressed),
           Gap.h16,
           AppNoteField(
               label: LocaleKeys.emergencyDeclareMessage.tr(),

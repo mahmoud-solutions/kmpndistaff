@@ -959,7 +959,8 @@
       "windowEvening": "Evening",
       "photoOne": "1 photo from the resident",
       "photoTwo": "2 photos from the resident",
-      "photoMany": "{count} photos from the resident"
+      "photoMany": "{count} photos from the resident",
+      "photoAttached": "Photo attached, tap to change it"
     }
   },
   "gate": {
@@ -1578,7 +1579,30 @@
       "noTechnicianAssigned": "No technician assigned yet",
       "visitWindow": "Visit window",
       "anotherTechnicianLine": "Reassign the task to another technician on shift",
-      "contractorExpectedDays": "Expected within 2 days"
+      "contractorExpectedDays": "Expected within 2 days",
+      "assignTechnician": "Assign technician",
+      "changeAppointment": "Change appointment",
+      "chooseTechnician": "Choose a technician",
+      "chooseTechnicianLine": "Technicians on shift first, then the least busy",
+      "techniciansEmpty": "There are no active technicians in the compound",
+      "technicianOption": "{trade} · {count} open tasks · {shift}",
+      "onShift": "On shift",
+      "offShift": "Off shift",
+      "technicianAssigned": "The technician has been assigned",
+      "appointmentTitle": "Visit appointment",
+      "chooseDay": "Day",
+      "chooseWindow": "Time window",
+      "saveAppointment": "Save appointment",
+      "appointmentSaved": "The visit appointment has been set",
+      "appointmentValue": "{date}, {window}",
+      "status": "Status",
+      "contractorDate": "Expected contractor completion date",
+      "contractorNote": "Note for the contractor (optional)",
+      "contractorNoteHint": "For example: needs a spare part from the supplier",
+      "closeReasonLabel": "Closing reason",
+      "closeReasonHint": "Write why the order is being closed",
+      "fillCloseReason": "Write the closing reason first",
+      "doneNote": "Completion note (optional)"
     }
   },
   "residents": {
@@ -2900,10 +2924,27 @@
     "title": "Attach a photo",
     "line": "Take a photo now or choose one",
     "camera": "Camera",
-    "gallery": "From photos"
+    "gallery": "From photos",
+    "failed": "Could not attach the photo"
   },
   "photoViewer": {
     "title": "Photos",
     "failed": "Could not load the photo"
+  },
+  "locationChoice": {
+    "title": "Pick the place",
+    "line": "Use your current location, or pick the place on the map or search for it",
+    "current": "My current location",
+    "map": "Pick on the map",
+    "locating": "Finding your location…",
+    "currentPlace": "My current location"
+  },
+  "locationAccess": {
+    "serviceTitle": "Turn on location",
+    "serviceLine": "Location services are off. Turn them on in Settings so we can find where you are.",
+    "permissionTitle": "Allow location access",
+    "permissionLine": "The app needs location access to find where you are. Allow it in Settings.",
+    "openSettings": "Open Settings",
+    "notNow": "Not now"
   }
 }

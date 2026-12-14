@@ -25,6 +25,7 @@ class DeskFoundItemBody extends StatelessWidget {
     this.onStorageChanged,
     this.descriptionController,
     this.placeController,
+    this.onPlacePressed,
   });
 
   final List<String> kinds;
@@ -40,6 +41,7 @@ class DeskFoundItemBody extends StatelessWidget {
   /// With a controller the field starts from it, not from the initial text.
   final TextEditingController? descriptionController;
   final TextEditingController? placeController;
+  final VoidCallback? onPlacePressed;
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +77,8 @@ class DeskFoundItemBody extends StatelessWidget {
                   icon: AppIcons.mapPin,
                   controller: placeController,
                   initialValue: placeController == null ? initialPlace : null,
+                  isReadOnly: onPlacePressed != null,
+                  onTap: onPlacePressed,
                 ),
               ],
             ),

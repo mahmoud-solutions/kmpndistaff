@@ -66,8 +66,15 @@ class AppPhotoViewerScreen extends StatelessWidget {
                 itemCount: urls.length,
                 onPageChanged: context.read<SelectionCubit>().select,
                 itemBuilder: (context, page) => Padding(
-                  padding: EdgeInsets.all(AppSpace.s16),
-                  child: InteractiveViewer(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                      AppSpace.s16, AppSpace.s8, AppSpace.s16, AppSpace.s32),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: palette.card,
+                      borderRadius: AppRadii.sheetAll,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InteractiveViewer(
                     maxScale: 4,
                     child: Image.network(
                       urls[page],
@@ -97,6 +104,7 @@ class AppPhotoViewerScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                  ),
                   ),
                 ),
               ),

@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
@@ -8,7 +9,6 @@ import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_backend_action.dart';
 import '../../../../core/widgets/app_choice_data.dart';
-import '../../../../core/widgets/app_index_scope.dart';
 import '../../../../core/widgets/app_load_view.dart';
 import '../../../../core/widgets/app_messages.dart';
 import '../../../../core/widgets/app_pinned_actions.dart';
@@ -17,6 +17,7 @@ import '../../../../core/widgets/app_scaffold.dart';
 import '../../domain/entities/tech_work_order_entity.dart';
 import '../../domain/usecases/finish_work_order.dart';
 import '../../domain/usecases/get_tech_task.dart';
+import '../cubit/tech_note_form_cubit.dart';
 import '../cubit/tech_refresh_cubit.dart';
 import '../tech_routes.dart';
 import '../widgets/tech_done/tech_done_body.dart';
@@ -34,9 +35,11 @@ class StaffTechDoneScreen extends StatelessWidget {
     return AppLoadView<TechWorkOrderEntity>(
       load: () => serviceLocator<GetTechTask>()(taskId),
       backRow: backRow,
-      builder: (context, order, reload) => AppBackendAction(
-        builder: (context, isBusy, send) => AppIndexScope(
-          builder: (context, selectedIndex, onSelected) => AppScaffold(
+      builder: (context, order, reload) => BlocProvider(
+        create: (_) => TechNoteFormCubit(),
+        child: BlocBuilder<TechNoteFormCubit, int>(
+          builder: (context, selectedIndex) => AppBackendAction(
+          builder: (context, isBusy, send) => AppScaffold(
             backRow: backRow,
             body: TechDoneBody(
               outcomes: [
@@ -49,7 +52,9 @@ class StaffTechDoneScreen extends StatelessWidget {
                     title: LocaleKeys.techDoneNotSolved.tr(),
                     line: LocaleKeys.techDoneNotSolvedLine.tr()),
               ],
-              onOutcomeChanged: onSelected,
+              onOutcomeChanged: context.read<TechNoteFormCubit>().select,
+              noteController:
+                  context.read<TechNoteFormCubit>().noteController,
             ),
             pinned: AppPinnedActions(
               explanation: LocaleKeys.techDoneHint.tr(),
@@ -67,7 +72,10 @@ class StaffTechDoneScreen extends StatelessWidget {
                       FinishWorkOrderParams(
                         id: order.id,
                         solved: true,
-                        note: '',
+                        note: context
+                            .read<TechNoteFormCubit>()
+                            .noteController
+                            .text,
                         version: order.version,
                       ),
                     ),
@@ -83,6 +91,7 @@ class StaffTechDoneScreen extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

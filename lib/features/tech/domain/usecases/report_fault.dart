@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:equatable/equatable.dart';
 
 import '../../../../core/result/result.dart';
@@ -11,6 +13,9 @@ class ReportFaultParams extends Equatable {
     required this.place,
     required this.description,
     required this.urgent,
+    this.photo,
+    this.latitude,
+    this.longitude,
   });
 
   final int compoundId;
@@ -18,9 +23,13 @@ class ReportFaultParams extends Equatable {
   final String place;
   final String description;
   final bool urgent;
+  final Uint8List? photo;
+  final double? latitude;
+  final double? longitude;
 
   @override
-  List<Object?> get props => [compoundId, trade, place, description, urgent];
+  List<Object?> get props =>
+      [compoundId, trade, place, description, urgent, photo, latitude, longitude];
 }
 
 /// report_fault seen in a common area.
@@ -35,5 +44,8 @@ class ReportFault extends UseCase<void, ReportFaultParams> {
       trade: params.trade,
       place: params.place,
       description: params.description,
-      urgent: params.urgent);
+      urgent: params.urgent,
+      photo: params.photo,
+      latitude: params.latitude,
+      longitude: params.longitude);
 }

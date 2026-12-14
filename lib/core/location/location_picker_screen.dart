@@ -14,6 +14,7 @@ import '../widgets/app_primary_button.dart';
 import '../widgets/app_round_icon_button.dart';
 import '../widgets/app_scaffold.dart';
 import '../widgets/app_text_field.dart';
+import 'location_choice.dart';
 import 'location_picker_cubit.dart';
 import 'location_service.dart';
 import 'picked_location.dart';
@@ -52,11 +53,18 @@ class LocationPickerScreen extends StatelessWidget {
       child: BlocConsumer<LocationPickerCubit, LocationPickerState>(
         listenWhen: (before, after) => before.noticeCount != after.noticeCount,
         listener: (context, state) {
-          context.showAppMessage(_noticeText(state.notice));
-          if (state.notice == LocationPickerNotice.deniedForever) {
-            LocationService.openSettings();
-          } else if (state.notice == LocationPickerNotice.serviceOff) {
-            LocationService.openLocationSettings();
+          final outcome = switch (state.notice) {
+            LocationPickerNotice.serviceOff =>
+              CurrentLocationOutcome.serviceOff,
+            LocationPickerNotice.denied => CurrentLocationOutcome.denied,
+            LocationPickerNotice.deniedForever =>
+              CurrentLocationOutcome.deniedForever,
+            _ => null,
+          };
+          if (outcome == null) {
+            context.showAppMessage(_noticeText(state.notice));
+          } else {
+            showLocationAccessSheet(context, outcome);
           }
         },
         builder: (context, state) {

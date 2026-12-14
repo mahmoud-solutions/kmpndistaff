@@ -113,6 +113,8 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
     required String place,
     required String description,
     required bool urgent,
+    double? latitude,
+    double? longitude,
   }) =>
       _rpc.callRpcFunction('create_planned_task', {
         'p_id': const Uuid().v7(),
@@ -121,6 +123,10 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
         'p_place': place.trim(),
         'p_description': description.trim(),
         'p_urgent': urgent,
+        if (latitude != null && longitude != null) ...{
+          'p_latitude': latitude,
+          'p_longitude': longitude,
+        },
       });
 
   @override
@@ -222,6 +228,9 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
       technicianTrade:
           tech.readStringOrNull('trade') ?? detail.readStringOrNull('trade'),
       technicianStatus: tech.readStringOrNull('status'),
+      preferredDate: detail.readLocalDateTimeOrNull('preferred_date'),
+      preferredWindow: detail.readStringOrNull('preferred_window'),
+      photoPaths: detail.readListOfStrings('photo_paths'),
     );
   }
 
@@ -253,4 +262,51 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
         'p_note': note.trim(),
         'p_expected_version': version,
       });
+
+  @override
+  Future<List<PlannerAssignableTechnicianEntity>> getAssignableTechnicians(
+      int compoundId) async {
+    final rows = await _rpc.callRpcFunctionReturningList(
+        'planner_technicians', {'p_compound_id': compoundId});
+    return [
+      for (final row in rows)
+        PlannerAssignableTechnicianEntity(
+          profileId: row.readIntOrNull('profile_id') ?? 0,
+          name: row.readStringOrDefault('name'),
+          phone: row.readStringOrNull('phone'),
+          trade: row.readStringOrNull('trade'),
+          openTasks: row.readIntOrNull('open_tasks') ?? 0,
+          isOnShift: row.readBoolOrDefault('is_on_shift'),
+        ),
+    ];
+  }
+
+  @override
+  Future<void> assignTechnician({
+    required String orderId,
+    required int technicianProfileId,
+    required int version,
+  }) =>
+      _rpc.callRpcFunction('plan_assign_technician', {
+        'p_id': orderId,
+        'p_technician_profile_id': technicianProfileId,
+        'p_expected_version': version,
+      });
+
+  @override
+  Future<void> scheduleTask({
+    required String orderId,
+    required DateTime date,
+    required String window,
+    required int version,
+  }) {
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return _rpc.callRpcFunction('plan_schedule', {
+      'p_id': orderId,
+      'p_preferred_date': '${date.year}-$month-$day',
+      'p_preferred_window': window,
+      'p_expected_version': version,
+    });
+  }
 }

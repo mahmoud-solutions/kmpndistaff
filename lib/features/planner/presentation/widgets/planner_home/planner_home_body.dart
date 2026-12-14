@@ -25,6 +25,9 @@ class PlannerHomeBody extends StatelessWidget {
     this.onInProgressPressed,
     this.onDecidePressed,
     this.onNewTaskPressed,
+    this.onWaitingPartPressed,
+    this.onNotificationsPressed,
+    this.hasUnreadNotifications = false,
   });
 
   final String staffName;
@@ -36,6 +39,9 @@ class PlannerHomeBody extends StatelessWidget {
   final VoidCallback? onInProgressPressed;
   final VoidCallback? onDecidePressed;
   final VoidCallback? onNewTaskPressed;
+  final VoidCallback? onWaitingPartPressed;
+  final VoidCallback? onNotificationsPressed;
+  final bool hasUnreadNotifications;
 
   @override
   Widget build(BuildContext context) {
@@ -51,18 +57,20 @@ class PlannerHomeBody extends StatelessWidget {
                 greeting: LocaleKeys.commonGoodMorning
                     .tr(namedArgs: {'name': staffName.split(' ').first}),
                 line: roleLine,
-                onNotificationsPressed: () {},
+                onNotificationsPressed: onNotificationsPressed,
+                hasUnreadNotifications: hasUnreadNotifications,
               ),
               Gap.h24,
               AppLimeTilePair(
                 startTile: AppLimeTile(
-                  number: '$inProgressCount',
+                  number: ltrIsolate('$inProgressCount'),
                   label: LocaleKeys.plannerHomeInProgress.tr(),
                   onTap: onInProgressPressed,
                 ),
                 endTile: AppLimeTile(
-                    number: '$waitingPartCount',
-                    label: LocaleKeys.plannerHomeWaitingPart.tr()),
+                    number: ltrIsolate('$waitingPartCount'),
+                    label: LocaleKeys.plannerHomeWaitingPart.tr(),
+                    onTap: onWaitingPartPressed),
               ),
             ],
           ),

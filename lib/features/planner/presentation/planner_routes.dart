@@ -11,6 +11,8 @@ import 'screens/planner_task_screen.dart';
 import 'screens/planner_tasks_screen.dart';
 import 'screens/planner_technicians_screen.dart';
 import '../../../core/config/app_env.dart';
+import '../../gate/presentation/screens/gate_notifications_screen.dart';
+import '../../gate/presentation/screens/staff_gate_notifications_screen.dart';
 import 'screens/staff_planner_due_screen.dart';
 import 'screens/staff_planner_screens.dart';
 import 'screens/staff_planner_task_screen.dart';
@@ -21,6 +23,9 @@ abstract final class PlannerRoutes {
   static const String more = '/planner/more';
   static const String newTaskSegment = 'new-task';
   static const String newTask = '$home/$newTaskSegment';
+  static const String notificationsSegment = 'notifications';
+  static const String notifications = '$home/$notificationsSegment';
+  static const String filterParam = 'filter';
   static const String dueTimesSegment = 'due-times';
   static const String dueTimes = '$more/$dueTimesSegment';
   static const String recurringSegment = 'recurring';
@@ -33,6 +38,9 @@ abstract final class PlannerRoutes {
 
   static String task(String id) => '$tasks/task/$id';
 
+  static String tasksFiltered(int filterIndex) =>
+      '$tasks?$filterParam=$filterIndex';
+
   static Widget? tabScreen(String segment, GoRouterState state) {
     switch (segment) {
       case 'home':
@@ -41,7 +49,11 @@ abstract final class PlannerRoutes {
             : const PlannerHomeScreen();
       case 'tasks':
         return AppEnv.hasBackend
-            ? const StaffPlannerTasksScreen()
+            ? StaffPlannerTasksScreen(
+                key: ValueKey(state.uri.queryParameters[filterParam]),
+                initialFilterIndex: int.tryParse(
+                        state.uri.queryParameters[filterParam] ?? '') ??
+                    0)
             : const PlannerTasksScreen();
       case 'technicians':
         return AppEnv.hasBackend
@@ -63,6 +75,12 @@ abstract final class PlannerRoutes {
             builder: (context, state) => AppEnv.hasBackend
                 ? const StaffPlannerNewTaskScreen()
                 : const PlannerNewTaskScreen(),
+          ),
+          GoRoute(
+            path: notificationsSegment,
+            builder: (context, state) => AppEnv.hasBackend
+                ? const StaffGateNotificationsScreen()
+                : const GateNotificationsScreen(),
           ),
           GoRoute(
             path: decisionSegment,

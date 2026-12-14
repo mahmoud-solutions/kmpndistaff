@@ -17,6 +17,7 @@ class EmergencyDeclareBody extends StatelessWidget {
     required this.initialMessage,
     this.onTypeChanged,
     this.placeController,
+    this.onPlacePressed,
     this.messageController,
     this.onStopPassesChanged,
   });
@@ -26,6 +27,7 @@ class EmergencyDeclareBody extends StatelessWidget {
   final String initialMessage;
   final ValueChanged<int>? onTypeChanged;
   final TextEditingController? placeController;
+  final VoidCallback? onPlacePressed;
   final TextEditingController? messageController;
   final ValueChanged<bool>? onStopPassesChanged;
 
@@ -45,6 +47,7 @@ class EmergencyDeclareBody extends StatelessWidget {
               initialPlace: initialPlace,
               initialMessage: initialMessage,
               placeController: placeController,
+              onPlacePressed: onPlacePressed,
               messageController: messageController,
               onStopPassesChanged: onStopPassesChanged),
         ],

@@ -18,13 +18,15 @@ class TechNoAnswerBody extends StatelessWidget {
       required this.line,
       required this.reasons,
       this.onPhotoPressed,
-      this.onReasonChanged});
+      this.onReasonChanged,
+      this.photoAttached = false});
 
   final String title;
   final String line;
   final List<AppChoiceData> reasons;
   final VoidCallback? onPhotoPressed;
   final ValueChanged<int>? onReasonChanged;
+  final bool photoAttached;
 
   @override
   Widget build(BuildContext context) {
@@ -41,10 +43,12 @@ class TechNoAnswerBody extends StatelessWidget {
           AppChoiceList(choices: reasons, onChanged: onReasonChanged),
           Gap.h12,
           AppListRowCard(
-            icon: AppIcons.camera,
+            icon: photoAttached ? AppIcons.circleCheck : AppIcons.camera,
             title: LocaleKeys.techNoAnswerDoorPhoto.tr(),
-            subtitle: LocaleKeys.techNoAnswerOptional.tr(),
-            onTap: onPhotoPressed ?? () {},
+            subtitle: photoAttached
+                ? LocaleKeys.techBackendPhotoAttached.tr()
+                : LocaleKeys.techNoAnswerOptional.tr(),
+            onTap: onPhotoPressed,
           ),
         ],
       ),

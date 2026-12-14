@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../../core/result/result.dart';
 import '../../domain/entities/tech_work_order_entity.dart';
 import '../../domain/repositories/tech_repository.dart';
@@ -23,10 +25,16 @@ class TechRepositoryImpl implements TechRepository {
   @override
   ResultVoid startWork(
           {required String id,
+          required int compoundId,
           required String entryMethod,
-          required int version}) =>
+          required int version,
+          Uint8List? beforePhoto}) =>
       runAndCatchFailure(() => _remote.startWork(
-          id: id, entryMethod: entryMethod, version: version));
+          id: id,
+          compoundId: compoundId,
+          entryMethod: entryMethod,
+          version: version,
+          beforePhoto: beforePhoto));
 
   @override
   ResultVoid waitForPart(
@@ -52,9 +60,17 @@ class TechRepositoryImpl implements TechRepository {
 
   @override
   ResultVoid residentAbsent(
-          {required String id, required String reason, required int version}) =>
-      runAndCatchFailure(() =>
-          _remote.residentAbsent(id: id, reason: reason, version: version));
+          {required String id,
+          required int compoundId,
+          required String reason,
+          required int version,
+          Uint8List? doorPhoto}) =>
+      runAndCatchFailure(() => _remote.residentAbsent(
+          id: id,
+          compoundId: compoundId,
+          reason: reason,
+          version: version,
+          doorPhoto: doorPhoto));
 
   @override
   ResultVoid reportFault(
@@ -62,13 +78,19 @@ class TechRepositoryImpl implements TechRepository {
           required String trade,
           required String place,
           required String description,
-          required bool urgent}) =>
+          required bool urgent,
+          Uint8List? photo,
+          double? latitude,
+          double? longitude}) =>
       runAndCatchFailure(() => _remote.reportFault(
           compoundId: compoundId,
           trade: trade,
           place: place,
           description: description,
-          urgent: urgent));
+          urgent: urgent,
+          photo: photo,
+          latitude: latitude,
+          longitude: longitude));
 
   @override
   ResultVoid setCleaningItem(

@@ -11,6 +11,8 @@ class CreatePlannedTaskParams extends Equatable {
     required this.place,
     required this.description,
     required this.urgent,
+    this.latitude,
+    this.longitude,
   });
 
   final int compoundId;
@@ -18,9 +20,12 @@ class CreatePlannedTaskParams extends Equatable {
   final String place;
   final String description;
   final bool urgent;
+  final double? latitude;
+  final double? longitude;
 
   @override
-  List<Object?> get props => [compoundId, trade, place, description, urgent];
+  List<Object?> get props =>
+      [compoundId, trade, place, description, urgent, latitude, longitude];
 }
 
 /// create_planned_task.
@@ -36,5 +41,7 @@ class CreatePlannedTask extends UseCase<void, CreatePlannedTaskParams> {
           trade: params.trade,
           place: params.place,
           description: params.description,
-          urgent: params.urgent);
+          urgent: params.urgent,
+          latitude: params.latitude,
+          longitude: params.longitude);
 }

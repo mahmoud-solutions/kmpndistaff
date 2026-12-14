@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/location/location_choice.dart';
+import '../../../../core/usecase/usecase.dart';
 import '../../../../core/presentation/selection_cubit.dart';
 import '../../../../core/result/result.dart';
 import '../../../../core/theme/app_icons.dart';
@@ -22,6 +24,7 @@ import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/app_status_body.dart';
 import '../../../../core/widgets/app_surface_scope.dart';
 import '../../../auth/presentation/staff_compound.dart';
+import '../../../notifications/domain/usecases/get_unread_notification_count.dart';
 import '../../../shift/presentation/helpers/shift_time_formatting.dart';
 import '../../../tech/presentation/backend/tech_backend_texts.dart';
 import '../../domain/entities/planner_backend_entities.dart';
@@ -38,7 +41,10 @@ import '../../domain/usecases/get_recurring_tasks.dart';
 import '../../domain/usecases/set_recurring_task_active.dart';
 import '../../domain/usecases/get_technicians_on_shift.dart';
 import '../../domain/usecases/send_another_technician.dart';
+import '../cubit/planner_decision_cubit.dart';
+import '../cubit/planner_new_task_cubit.dart';
 import '../planner_routes.dart';
+import '../widgets/planner_decision/planner_decision_details_widget.dart';
 import '../widgets/planner_decision/planner_decision_body.dart';
 import '../widgets/planner_home/planner_home_body.dart';
 import '../widgets/planner_new_task/planner_new_task_body.dart';
@@ -46,20 +52,37 @@ import '../widgets/planner_recurring/planner_recurring_body.dart';
 import '../widgets/planner_tasks/planner_tasks_body.dart';
 import '../widgets/planner_technicians/planner_technicians_body.dart';
 
-/// The planner's home with a backend (`planner_home`).
+typedef _PlannerHomeData = ({PlannerSummaryEntity summary, int unread});
+
 class StaffPlannerHomeScreen extends StatelessWidget {
   const StaffPlannerHomeScreen({super.key});
 
+  static ResultFuture<_PlannerHomeData> _load() async {
+    final summaryFuture = StaffCompound.run(
+        (compoundId) => serviceLocator<GetPlannerSummary>()(compoundId));
+    final unreadFuture =
+        serviceLocator<GetUnreadNotificationCount>()(const NoParams());
+    final summary = await summaryFuture;
+    final unread = await unreadFuture;
+    return summary.map((value) =>
+        (summary: value, unread: unread.getOrElse((_) => 0)));
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AppLoadView<PlannerSummaryEntity>(
-      load: () => StaffCompound.run(
-          (compoundId) => serviceLocator<GetPlannerSummary>()(compoundId)),
+    return AppLoadView<_PlannerHomeData>(
+      load: _load,
       surface: AppSurface.dark,
       hasTabBar: true,
       refreshEvery: const Duration(minutes: 1),
-      builder: (context, summary, reload) {
+      builder: (context, data, reload) {
+        final summary = data.summary;
         final decisions = summary.decisionOrderIds;
+        Future<void> openAndReload(String location) async {
+          await context.push(location);
+          await reload();
+        }
+
         return AppScaffold(
           surface: AppSurface.dark,
           hasTabBar: true,
@@ -76,15 +99,21 @@ class StaffPlannerHomeScreen extends StatelessWidget {
             inProgressCount: summary.inProgressCount,
             waitingPartCount: summary.waitingForPartCount,
             decisionTitle: LocaleKeys.plannerBackendDecisionsTitle
-                .tr(namedArgs: {'count': '${decisions.length}'}),
+                .tr(namedArgs: {'count': ltrIsolate('${decisions.length}')}),
             decisionLine: decisions.isEmpty
                 ? LocaleKeys.plannerBackendNoDecisions.tr()
                 : LocaleKeys.plannerBackendDecisionsLine.tr(),
-            onInProgressPressed: () => context.go(PlannerRoutes.tasks),
+            hasUnreadNotifications: data.unread > 0,
+            onNotificationsPressed: () =>
+                openAndReload(PlannerRoutes.notifications),
+            onInProgressPressed: () =>
+                context.go(PlannerRoutes.tasksFiltered(0)),
+            onWaitingPartPressed: () =>
+                context.go(PlannerRoutes.tasksFiltered(1)),
             onDecidePressed: decisions.isEmpty
                 ? null
-                : () => context.push(PlannerRoutes.decision(decisions.first)),
-            onNewTaskPressed: () => context.push(PlannerRoutes.newTask),
+                : () => openAndReload(PlannerRoutes.decision(decisions.first)),
+            onNewTaskPressed: () => openAndReload(PlannerRoutes.newTask),
           ),
         );
       },
@@ -95,7 +124,9 @@ class StaffPlannerHomeScreen extends StatelessWidget {
 typedef _PlannerTaskLists = Map<PlannerTasksFilter, List<PlannerTaskRowEntity>>;
 
 class StaffPlannerTasksScreen extends StatelessWidget {
-  const StaffPlannerTasksScreen({super.key});
+  const StaffPlannerTasksScreen({super.key, this.initialFilterIndex = 0});
+
+  final int initialFilterIndex;
 
   static const List<String> _filterKeys = [
     LocaleKeys.plannerTasksFilterInProgress,
@@ -140,7 +171,8 @@ class StaffPlannerTasksScreen extends StatelessWidget {
       hasTabBar: true,
       refreshEvery: const Duration(minutes: 1),
       builder: (context, lists, reload) => BlocProvider(
-        create: (_) => SelectionCubit(),
+        create: (_) => SelectionCubit(
+            initialFilterIndex.clamp(0, PlannerTasksFilter.values.length - 1)),
         child: BlocBuilder<SelectionCubit, int>(
           builder: (context, filterIndex) {
             final rows = lists[PlannerTasksFilter.values[filterIndex]] ??
@@ -241,239 +273,263 @@ class StaffPlannerTechniciansScreen extends StatelessWidget {
   }
 }
 
-/// «مهمة جديدة» with a backend: `create_planned_task`.
-class StaffPlannerNewTaskScreen extends StatefulWidget {
+class StaffPlannerNewTaskScreen extends StatelessWidget {
   const StaffPlannerNewTaskScreen({super.key});
 
   @override
-  State<StaffPlannerNewTaskScreen> createState() =>
-      _StaffPlannerNewTaskScreenState();
-}
-
-class _StaffPlannerNewTaskScreenState extends State<StaffPlannerNewTaskScreen> {
-  static const List<String> _tradeCodes = [
-    'plumbing',
-    'electricity',
-    'ac',
-    'cleaning',
-  ];
-
-  final TextEditingController _placeController = TextEditingController();
-  final TextEditingController _descriptionController = TextEditingController();
-  int _tradeIndex = 0;
-  bool _isUrgent = false;
-
-  @override
-  void dispose() {
-    _placeController.dispose();
-    _descriptionController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return AppBackendAction(
-      builder: (context, isBusy, send) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.plannerNewTaskTitle.tr()),
-        body: PlannerNewTaskBody(
-          trades: [
-            LocaleKeys.plannerNewTaskPlumbing.tr(),
-            LocaleKeys.plannerNewTaskElectricity.tr(),
-            LocaleKeys.plannerNewTaskAc.tr(),
-            LocaleKeys.plannerNewTaskCleaning.tr(),
-          ],
-          initialTradeIndex: _tradeIndex,
-          initialPlace: '',
-          onTradeChanged: (index) => _tradeIndex = index,
-          onUrgentChanged: (value) => _isUrgent = value,
-          placeController: _placeController,
-          descriptionController: _descriptionController,
-        ),
-        pinned: AppPinnedActions(
-          primary: AppPrimaryButton(
-            label: LocaleKeys.plannerNewTaskCreate.tr(),
-            icon: AppIcons.plus,
-            isLoading: isBusy,
-            onPressed: () {
-              if (_placeController.text.trim().isEmpty ||
-                  _descriptionController.text.trim().isEmpty) {
-                context.showAppMessage(
-                    LocaleKeys.plannerBackendFillPlaceAndDescription.tr());
-                return;
-              }
-              send(
-                () => StaffCompound.run(
-                  (compoundId) => serviceLocator<CreatePlannedTask>()(
-                    CreatePlannedTaskParams(
-                      compoundId: compoundId,
-                      trade: _tradeCodes[_tradeIndex],
-                      place: _placeController.text,
-                      description: _descriptionController.text,
-                      urgent: _isUrgent,
-                    ),
-                  ),
-                ),
-                onSuccess: (_) {
-                  context.showAppMessage(
-                      LocaleKeys.plannerBackendTaskCreated.tr());
-                  context.pop();
+    return BlocProvider(
+      create: (_) => PlannerNewTaskCubit(),
+      child: BlocBuilder<PlannerNewTaskCubit, PlannerNewTaskState>(
+        builder: (context, form) {
+          final cubit = context.read<PlannerNewTaskCubit>();
+          return AppBackendAction(
+            builder: (context, isBusy, send) => AppScaffold(
+              backRow: AppBackRow(title: LocaleKeys.plannerNewTaskTitle.tr()),
+              body: PlannerNewTaskBody(
+                trades: [
+                  LocaleKeys.plannerNewTaskPlumbing.tr(),
+                  LocaleKeys.plannerNewTaskElectricity.tr(),
+                  LocaleKeys.plannerNewTaskAc.tr(),
+                  LocaleKeys.plannerNewTaskCleaning.tr(),
+                ],
+                initialTradeIndex: form.tradeIndex,
+                initialPlace: '',
+                onTradeChanged: cubit.selectTrade,
+                onUrgentChanged: cubit.setUrgent,
+                placeController: cubit.placeController,
+                onPlacePressed: () async {
+                  final picked =
+                      await chooseLocation(context, initial: form.location);
+                  if (picked != null) cubit.setLocation(picked);
                 },
-              );
-            },
-          ),
-        ),
+                descriptionController: cubit.descriptionController,
+              ),
+              pinned: AppPinnedActions(
+                primary: AppPrimaryButton(
+                  label: LocaleKeys.plannerNewTaskCreate.tr(),
+                  icon: AppIcons.plus,
+                  isLoading: isBusy,
+                  onPressed: () {
+                    if (!cubit.isFilled) {
+                      context.showAppMessage(LocaleKeys
+                          .plannerBackendFillPlaceAndDescription
+                          .tr());
+                      return;
+                    }
+                    send(
+                      () => StaffCompound.run(
+                        (compoundId) => serviceLocator<CreatePlannedTask>()(
+                          CreatePlannedTaskParams(
+                            compoundId: compoundId,
+                            trade: cubit.tradeCode,
+                            place: cubit.placeController.text,
+                            description: cubit.descriptionController.text,
+                            urgent: form.isUrgent,
+                            latitude: form.location?.latitude,
+                            longitude: form.location?.longitude,
+                          ),
+                        ),
+                      ),
+                      onSuccess: (_) {
+                        context.showAppMessage(
+                            LocaleKeys.plannerBackendTaskCreated.tr());
+                        context.pop();
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 }
 
-class StaffPlannerDecisionScreen extends StatefulWidget {
+class StaffPlannerDecisionScreen extends StatelessWidget {
   const StaffPlannerDecisionScreen({super.key, required this.orderId});
 
   final String orderId;
 
-  @override
-  State<StaffPlannerDecisionScreen> createState() =>
-      _StaffPlannerDecisionScreenState();
-}
-
-class _StaffPlannerDecisionScreenState
-    extends State<StaffPlannerDecisionScreen> {
-  int _selectedIndex = 0;
+  static bool _isWithContractor(PlannerTaskDetailEntity detail) =>
+      detail.status == 'contractor' || detail.status == 'with_contractor';
 
   @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.plannerDecisionTitle.tr());
+    final languageCode = context.locale.languageCode;
     return AppLoadView<PlannerTaskDetailEntity>(
-      load: () => serviceLocator<GetPlannerTaskDetail>()(widget.orderId),
+      load: () => serviceLocator<GetPlannerTaskDetail>()(orderId),
       backRow: backRow,
-      builder: (context, detail, reload) => AppBackendAction(
-        builder: (context, isBusy, send) {
-          void done(String message) {
-            context.showAppMessage(message);
-            context.pop();
-          }
+      builder: (context, detail, reload) => BlocProvider(
+        create: (_) => PlannerDecisionCubit(),
+        child: BlocBuilder<PlannerDecisionCubit, PlannerDecisionState>(
+          builder: (context, decision) {
+            final cubit = context.read<PlannerDecisionCubit>();
+            final isWithContractor = _isWithContractor(detail);
+            return AppBackendAction(
+              builder: (context, isBusy, send) {
+                void done(String message) {
+                  context.showAppMessage(message);
+                  context.pop();
+                }
 
-          final isWithContractor = detail.status == 'contractor' ||
-              detail.status == 'with_contractor';
-          final options = <AppChoiceData>[
-            AppChoiceData(
-              icon: AppIcons.building2,
-              title: isWithContractor
-                  ? LocaleKeys.plannerBackendContractorDoneOption.tr()
-                  : LocaleKeys.plannerDecisionContractor.tr(),
-              line: isWithContractor
-                  ? LocaleKeys.plannerBackendContractorDoneLine.tr()
-                  : LocaleKeys.plannerDecisionContractorLine.tr(),
-            ),
-            AppChoiceData(
-              icon: AppIcons.repeat,
-              title: LocaleKeys.plannerDecisionAnotherTech.tr(),
-              line: LocaleKeys.plannerBackendAnotherTechnicianLine.tr(),
-            ),
-            AppChoiceData(
-              icon: AppIcons.circleX,
-              title: LocaleKeys.plannerDecisionClose.tr(),
-              line: LocaleKeys.plannerDecisionCloseLine.tr(),
-            ),
-          ];
-          final facts = <AppInfoLineData>[
-            if (detail.place != null)
-              AppInfoLineData(
-                icon: AppIcons.mapPin,
-                label: LocaleKeys.plannerTaskPlace.tr(),
-                value: detail.place!,
-              ),
-            if (detail.technicianName != null)
-              AppInfoLineData(
-                icon: AppIcons.user,
-                label: LocaleKeys.plannerDecisionTechnician.tr(),
-                value: detail.technicianName!,
-              ),
-          ];
+                final options = <AppChoiceData>[
+                  AppChoiceData(
+                    icon: AppIcons.building2,
+                    title: isWithContractor
+                        ? LocaleKeys.plannerBackendContractorDoneOption.tr()
+                        : LocaleKeys.plannerDecisionContractor.tr(),
+                    line: isWithContractor
+                        ? LocaleKeys.plannerBackendContractorDoneLine.tr()
+                        : LocaleKeys.plannerDecisionContractorLine.tr(),
+                  ),
+                  AppChoiceData(
+                    icon: AppIcons.repeat,
+                    title: LocaleKeys.plannerDecisionAnotherTech.tr(),
+                    line: LocaleKeys.plannerBackendAnotherTechnicianLine.tr(),
+                  ),
+                  AppChoiceData(
+                    icon: AppIcons.circleX,
+                    title: LocaleKeys.plannerDecisionClose.tr(),
+                    line: LocaleKeys.plannerDecisionCloseLine.tr(),
+                  ),
+                ];
+                final facts = <AppInfoLineData>[
+                  if (detail.place != null)
+                    AppInfoLineData(
+                      icon: AppIcons.mapPin,
+                      label: LocaleKeys.plannerTaskPlace.tr(),
+                      value: detail.place!,
+                    ),
+                  if (detail.technicianName != null)
+                    AppInfoLineData(
+                      icon: AppIcons.user,
+                      label: LocaleKeys.plannerDecisionTechnician.tr(),
+                      value: detail.technicianName!,
+                    ),
+                ];
+                final details = switch (decision.optionIndex) {
+                  0 when !isWithContractor => PlannerDecisionDetailsWidget(
+                      dateLabel: LocaleKeys.plannerBackendContractorDate.tr(),
+                      dateLabels: [
+                        for (final days in PlannerDecisionCubit.contractorDays)
+                          dayAndDateOf(
+                              DateTime.now().add(Duration(days: days)),
+                              languageCode),
+                      ],
+                      dateIndex: decision.dayIndex,
+                      onDateChanged: cubit.selectDay,
+                      noteLabel: LocaleKeys.plannerBackendContractorNote.tr(),
+                      noteHint:
+                          LocaleKeys.plannerBackendContractorNoteHint.tr(),
+                      noteController: cubit.noteController,
+                    ),
+                  0 => PlannerDecisionDetailsWidget(
+                      noteLabel: LocaleKeys.plannerBackendDoneNote.tr(),
+                      noteController: cubit.noteController,
+                    ),
+                  2 => PlannerDecisionDetailsWidget(
+                      noteLabel: LocaleKeys.plannerBackendCloseReasonLabel.tr(),
+                      noteHint: LocaleKeys.plannerBackendCloseReasonHint.tr(),
+                      noteController: cubit.reasonController,
+                    ),
+                  _ => null,
+                };
 
-          return AppScaffold(
-            backRow: backRow,
-            body: PlannerDecisionBody(
-              title: detail.title ?? TechBackendTexts.trade(detail.trade),
-              note: detail.note ??
-                  detail.description ??
-                  LocaleKeys.plannerBackendDecisionLine.tr(),
-              facts: facts,
-              options: options,
-              onOptionChanged: (index) =>
-                  setState(() => _selectedIndex = index),
-            ),
-            pinned: AppPinnedActions(
-              explanation: LocaleKeys.plannerDecisionHint.tr(),
-              primary: AppPrimaryButton(
-                label: LocaleKeys.plannerDecisionExecute.tr(),
-                icon: AppIcons.check,
-                isLoading: isBusy,
-                onPressed: () {
-                  if (_selectedIndex == 0) {
-                    if (isWithContractor) {
+                void execute() {
+                  final note = cubit.noteController.text.trim();
+                  switch (decision.optionIndex) {
+                    case 0 when isWithContractor:
                       send(
                         () => serviceLocator<CompletePlannerContractor>()(
                           CompletePlannerContractorParams(
-                            orderId: widget.orderId,
-                            note: LocaleKeys.plannerBackendContractorDone.tr(),
+                            orderId: orderId,
+                            note: note.isEmpty
+                                ? LocaleKeys.plannerBackendContractorDone.tr()
+                                : note,
                             version: detail.version,
                           ),
                         ),
                         onSuccess: (_) => done(
-                          LocaleKeys.plannerBackendContractorDone.tr(),
-                        ),
+                            LocaleKeys.plannerBackendContractorDone.tr()),
                       );
-                    } else {
+                    case 0:
                       send(
                         () => serviceLocator<AssignPlannerContractor>()(
                           AssignPlannerContractorParams(
-                            orderId: widget.orderId,
-                            expectedOn:
-                                DateTime.now().add(const Duration(days: 2)),
-                            note: LocaleKeys
-                                .plannerBackendContractorExpectedDays
-                                .tr(),
+                            orderId: orderId,
+                            expectedOn: cubit.contractorDate,
+                            note: note.isEmpty
+                                ? LocaleKeys.plannerBackendContractorAssigned
+                                    .tr()
+                                : note,
                             version: detail.version,
                           ),
                         ),
                         onSuccess: (_) => done(
-                          LocaleKeys.plannerBackendContractorAssigned.tr(),
-                        ),
+                            LocaleKeys.plannerBackendContractorAssigned.tr()),
                       );
-                    }
-                  } else if (_selectedIndex == 1) {
-                    send(
-                      () => serviceLocator<SendAnotherTechnician>()(
-                        SendAnotherTechnicianParams(
-                          orderId: widget.orderId,
-                          version: detail.version,
+                    case 1:
+                      send(
+                        () => serviceLocator<SendAnotherTechnician>()(
+                          SendAnotherTechnicianParams(
+                            orderId: orderId,
+                            version: detail.version,
+                          ),
                         ),
-                      ),
-                      onSuccess: (_) => done(
-                        LocaleKeys.plannerBackendTechnicianSent.tr(),
-                      ),
-                    );
-                  } else {
-                    send(
-                      () => serviceLocator<ClosePlannerOrder>()(
-                        ClosePlannerOrderParams(
-                          orderId: widget.orderId,
-                          reason: LocaleKeys.plannerBackendCloseReason.tr(),
-                          version: detail.version,
+                        onSuccess: (_) => done(
+                            LocaleKeys.plannerBackendTechnicianSent.tr()),
+                      );
+                    default:
+                      final reason = cubit.reasonController.text.trim();
+                      if (reason.isEmpty) {
+                        context.showAppMessage(
+                            LocaleKeys.plannerBackendFillCloseReason.tr());
+                        return;
+                      }
+                      send(
+                        () => serviceLocator<ClosePlannerOrder>()(
+                          ClosePlannerOrderParams(
+                            orderId: orderId,
+                            reason: reason,
+                            version: detail.version,
+                          ),
                         ),
-                      ),
-                      onSuccess: (_) => done(
-                        LocaleKeys.plannerBackendOrderClosed.tr(),
-                      ),
-                    );
+                        onSuccess: (_) =>
+                            done(LocaleKeys.plannerBackendOrderClosed.tr()),
+                      );
                   }
-                },
-              ),
-            ),
-          );
-        },
+                }
+
+                return AppScaffold(
+                  backRow: backRow,
+                  body: PlannerDecisionBody(
+                    title: detail.title ?? TechBackendTexts.trade(detail.trade),
+                    note: detail.note ??
+                        detail.description ??
+                        LocaleKeys.plannerBackendDecisionLine.tr(),
+                    facts: facts,
+                    options: options,
+                    onOptionChanged: cubit.selectOption,
+                    details: details,
+                  ),
+                  pinned: AppPinnedActions(
+                    explanation: LocaleKeys.plannerDecisionHint.tr(),
+                    primary: AppPrimaryButton(
+                      label: LocaleKeys.plannerDecisionExecute.tr(),
+                      icon: AppIcons.check,
+                      isLoading: isBusy,
+                      onPressed: execute,
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }

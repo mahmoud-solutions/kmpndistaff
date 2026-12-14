@@ -21,6 +21,7 @@ class TechTaskStartSheetWidget extends StatelessWidget {
     this.onStartPressed,
     this.onResidentAbsentPressed,
     this.onAccessChanged,
+    this.photoAttached = false,
   });
 
   final String placeName;
@@ -29,6 +30,7 @@ class TechTaskStartSheetWidget extends StatelessWidget {
   final VoidCallback? onStartPressed;
   final VoidCallback? onResidentAbsentPressed;
   final ValueChanged<int>? onAccessChanged;
+  final bool photoAttached;
 
   @override
   Widget build(BuildContext context) {
@@ -47,9 +49,11 @@ class TechTaskStartSheetWidget extends StatelessWidget {
             choices: accessOptions, isOnCard: true, onChanged: onAccessChanged),
         Gap.h12,
         AppSheetActionRow(
-            icon: AppIcons.camera,
-            label: LocaleKeys.techTaskAddPhoto.tr(),
-            onTap: onAddPhotoPressed ?? () {}),
+            icon: photoAttached ? AppIcons.circleCheck : AppIcons.camera,
+            label: photoAttached
+                ? LocaleKeys.techBackendPhotoAttached.tr()
+                : LocaleKeys.techTaskAddPhoto.tr(),
+            onTap: onAddPhotoPressed),
         Gap.h16,
         AppPrimaryButton(
             label: LocaleKeys.techTaskStartWork.tr(),

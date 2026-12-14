@@ -21,6 +21,7 @@ class PlannerNewTaskBody extends StatelessWidget {
     this.onTradeChanged,
     this.onUrgentChanged,
     this.placeController,
+    this.onPlacePressed,
     this.descriptionController,
   });
 
@@ -30,6 +31,7 @@ class PlannerNewTaskBody extends StatelessWidget {
   final ValueChanged<int>? onTradeChanged;
   final ValueChanged<bool>? onUrgentChanged;
   final TextEditingController? placeController;
+  final VoidCallback? onPlacePressed;
   final TextEditingController? descriptionController;
 
   @override
@@ -59,6 +61,8 @@ class PlannerNewTaskBody extends StatelessWidget {
                   controller: placeController,
                   initialValue: placeController == null ? initialPlace : null,
                   helper: LocaleKeys.plannerNewTaskPlaceHelper.tr(),
+                  isReadOnly: onPlacePressed != null,
+                  onTap: onPlacePressed,
                 ),
               ],
             ),

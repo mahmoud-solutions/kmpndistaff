@@ -17,6 +17,9 @@ import 'domain/usecases/set_recurring_task_active.dart';
 import 'domain/usecases/get_planner_task_detail.dart';
 import 'domain/usecases/assign_planner_contractor.dart';
 import 'domain/usecases/complete_planner_contractor.dart';
+import 'domain/usecases/get_assignable_technicians.dart';
+import 'domain/usecases/assign_planner_technician.dart';
+import 'domain/usecases/schedule_planner_task.dart';
 
 /// Everything the Planner feature needs, created on first use.
 void registerPlannerFeature() {
@@ -52,5 +55,11 @@ void registerPlannerFeature() {
     ..registerLazySingleton(
         () => AssignPlannerContractor(serviceLocator<PlannerRepository>()))
     ..registerLazySingleton(
-        () => CompletePlannerContractor(serviceLocator<PlannerRepository>()));
+        () => CompletePlannerContractor(serviceLocator<PlannerRepository>()))
+    ..registerLazySingleton(
+        () => GetAssignableTechnicians(serviceLocator<PlannerRepository>()))
+    ..registerLazySingleton(
+        () => AssignPlannerTechnician(serviceLocator<PlannerRepository>()))
+    ..registerLazySingleton(
+        () => SchedulePlannerTask(serviceLocator<PlannerRepository>()));
 }

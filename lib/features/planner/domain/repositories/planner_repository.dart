@@ -18,7 +18,9 @@ abstract interface class PlannerRepository {
       required String trade,
       required String place,
       required String description,
-      required bool urgent});
+      required bool urgent,
+      double? latitude,
+      double? longitude});
 
   /// plan_close: closes a not-solved order with a reason for the resident.
   ResultVoid closeOrder(
@@ -54,4 +56,18 @@ abstract interface class PlannerRepository {
       {required String orderId, required String note, required int version});
 
   ResultFuture<List<PlannerDueRowEntity>> getDueTasks(int compoundId);
+
+  ResultFuture<List<PlannerAssignableTechnicianEntity>>
+      getAssignableTechnicians(int compoundId);
+
+  ResultVoid assignTechnician(
+      {required String orderId,
+      required int technicianProfileId,
+      required int version});
+
+  ResultVoid scheduleTask(
+      {required String orderId,
+      required DateTime date,
+      required String window,
+      required int version});
 }

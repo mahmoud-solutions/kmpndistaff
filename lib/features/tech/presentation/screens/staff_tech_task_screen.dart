@@ -1,10 +1,12 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/call_contact.dart';
 import '../../../../core/helpers/helper_functions.dart';
+import '../../../../core/helpers/pick_photo.dart';
 import '../../../../core/localization/locale_keys.dart';
 import '../../../../core/network/storage_files.dart';
 import '../../../../core/theme/app_icons.dart';
@@ -18,11 +20,13 @@ import '../../../../core/widgets/app_photo_viewer_screen.dart';
 import '../../../../core/widgets/app_pinned_actions.dart';
 import '../../../../core/widgets/app_primary_button.dart';
 import '../../../../core/widgets/app_scaffold.dart';
+import '../../../auth/presentation/staff_compound.dart';
 import '../../domain/entities/tech_work_order_entity.dart';
 import '../../domain/usecases/get_tech_task.dart';
 import '../../domain/usecases/set_work_order_on_the_way.dart';
 import '../../domain/usecases/start_work_order.dart';
 import '../backend/tech_backend_texts.dart';
+import '../cubit/tech_start_sheet_cubit.dart';
 import '../tech_routes.dart';
 import '../widgets/tech_task/tech_task_body.dart';
 import '../widgets/tech_task/tech_task_start_sheet_widget.dart';
@@ -119,54 +123,77 @@ class StaffTechTaskScreen extends StatelessWidget {
                     label: LocaleKeys.techTaskArrived.tr(),
                     icon: AppIcons.mapPin,
                     isLoading: isBusy,
-                    onPressed: () {
-                      var accessIndex = 0;
-                      showAppFloatingSheet<void>(
-                        context,
-                        builder: (sheetContext) => TechTaskStartSheetWidget(
-                          placeName: [order.unitName, order.place]
-                              .whereType<String>()
-                              .join('، '),
-                          accessOptions: [
-                            AppChoiceData(
-                              icon: AppIcons.doorOpen,
-                              title: LocaleKeys.techTaskResidentOpened.tr(),
-                              line: LocaleKeys.techTaskResidentHere
-                                  .tr(namedArgs: {'name': residentName}),
-                            ),
-                            AppChoiceData(
-                              icon: AppIcons.keyRound,
-                              title: LocaleKeys.techTaskKeyFromSecurity.tr(),
-                              line: LocaleKeys.techTaskKeyLine.tr(),
-                            ),
-                          ],
-                          onAccessChanged: (index) => accessIndex = index,
-                          onStartPressed: () {
-                            Navigator.pop(sheetContext);
-                            send(
-                              () => serviceLocator<StartWorkOrder>()(
-                                StartWorkOrderParams(
-                                  id: order.id,
-                                  entryMethod: _entryMethods[accessIndex],
-                                  version: order.version,
-                                ),
+                    onPressed: () => showAppFloatingSheet<void>(
+                      context,
+                      builder: (sheetContext) => BlocProvider(
+                        create: (_) => TechStartSheetCubit(),
+                        child: BlocBuilder<TechStartSheetCubit,
+                            TechStartSheetState>(
+                          builder: (cubitContext, sheet) =>
+                              TechTaskStartSheetWidget(
+                            placeName: [order.unitName, order.place]
+                                .whereType<String>()
+                                .join('، '),
+                            accessOptions: [
+                              AppChoiceData(
+                                icon: AppIcons.doorOpen,
+                                title: LocaleKeys.techTaskResidentOpened.tr(),
+                                line: LocaleKeys.techTaskResidentHere
+                                    .tr(namedArgs: {'name': residentName}),
                               ),
-                              onSuccess: (_) {
-                                context.showAppMessage(
-                                    LocaleKeys.techBackendStarted.tr());
-                                context.pushReplacement(
-                                    TechRoutes.working(order.id));
-                              },
-                            );
-                          },
-                          onResidentAbsentPressed: () {
-                            Navigator.pop(sheetContext);
-                            context
-                                .pushReplacement(TechRoutes.noAnswer(order.id));
-                          },
+                              AppChoiceData(
+                                icon: AppIcons.keyRound,
+                                title: LocaleKeys.techTaskKeyFromSecurity.tr(),
+                                line: LocaleKeys.techTaskKeyLine.tr(),
+                              ),
+                            ],
+                            onAccessChanged: cubitContext
+                                .read<TechStartSheetCubit>()
+                                .selectAccess,
+                            photoAttached: sheet.photo != null,
+                            onAddPhotoPressed: () async {
+                              final photo = await attachPhoto(cubitContext);
+                              if (photo != null && cubitContext.mounted) {
+                                cubitContext
+                                    .read<TechStartSheetCubit>()
+                                    .setPhoto(photo);
+                              }
+                            },
+                            onStartPressed: () {
+                              final entryMethod =
+                                  _entryMethods[sheet.accessIndex];
+                              final photo = sheet.photo;
+                              Navigator.pop(sheetContext);
+                              send(
+                                () => StaffCompound.run(
+                                  (compoundId) =>
+                                      serviceLocator<StartWorkOrder>()(
+                                    StartWorkOrderParams(
+                                      id: order.id,
+                                      compoundId: compoundId,
+                                      entryMethod: entryMethod,
+                                      version: order.version,
+                                      beforePhoto: photo,
+                                    ),
+                                  ),
+                                ),
+                                onSuccess: (_) {
+                                  context.showAppMessage(
+                                      LocaleKeys.techBackendStarted.tr());
+                                  context.pushReplacement(
+                                      TechRoutes.working(order.id));
+                                },
+                              );
+                            },
+                            onResidentAbsentPressed: () {
+                              Navigator.pop(sheetContext);
+                              context.pushReplacement(
+                                  TechRoutes.noAnswer(order.id));
+                            },
+                          ),
                         ),
-                      );
-                    },
+                      ),
+                    ),
                   ),
                 WorkOrderStatus.inProgress ||
                 WorkOrderStatus.waitingForPart =>

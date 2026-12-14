@@ -155,11 +155,26 @@ class PlannerTaskDetailEntity extends Equatable {
     this.technicianPhone,
     this.technicianTrade,
     this.technicianStatus,
+    this.preferredDate,
+    this.preferredWindow,
+    this.photoPaths = const [],
   });
 
   final String id;
   final String status;
   final int version;
+  final DateTime? preferredDate;
+  final String? preferredWindow;
+  final List<String> photoPaths;
+
+  bool get canAssign =>
+      status == 'new' ||
+      status == 'no_technician' ||
+      status == 'not_solved' ||
+      status == 'reopened';
+
+  bool get canSchedule =>
+      status != 'done' && status != 'cancelled' && status != 'closed';
   final String? trade;
   final String? place;
   final String? unitName;
@@ -186,4 +201,25 @@ class PlannerTaskDetailEntity extends Equatable {
         technicianProfileId,
         technicianName,
       ];
+}
+
+class PlannerAssignableTechnicianEntity extends Equatable {
+  const PlannerAssignableTechnicianEntity({
+    required this.profileId,
+    required this.name,
+    this.phone,
+    this.trade,
+    this.openTasks = 0,
+    this.isOnShift = false,
+  });
+
+  final int profileId;
+  final String name;
+  final String? phone;
+  final String? trade;
+  final int openTasks;
+  final bool isOnShift;
+
+  @override
+  List<Object?> get props => [profileId, name, phone, trade, openTasks, isOnShift];
 }

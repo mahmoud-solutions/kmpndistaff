@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/location/location_choice.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_backend_action.dart';
@@ -77,6 +78,8 @@ class _StaffEmergencyDeclareScreenState
           initialMessage: _messageController.text,
           onTypeChanged: (index) => _kindIndex = index,
           placeController: _placeController,
+          onPlacePressed: () =>
+              chooseLocationInto(context, _placeController),
           messageController: _messageController,
           onStopPassesChanged: (value) => _pausePasses = value,
         ),

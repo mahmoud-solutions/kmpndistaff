@@ -9,7 +9,7 @@ import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/helpers/open_map.dart';
 import '../../../../core/helpers/pick_photo.dart';
 import '../../../../core/localization/locale_keys.dart';
-import '../../../../core/location/location_picker_screen.dart';
+import '../../../../core/location/location_choice.dart';
 import '../../../../core/presentation/selection_cubit.dart';
 import '../../../../core/result/result.dart';
 import '../../../../core/theme/app_icons.dart';
@@ -316,7 +316,7 @@ class StaffSecurityNewIncidentScreen extends StatelessWidget {
                 onPlacePressed: isBusy
                     ? null
                     : () async {
-                        final picked = await pickLocation(
+                        final picked = await chooseLocation(
                           context,
                           initial: cubit.location,
                         );

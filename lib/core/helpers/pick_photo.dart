@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../localization/locale_keys.dart';
 import '../theme/app_icons.dart';
 import '../widgets/app_confirm_sheet_content.dart';
+import '../widgets/app_messages.dart';
 import 'helper_functions.dart';
 
 enum PickPhotoOutcome { picked, cancelled, failed }
@@ -38,4 +39,12 @@ Future<(PickPhotoOutcome, Uint8List?)> pickPhotoBytes(
   } catch (_) {
     return (PickPhotoOutcome.failed, null);
   }
+}
+
+Future<Uint8List?> attachPhoto(BuildContext context) async {
+  final (outcome, bytes) = await pickPhotoBytes(context);
+  if (outcome == PickPhotoOutcome.failed && context.mounted) {
+    context.showAppMessage(LocaleKeys.photoSourceFailed.tr());
+  }
+  return outcome == PickPhotoOutcome.picked ? bytes : null;
 }

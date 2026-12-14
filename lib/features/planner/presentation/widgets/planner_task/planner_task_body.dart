@@ -20,6 +20,8 @@ class PlannerTaskBody extends StatelessWidget {
     required this.technicianName,
     required this.technicianLine,
     this.onCallPressed,
+    this.photosLabel,
+    this.onPhotosPressed,
   });
 
   final String workingSince;
@@ -30,6 +32,8 @@ class PlannerTaskBody extends StatelessWidget {
   final String technicianName;
   final String technicianLine;
   final VoidCallback? onCallPressed;
+  final String? photosLabel;
+  final VoidCallback? onPhotosPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +60,15 @@ class PlannerTaskBody extends StatelessWidget {
               onPressed: onCallPressed ?? () {},
             ),
           ),
+          if (photosLabel case final label?) ...[
+            Gap.h8,
+            AppListRowCard(
+              icon: AppIcons.images,
+              title: label,
+              subtitle: LocaleKeys.techTaskTapToView.tr(),
+              onTap: onPhotosPressed,
+            ),
+          ],
         ],
       ),
     );

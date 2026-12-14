@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../../core/result/result.dart';
 import '../entities/tech_work_order_entity.dart';
 
@@ -13,7 +15,11 @@ abstract interface class TechRepository {
 
   /// wo_start with resident_opened or key_from_security.
   ResultVoid startWork(
-      {required String id, required String entryMethod, required int version});
+      {required String id,
+      required int compoundId,
+      required String entryMethod,
+      required int version,
+      Uint8List? beforePhoto});
 
   /// wo_wait_for_part (brought by resident or technician).
   ResultVoid waitForPart(
@@ -34,7 +40,11 @@ abstract interface class TechRepository {
 
   /// wo_resident_absent: nobody_there, asked_to_postpone or door_locked.
   ResultVoid residentAbsent(
-      {required String id, required String reason, required int version});
+      {required String id,
+      required int compoundId,
+      required String reason,
+      required int version,
+      Uint8List? doorPhoto});
 
   /// report_fault seen in a common area.
   ResultVoid reportFault(
@@ -42,7 +52,10 @@ abstract interface class TechRepository {
       required String trade,
       required String place,
       required String description,
-      required bool urgent});
+      required bool urgent,
+      Uint8List? photo,
+      double? latitude,
+      double? longitude});
 
   /// set_cleaning_item: pending, done or postponed.
   ResultVoid setCleaningItem(

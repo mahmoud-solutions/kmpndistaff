@@ -8,6 +8,7 @@ import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/call_contact.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/location/location_choice.dart';
 import '../../../../core/presentation/selection_cubit.dart';
 import '../../../../core/result/result.dart';
 import '../../../../core/theme/app_icons.dart';
@@ -452,6 +453,8 @@ class StaffDeskFoundItemScreen extends StatelessWidget {
                 onStorageChanged: form.selectStorage,
                 descriptionController: form.descriptionController,
                 placeController: form.placeController,
+                onPlacePressed: () =>
+                    chooseLocationInto(context, form.placeController),
               ),
               pinned: AppPinnedActions(
                 explanation: LocaleKeys.deskFoundItemHint.tr(),
