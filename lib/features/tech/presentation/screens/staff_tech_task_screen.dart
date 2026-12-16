@@ -84,8 +84,7 @@ class StaffTechTaskScreen extends StatelessWidget {
               facts: factsOf(order),
               residentLetter: firstLetter(residentName),
               residentName: residentName,
-              onCallPressed: () =>
-                  callContact(context, order.residentPhone),
+              onCallPressed: () => callContact(context, order.residentPhone),
               photosLabel: order.photoPaths.isEmpty
                   ? null
                   : TechBackendTexts.photosLabel(order.photoPaths.length),
