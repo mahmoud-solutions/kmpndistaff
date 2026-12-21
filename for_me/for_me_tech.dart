@@ -1,15 +1,25 @@
+import 'dart:typed_data';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:kmpndi_staff/core/config/app_env.dart';
 import 'package:kmpndi_staff/core/di/service_locator.dart';
 import 'package:kmpndi_staff/core/extensions/context_extensions.dart';
+import 'package:kmpndi_staff/core/helpers/call_contact.dart';
 import 'package:kmpndi_staff/core/helpers/helper_functions.dart';
+import 'package:kmpndi_staff/core/helpers/load_all.dart';
+import 'package:kmpndi_staff/core/helpers/pick_photo.dart';
 import 'package:kmpndi_staff/core/localization/locale_keys.dart';
+import 'package:kmpndi_staff/core/location/location_choice.dart';
+import 'package:kmpndi_staff/core/location/picked_location.dart';
 import 'package:kmpndi_staff/core/network/rpc_client.dart';
+import 'package:kmpndi_staff/core/network/storage_files.dart';
+import 'package:kmpndi_staff/core/presentation/selection_cubit.dart';
 import 'package:kmpndi_staff/core/result/result.dart';
 import 'package:kmpndi_staff/core/roles/staff_role.dart';
 import 'package:kmpndi_staff/core/theme/app_dimensions.dart';
@@ -36,6 +46,7 @@ import 'package:kmpndi_staff/core/widgets/app_load_view.dart';
 import 'package:kmpndi_staff/core/widgets/app_messages.dart';
 import 'package:kmpndi_staff/core/widgets/app_note_field.dart';
 import 'package:kmpndi_staff/core/widgets/app_page_header.dart';
+import 'package:kmpndi_staff/core/widgets/app_photo_viewer_screen.dart';
 import 'package:kmpndi_staff/core/widgets/app_pinned_actions.dart';
 import 'package:kmpndi_staff/core/widgets/app_primary_button.dart';
 import 'package:kmpndi_staff/core/widgets/app_route_point_marker.dart';
@@ -59,8 +70,6 @@ import 'package:kmpndi_staff/core/widgets/app_text_field.dart';
 import 'package:kmpndi_staff/core/widgets/app_text_link.dart';
 import 'package:kmpndi_staff/core/widgets/app_top_sheet.dart';
 import 'package:kmpndi_staff/features/auth/presentation/staff_compound.dart';
-import 'package:kmpndi_staff/features/desk/domain/entities/desk_backend_entities.dart';
-import 'package:kmpndi_staff/features/desk/domain/usecases/get_parcels.dart';
 import 'package:kmpndi_staff/features/shift/domain/entities/break_kind.dart';
 import 'package:kmpndi_staff/features/shift/presentation/cubit/my_shift_cubit.dart';
 import 'package:kmpndi_staff/features/shift/presentation/helpers/shift_time_formatting.dart';
@@ -70,7 +79,10 @@ import 'package:kmpndi_staff/features/staff_more/presentation/screens/staff_more
 void registerTechFeature() {
   serviceLocator
     ..registerLazySingleton<TechRemoteDataSource>(
-      () => TechRemoteDataSourceImpl(serviceLocator<RpcClient>()),
+      () => TechRemoteDataSourceImpl(
+        serviceLocator<RpcClient>(),
+        serviceLocator<StorageFiles>(),
+      ),
     )
     ..registerLazySingleton<TechRepository>(
       () => TechRepositoryImpl(serviceLocator<TechRemoteDataSource>()),
@@ -95,7 +107,8 @@ void registerTechFeature() {
     ..registerLazySingleton(
         () => FinishCleaningRound(serviceLocator<TechRepository>()))
     ..registerLazySingleton(
-        () => MarkParcelPickedUp(serviceLocator<TechRepository>()));
+        () => MarkParcelPickedUp(serviceLocator<TechRepository>()))
+    ..registerLazySingleton(TechRefreshCubit.new);
 }
 
 class TechCleaningItemEntity {
@@ -103,12 +116,16 @@ class TechCleaningItemEntity {
       {required this.number,
       required this.title,
       required this.line,
-      this.isPostponed = false});
+      this.isPostponed = false,
+      this.isDone = false,
+      this.index});
 
   final int number;
   final String title;
   final String line;
   final bool isPostponed;
+  final bool isDone;
+  final int? index;
 }
 
 class TechTaskEntity {
@@ -188,6 +205,10 @@ class TechWorkOrderEntity extends Equatable {
     this.residentPhone,
     this.allowsEntryWhenAway,
     this.reference,
+    this.cleaningItems = const [],
+    this.photoPaths = const [],
+    this.parcelId,
+    this.parcelStatus,
   });
 
   final String id;
@@ -216,6 +237,10 @@ class TechWorkOrderEntity extends Equatable {
   /// when nobody is home (`allow_entry_when_away` of `task_detail`).
   final bool? allowsEntryWhenAway;
   final String? reference;
+  final List<TechCleaningItemEntity> cleaningItems;
+  final List<String> photoPaths;
+  final String? parcelId;
+  final String? parcelStatus;
 
   TechWorkOrderEntity withDetail({
     String? residentName,
@@ -224,6 +249,10 @@ class TechWorkOrderEntity extends Equatable {
     String? reference,
     String? description,
     String? place,
+    List<TechCleaningItemEntity>? cleaningItems,
+    List<String>? photoPaths,
+    String? parcelId,
+    String? parcelStatus,
   }) =>
       TechWorkOrderEntity(
         id: id,
@@ -243,6 +272,10 @@ class TechWorkOrderEntity extends Equatable {
         residentPhone: residentPhone ?? this.residentPhone,
         allowsEntryWhenAway: allowsEntryWhenAway ?? this.allowsEntryWhenAway,
         reference: reference ?? this.reference,
+        cleaningItems: cleaningItems ?? this.cleaningItems,
+        photoPaths: photoPaths ?? this.photoPaths,
+        parcelId: parcelId ?? this.parcelId,
+        parcelStatus: parcelStatus ?? this.parcelStatus,
       );
 
   @override
@@ -261,7 +294,11 @@ abstract interface class TechRepository {
 
   /// wo_start with resident_opened or key_from_security.
   ResultVoid startWork(
-      {required String id, required String entryMethod, required int version});
+      {required String id,
+      required int compoundId,
+      required String entryMethod,
+      required int version,
+      Uint8List? beforePhoto});
 
   /// wo_wait_for_part (brought by resident or technician).
   ResultVoid waitForPart(
@@ -282,7 +319,11 @@ abstract interface class TechRepository {
 
   /// wo_resident_absent: nobody_there, asked_to_postpone or door_locked.
   ResultVoid residentAbsent(
-      {required String id, required String reason, required int version});
+      {required String id,
+      required int compoundId,
+      required String reason,
+      required int version,
+      Uint8List? doorPhoto});
 
   /// report_fault seen in a common area.
   ResultVoid reportFault(
@@ -290,7 +331,10 @@ abstract interface class TechRepository {
       required String trade,
       required String place,
       required String description,
-      required bool urgent});
+      required bool urgent,
+      Uint8List? photo,
+      double? latitude,
+      double? longitude});
 
   /// set_cleaning_item: pending, done or postponed.
   ResultVoid setCleaningItem(
@@ -420,16 +464,20 @@ class MarkWorkOrderPartArrived
 class MarkWorkOrderResidentAbsentParams extends Equatable {
   const MarkWorkOrderResidentAbsentParams({
     required this.id,
+    required this.compoundId,
     required this.reason,
     required this.version,
+    this.doorPhoto,
   });
 
   final String id;
+  final int compoundId;
   final String reason;
   final int version;
+  final Uint8List? doorPhoto;
 
   @override
-  List<Object?> get props => [id, reason, version];
+  List<Object?> get props => [id, compoundId, reason, version, doorPhoto];
 }
 
 /// wo_resident_absent: nobody_there, asked_to_postpone or door_locked.
@@ -442,7 +490,11 @@ class MarkWorkOrderResidentAbsent
   @override
   ResultVoid call(MarkWorkOrderResidentAbsentParams params) =>
       _repository.residentAbsent(
-          id: params.id, reason: params.reason, version: params.version);
+          id: params.id,
+          compoundId: params.compoundId,
+          reason: params.reason,
+          version: params.version,
+          doorPhoto: params.doorPhoto);
 }
 
 class ReportFaultParams extends Equatable {
@@ -452,6 +504,9 @@ class ReportFaultParams extends Equatable {
     required this.place,
     required this.description,
     required this.urgent,
+    this.photo,
+    this.latitude,
+    this.longitude,
   });
 
   final int compoundId;
@@ -459,9 +514,13 @@ class ReportFaultParams extends Equatable {
   final String place;
   final String description;
   final bool urgent;
+  final Uint8List? photo;
+  final double? latitude;
+  final double? longitude;
 
   @override
-  List<Object?> get props => [compoundId, trade, place, description, urgent];
+  List<Object?> get props =>
+      [compoundId, trade, place, description, urgent, photo, latitude, longitude];
 }
 
 /// report_fault seen in a common area.
@@ -476,7 +535,10 @@ class ReportFault extends UseCase<void, ReportFaultParams> {
       trade: params.trade,
       place: params.place,
       description: params.description,
-      urgent: params.urgent);
+      urgent: params.urgent,
+      photo: params.photo,
+      latitude: params.latitude,
+      longitude: params.longitude);
 }
 
 class SetCleaningItemParams extends Equatable {
@@ -534,16 +596,20 @@ class SetWorkOrderOnTheWay extends UseCase<void, SetWorkOrderOnTheWayParams> {
 class StartWorkOrderParams extends Equatable {
   const StartWorkOrderParams({
     required this.id,
+    required this.compoundId,
     required this.entryMethod,
     required this.version,
+    this.beforePhoto,
   });
 
   final String id;
+  final int compoundId;
   final String entryMethod;
   final int version;
+  final Uint8List? beforePhoto;
 
   @override
-  List<Object?> get props => [id, entryMethod, version];
+  List<Object?> get props => [id, compoundId, entryMethod, version, beforePhoto];
 }
 
 /// wo_start with resident_opened or key_from_security.
@@ -554,7 +620,11 @@ class StartWorkOrder extends UseCase<void, StartWorkOrderParams> {
 
   @override
   ResultVoid call(StartWorkOrderParams params) => _repository.startWork(
-      id: params.id, entryMethod: params.entryMethod, version: params.version);
+      id: params.id,
+      compoundId: params.compoundId,
+      entryMethod: params.entryMethod,
+      version: params.version,
+      beforePhoto: params.beforePhoto);
 }
 
 class WaitForWorkOrderPartParams extends Equatable {
@@ -598,7 +668,11 @@ abstract interface class TechRemoteDataSource {
   Future<void> setOnTheWay({required String id, required int version});
 
   Future<void> startWork(
-      {required String id, required String entryMethod, required int version});
+      {required String id,
+      required int compoundId,
+      required String entryMethod,
+      required int version,
+      Uint8List? beforePhoto});
 
   Future<void> waitForPart(
       {required String id,
@@ -615,14 +689,21 @@ abstract interface class TechRemoteDataSource {
       required int version});
 
   Future<void> residentAbsent(
-      {required String id, required String reason, required int version});
+      {required String id,
+      required int compoundId,
+      required String reason,
+      required int version,
+      Uint8List? doorPhoto});
 
   Future<void> reportFault(
       {required int compoundId,
       required String trade,
       required String place,
       required String description,
-      required bool urgent});
+      required bool urgent,
+      Uint8List? photo,
+      double? latitude,
+      double? longitude});
 
   Future<void> setCleaningItem(
       {required String workOrderId,
@@ -636,9 +717,25 @@ abstract interface class TechRemoteDataSource {
 
 /// Section W4-01 of the API guide (the technician's work orders).
 class TechRemoteDataSourceImpl implements TechRemoteDataSource {
-  TechRemoteDataSourceImpl(this._rpc);
+  TechRemoteDataSourceImpl(this._rpc, this._storage);
 
   final RpcClient _rpc;
+  final StorageFiles _storage;
+
+  Future<String?> _uploadPhoto({
+    required int compoundId,
+    required String workOrderId,
+    required String name,
+    required Uint8List? bytes,
+  }) async {
+    if (bytes == null) return null;
+    return _storage.upload(
+      bucket: StorageFiles.maintenance,
+      path: '$compoundId/maintenance/$workOrderId/$name-${const Uuid().v4()}.jpg',
+      bytes: bytes,
+      contentType: 'image/jpeg',
+    );
+  }
 
   static TechWorkOrderEntity _orderOf(DataMap json) => TechWorkOrderEntity(
         id: json.readStringOrDefault('id'),
@@ -680,11 +777,8 @@ class TechRemoteDataSourceImpl implements TechRemoteDataSource {
     final rows = await rowsFuture;
     final detail = await detailFuture ?? const <String, dynamic>{};
     final row = rows.where((row) => row.readStringOrNull('id') == id);
-    // An order of another day is read from its detail alone.
     final base =
         row.isNotEmpty ? _orderOf(row.first) : _orderOf({...detail, 'id': id});
-    // task_detail: resident_first_name and resident_phone are set only for
-    // orders a resident raised; allow_entry_when_away is a boolean.
     final allowsEntry = detail['allow_entry_when_away'];
     return base.withDetail(
       residentName: detail.readStringOrNull('resident_first_name'),
@@ -692,6 +786,21 @@ class TechRemoteDataSourceImpl implements TechRemoteDataSource {
       allowsEntryWhenAway: allowsEntry is bool ? allowsEntry : null,
       description: detail.readStringOrNull('description'),
       place: detail.readStringOrNull('place'),
+      photoPaths: detail.readListOfStrings('photo_paths'),
+      parcelId: detail.readMapOrNull('parcel')?.readStringOrNull('parcel_id'),
+      parcelStatus: detail.readMapOrNull('parcel')?.readStringOrNull('status'),
+      cleaningItems: [
+        for (final (i, item) in detail.readListOfMaps('cleaning_items').indexed)
+          TechCleaningItemEntity(
+            number: i + 1,
+            index: item.readIntOrNull('item_index') ?? i,
+            title: item.readStringOrNull('item_a') ??
+                item.readStringOrDefault('item_e'),
+            line: '',
+            isDone: item.readStringOrNull('state') == 'done',
+            isPostponed: item.readStringOrNull('state') == 'postponed',
+          ),
+      ],
     );
   }
 
@@ -705,15 +814,24 @@ class TechRemoteDataSourceImpl implements TechRemoteDataSource {
   @override
   Future<void> startWork({
     required String id,
+    required int compoundId,
     required String entryMethod,
     required int version,
-  }) =>
-      _rpc.callRpcFunctionKeepingNulls('wo_start', {
-        'p_id': id,
-        'p_entry_method': entryMethod,
-        'p_before_photo_path': null,
-        'p_expected_version': version,
-      });
+    Uint8List? beforePhoto,
+  }) async {
+    final photoPath = await _uploadPhoto(
+      compoundId: compoundId,
+      workOrderId: id,
+      name: 'before',
+      bytes: beforePhoto,
+    );
+    await _rpc.callRpcFunctionKeepingNulls('wo_start', {
+      'p_id': id,
+      'p_entry_method': entryMethod,
+      'p_before_photo_path': photoPath,
+      'p_expected_version': version,
+    });
+  }
 
   @override
   Future<void> waitForPart({
@@ -753,15 +871,24 @@ class TechRemoteDataSourceImpl implements TechRemoteDataSource {
   @override
   Future<void> residentAbsent({
     required String id,
+    required int compoundId,
     required String reason,
     required int version,
-  }) =>
-      _rpc.callRpcFunctionKeepingNulls('wo_resident_absent', {
-        'p_id': id,
-        'p_reason': reason,
-        'p_door_photo_path': null,
-        'p_expected_version': version,
-      });
+    Uint8List? doorPhoto,
+  }) async {
+    final photoPath = await _uploadPhoto(
+      compoundId: compoundId,
+      workOrderId: id,
+      name: 'door',
+      bytes: doorPhoto,
+    );
+    await _rpc.callRpcFunctionKeepingNulls('wo_resident_absent', {
+      'p_id': id,
+      'p_reason': reason,
+      'p_door_photo_path': photoPath,
+      'p_expected_version': version,
+    });
+  }
 
   @override
   Future<void> reportFault({
@@ -770,15 +897,31 @@ class TechRemoteDataSourceImpl implements TechRemoteDataSource {
     required String place,
     required String description,
     required bool urgent,
-  }) =>
-      _rpc.callRpcFunction('report_fault', {
-        'p_id': const Uuid().v7(),
-        'p_compound_id': compoundId,
-        'p_trade': trade,
-        'p_place': place.trim(),
-        'p_description': description.trim(),
-        'p_urgent': urgent,
-      });
+    Uint8List? photo,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final id = const Uuid().v7();
+    final photoPath = await _uploadPhoto(
+      compoundId: compoundId,
+      workOrderId: id,
+      name: 'fault',
+      bytes: photo,
+    );
+    await _rpc.callRpcFunction('report_fault', {
+      'p_id': id,
+      'p_compound_id': compoundId,
+      'p_trade': trade,
+      'p_place': place.trim(),
+      'p_description': description.trim(),
+      'p_urgent': urgent,
+      if (photoPath != null) 'p_photo_path': photoPath,
+      if (latitude != null && longitude != null) ...{
+        'p_latitude': latitude,
+        'p_longitude': longitude,
+      },
+    });
+  }
 
   @override
   Future<void> setCleaningItem({
@@ -827,10 +970,16 @@ class TechRepositoryImpl implements TechRepository {
   @override
   ResultVoid startWork(
           {required String id,
+          required int compoundId,
           required String entryMethod,
-          required int version}) =>
+          required int version,
+          Uint8List? beforePhoto}) =>
       runAndCatchFailure(() => _remote.startWork(
-          id: id, entryMethod: entryMethod, version: version));
+          id: id,
+          compoundId: compoundId,
+          entryMethod: entryMethod,
+          version: version,
+          beforePhoto: beforePhoto));
 
   @override
   ResultVoid waitForPart(
@@ -856,9 +1005,17 @@ class TechRepositoryImpl implements TechRepository {
 
   @override
   ResultVoid residentAbsent(
-          {required String id, required String reason, required int version}) =>
-      runAndCatchFailure(() =>
-          _remote.residentAbsent(id: id, reason: reason, version: version));
+          {required String id,
+          required int compoundId,
+          required String reason,
+          required int version,
+          Uint8List? doorPhoto}) =>
+      runAndCatchFailure(() => _remote.residentAbsent(
+          id: id,
+          compoundId: compoundId,
+          reason: reason,
+          version: version,
+          doorPhoto: doorPhoto));
 
   @override
   ResultVoid reportFault(
@@ -866,13 +1023,19 @@ class TechRepositoryImpl implements TechRepository {
           required String trade,
           required String place,
           required String description,
-          required bool urgent}) =>
+          required bool urgent,
+          Uint8List? photo,
+          double? latitude,
+          double? longitude}) =>
       runAndCatchFailure(() => _remote.reportFault(
           compoundId: compoundId,
           trade: trade,
           place: place,
           description: description,
-          urgent: urgent));
+          urgent: urgent,
+          photo: photo,
+          latitude: latitude,
+          longitude: longitude));
 
   @override
   ResultVoid setCleaningItem(
@@ -892,135 +1055,148 @@ class TechRepositoryImpl implements TechRepository {
       runAndCatchFailure(() => _remote.parcelPickedUp(parcelId));
 }
 
-abstract final class TechRoutes {
-  static const String tasks = '/tech/tasks';
-  static const String schedule = '/tech/schedule';
-  static const String idParam = 'id';
-  static const String stageQuery = 'stage';
-  static const String taskSegment = 'task/:$idParam';
-  static const String workingSegment = 'working/:$idParam';
-  static const String doneSegment = 'done/:$idParam';
-  static const String blockedSegment = 'blocked/:$idParam';
-  static const String noAnswerSegment = 'no-answer/:$idParam';
-  static const String deliverySegment = 'delivery/:$idParam';
-  static const String cleaningSegment = 'cleaning/:$idParam';
-  static const String faultSegment = 'fault';
-  static const String fault = '$tasks/$faultSegment';
+class TechDeliveryCubit extends Cubit<bool> {
+  TechDeliveryCubit({required bool isPickedUp}) : super(isPickedUp);
 
-  static String task(String id,
-          {TechTaskStage stage = TechTaskStage.assigned}) =>
-      stage == TechTaskStage.assigned
-          ? '$tasks/task/$id'
-          : '$tasks/task/$id?$stageQuery=${stage.queryValue}';
+  void pickedUp() => emit(true);
+}
 
-  static String scheduleTask(String id) => '$schedule/task/$id';
+class TechFaultState extends Equatable {
+  const TechFaultState({
+    this.typeIndex = 0,
+    this.isUrgent = false,
+    this.photo,
+    this.location,
+  });
 
-  static String working(String id) => '$tasks/working/$id';
+  final int typeIndex;
+  final bool isUrgent;
+  final Uint8List? photo;
+  final PickedLocation? location;
 
-  static String done(String id) => '$tasks/done/$id';
+  @override
+  List<Object?> get props => [typeIndex, isUrgent, photo, location];
+}
 
-  static String blocked(String id) => '$tasks/blocked/$id';
+class TechFaultCubit extends Cubit<TechFaultState> {
+  TechFaultCubit() : super(const TechFaultState());
 
-  static String noAnswer(String id) => '$tasks/no-answer/$id';
+  final TextEditingController placeController = TextEditingController();
+  final TextEditingController descriptionController = TextEditingController();
 
-  static String delivery(String id) => '$tasks/delivery/$id';
+  void selectType(int index) => emit(TechFaultState(
+        typeIndex: index,
+        isUrgent: state.isUrgent,
+        photo: state.photo,
+        location: state.location,
+      ));
 
-  static String cleaning(String id) => '$tasks/cleaning/$id';
+  void setUrgent(bool isUrgent) => emit(TechFaultState(
+        typeIndex: state.typeIndex,
+        isUrgent: isUrgent,
+        photo: state.photo,
+        location: state.location,
+      ));
 
-  static Widget? tabScreen(String segment, GoRouterState state) {
-    switch (segment) {
-      case 'more':
-        return const StaffMoreScreen(role: StaffRole.tech);
-      case 'tasks':
-        return AppEnv.hasBackend
-            ? const StaffTechTasksScreen()
-            : const TechTasksScreen();
-      case 'schedule':
-        return AppEnv.hasBackend
-            ? const StaffTechScheduleScreen()
-            : const TechScheduleScreen();
-    }
-    return null;
+  void setPhoto(Uint8List photo) => emit(TechFaultState(
+        typeIndex: state.typeIndex,
+        isUrgent: state.isUrgent,
+        photo: photo,
+        location: state.location,
+      ));
+
+  void setLocation(PickedLocation location) {
+    placeController.text = location.label;
+    emit(TechFaultState(
+      typeIndex: state.typeIndex,
+      isUrgent: state.isUrgent,
+      photo: state.photo,
+      location: location,
+    ));
   }
 
-  static List<RouteBase> subRoutes(
-      String segment, GlobalKey<NavigatorState> rootNavigatorKey) {
-    if (segment != 'tasks' && segment != 'schedule') return const [];
-    return [
-      GoRoute(
-        path: taskSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => AppEnv.hasBackend
-            ? StaffTechTaskScreen(taskId: state.pathParameters[idParam] ?? '')
-            : TechTaskScreen(
-                taskId: state.pathParameters[idParam] ?? '',
-                stage: TechTaskStage.fromQuery(
-                    state.uri.queryParameters[stageQuery]),
-              ),
-      ),
-      if (segment == 'tasks')
-        GoRoute(
-          path: workingSegment,
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) => AppEnv.hasBackend
-              ? StaffTechWorkingScreen(
-                  taskId: state.pathParameters[idParam] ?? '')
-              : TechWorkingScreen(taskId: state.pathParameters[idParam] ?? ''),
-        ),
-      if (segment == 'tasks')
-        GoRoute(
-          path: faultSegment,
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) => AppEnv.hasBackend
-              ? const StaffTechFaultScreen()
-              : const TechFaultScreen(),
-        ),
-      if (segment == 'tasks')
-        GoRoute(
-          path: doneSegment,
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) => AppEnv.hasBackend
-              ? StaffTechDoneScreen(taskId: state.pathParameters[idParam] ?? '')
-              : TechDoneScreen(taskId: state.pathParameters[idParam] ?? ''),
-        ),
-      if (segment == 'tasks')
-        GoRoute(
-          path: blockedSegment,
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) => AppEnv.hasBackend
-              ? StaffTechBlockedScreen(
-                  taskId: state.pathParameters[idParam] ?? '')
-              : TechBlockedScreen(taskId: state.pathParameters[idParam] ?? ''),
-        ),
-      if (segment == 'tasks')
-        GoRoute(
-          path: noAnswerSegment,
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) => AppEnv.hasBackend
-              ? StaffTechNoAnswerScreen(
-                  taskId: state.pathParameters[idParam] ?? '')
-              : TechNoAnswerScreen(taskId: state.pathParameters[idParam] ?? ''),
-        ),
-      if (segment == 'tasks')
-        GoRoute(
-          path: deliverySegment,
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) => AppEnv.hasBackend
-              ? StaffTechDeliveryScreen(
-                  taskId: state.pathParameters[idParam] ?? '')
-              : TechDeliveryScreen(taskId: state.pathParameters[idParam] ?? ''),
-        ),
-      if (segment == 'tasks')
-        GoRoute(
-          path: cleaningSegment,
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) => AppEnv.hasBackend
-              ? StaffTechCleaningScreen(
-                  taskId: state.pathParameters[idParam] ?? '')
-              : TechCleaningScreen(taskId: state.pathParameters[idParam] ?? ''),
-        ),
-    ];
+  @override
+  Future<void> close() {
+    placeController.dispose();
+    descriptionController.dispose();
+    return super.close();
   }
+}
+
+class TechNoAnswerState extends Equatable {
+  const TechNoAnswerState({this.reasonIndex = 0, this.photo});
+
+  final int reasonIndex;
+  final Uint8List? photo;
+
+  @override
+  List<Object?> get props => [reasonIndex, photo];
+}
+
+class TechNoAnswerCubit extends Cubit<TechNoAnswerState> {
+  TechNoAnswerCubit() : super(const TechNoAnswerState());
+
+  void selectReason(int index) =>
+      emit(TechNoAnswerState(reasonIndex: index, photo: state.photo));
+
+  void setPhoto(Uint8List photo) =>
+      emit(TechNoAnswerState(reasonIndex: state.reasonIndex, photo: photo));
+}
+
+class TechNoteFormCubit extends Cubit<int> {
+  TechNoteFormCubit() : super(0);
+
+  final TextEditingController noteController = TextEditingController();
+  final TextEditingController partController = TextEditingController();
+
+  void select(int index) => emit(index);
+
+  @override
+  Future<void> close() {
+    noteController.dispose();
+    partController.dispose();
+    return super.close();
+  }
+}
+
+class TechPartSheetCubit extends Cubit<int> {
+  TechPartSheetCubit() : super(0);
+
+  final TextEditingController partController = TextEditingController();
+
+  void selectBringer(int index) => emit(index);
+
+  @override
+  Future<void> close() {
+    partController.dispose();
+    return super.close();
+  }
+}
+
+class TechRefreshCubit extends Cubit<int> {
+  TechRefreshCubit() : super(0);
+
+  void tasksChanged() => emit(state + 1);
+}
+
+class TechStartSheetState extends Equatable {
+  const TechStartSheetState({this.accessIndex = 0, this.photo});
+
+  final int accessIndex;
+  final Uint8List? photo;
+
+  @override
+  List<Object?> get props => [accessIndex, photo];
+}
+
+class TechStartSheetCubit extends Cubit<TechStartSheetState> {
+  TechStartSheetCubit() : super(const TechStartSheetState());
+
+  void selectAccess(int index) =>
+      emit(TechStartSheetState(accessIndex: index, photo: state.photo));
+
+  void setPhoto(Uint8List photo) =>
+      emit(TechStartSheetState(accessIndex: state.accessIndex, photo: photo));
 }
 
 /// Texts and icons for the technician's work orders.
@@ -1072,9 +1248,23 @@ abstract final class TechBackendTexts {
         if (order.isUrgent) LocaleKeys.techBackendUrgent.tr(),
       ].whereType<String>().join('، ');
 
+  static String photosLabel(int count) => switch (count) {
+        1 => LocaleKeys.techBackendPhotoOne.tr(),
+        2 => LocaleKeys.techBackendPhotoTwo.tr(),
+        _ => LocaleKeys.techBackendPhotoMany
+            .tr(namedArgs: {'count': ltrIsolate('$count')}),
+      };
+
+  static String windowLabel(String code) => switch (code) {
+        'morning' => LocaleKeys.techBackendWindowMorning.tr(),
+        'afternoon' => LocaleKeys.techBackendWindowAfternoon.tr(),
+        'evening' => LocaleKeys.techBackendWindowEvening.tr(),
+        _ => code,
+      };
+
   static String time(TechWorkOrderEntity order) {
     final dueAt = order.dueAt;
-    if (order.preferredWindow != null) return order.preferredWindow!;
+    if (order.preferredWindow case final window?) return windowLabel(window);
     return dueAt == null ? '' : clockOf(dueAt);
   }
 
@@ -1087,887 +1277,12 @@ abstract final class TechBackendTexts {
       );
 }
 
-class TechBlockedBody extends StatelessWidget {
-  const TechBlockedBody(
-      {super.key,
-      required this.reasons,
-      required this.initialPart,
-      this.onReasonChanged,
-      this.partController,
-      this.noteController});
-
-  final List<AppChoiceData> reasons;
-  final String initialPart;
-  final ValueChanged<int>? onReasonChanged;
-  final TextEditingController? partController;
-  final TextEditingController? noteController;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppChoiceList(choices: reasons, onChanged: onReasonChanged),
-          Gap.h12,
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppTextField(
-                  label: LocaleKeys.techBlockedPartLabel.tr(),
-                  icon: AppIcons.search,
-                  controller: partController,
-                  initialValue: initialPart,
-                  helper: LocaleKeys.techBlockedPartHelper.tr(),
-                ),
-                Gap.h16,
-                AppNoteField(
-                  label: LocaleKeys.techBlockedNote.tr(),
-                  hint: LocaleKeys.techBlockedNoteHint.tr(),
-                  controller: noteController,
-                  isOnCard: true,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class TechCleaningBody extends StatelessWidget {
-  const TechCleaningBody({
-    super.key,
-    required this.placeName,
-    required this.progressLine,
-    required this.items,
-    this.onItemDone,
-  });
-
-  final String placeName;
-  final String progressLine;
-  final List<TechCleaningItemEntity> items;
-  final ValueChanged<int>? onItemDone;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppSummaryCard(title: placeName, line: progressLine),
-          AppSectionHeader(title: LocaleKeys.techCleaningRemaining.tr()),
-          AppSpacedColumn(children: [
-            for (var index = 0; index < items.length; index++)
-              TechCleaningItemRowWidget(
-                item: items[index],
-                onDone: onItemDone == null ? null : () => onItemDone!(index),
-              ),
-          ]),
-        ],
-      ),
-    );
-  }
-}
-
-class TechCleaningItemRowWidget extends StatefulWidget {
-  const TechCleaningItemRowWidget({super.key, required this.item, this.onDone});
-
-  final TechCleaningItemEntity item;
-  final VoidCallback? onDone;
-
-  @override
-  State<TechCleaningItemRowWidget> createState() =>
-      _TechCleaningItemRowWidgetState();
-}
-
-class _TechCleaningItemRowWidgetState extends State<TechCleaningItemRowWidget> {
-  bool _isDone = false;
-
-  void _markDone() {
-    setState(() => _isDone = true);
-    widget.onDone?.call();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final item = widget.item;
-    return AppListRowCard(
-      leading: AppRoutePointMarker(
-        state: _isDone ? AppRoutePointState.done : AppRoutePointState.remaining,
-        number: item.number,
-        size: AppSizes.avatar,
-      ),
-      title: item.title,
-      subtitle: item.line,
-      showsChevron: false,
-      trailing: item.isPostponed
-          ? AppStatusChip(
-              icon: AppIcons.clock,
-              label: LocaleKeys.techCleaningPostponed.tr())
-          : _isDone
-              ? AppStatusChip(
-                  icon: AppIcons.check,
-                  label: LocaleKeys.techCleaningMarkDone.tr())
-              : AppSmallPillButton(
-                  label: LocaleKeys.techCleaningMarkDone.tr(),
-                  icon: AppIcons.check,
-                  onPressed: _markDone),
-    );
-  }
-}
-
-class TechDeliveryBody extends StatelessWidget {
-  const TechDeliveryBody({
-    super.key,
-    required this.title,
-    required this.line,
-    required this.facts,
-    required this.residentLetter,
-    required this.residentName,
-  });
-
-  final String title;
-  final String line;
-  final List<AppInfoLineData> facts;
-  final String residentLetter;
-  final String residentName;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AppStatusChip(
-                    icon: AppIcons.package,
-                    label: LocaleKeys.techDeliveryWaitingPickup.tr()),
-                Gap.h12,
-                Text(title, style: AppTextStyles.title.tint(palette.text)),
-                Gap.h8,
-                Text(line,
-                    style: AppTextStyles.body.tint(palette.textSecondary)),
-                Gap.h16,
-                AppInfoList(lines: facts),
-              ],
-            ),
-          ),
-          Gap.h12,
-          TechResidentRowWidget(letter: residentLetter, name: residentName),
-        ],
-      ),
-    );
-  }
-}
-
-class TechDoneBody extends StatelessWidget {
-  const TechDoneBody(
-      {super.key, required this.outcomes, this.onOutcomeChanged});
-
-  final List<AppChoiceData> outcomes;
-  final ValueChanged<int>? onOutcomeChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppChoiceList(choices: outcomes, onChanged: onOutcomeChanged),
-          Gap.h12,
-          AppCard(
-            child: AppNoteField(
-              label: LocaleKeys.techDoneNote.tr(),
-              hint: LocaleKeys.techDoneNoteHint.tr(),
-              isOnCard: true,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class TechFaultBody extends StatelessWidget {
-  const TechFaultBody(
-      {super.key,
-      required this.types,
-      required this.initialPlace,
-      this.onAddPhotoPressed,
-      this.onTypeChanged,
-      this.placeController,
-      this.descriptionController,
-      this.onUrgentChanged});
-
-  final List<String> types;
-  final String initialPlace;
-  final VoidCallback? onAddPhotoPressed;
-  final ValueChanged<int>? onTypeChanged;
-  final TextEditingController? placeController;
-  final TextEditingController? descriptionController;
-  final ValueChanged<bool>? onUrgentChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(LocaleKeys.techFaultType.tr(),
-                    style: AppTextStyles.label.tint(palette.textSecondary)),
-                Gap.h8,
-                AppSelectableChipWrap(
-                    labels: types, isOnCard: true, onSelected: onTypeChanged),
-                Gap.h16,
-                AppTextField(
-                  label: LocaleKeys.techFaultPlace.tr(),
-                  icon: AppIcons.mapPin,
-                  controller: placeController,
-                  initialValue: initialPlace,
-                  helper: LocaleKeys.techFaultPlaceHelper.tr(),
-                ),
-              ],
-            ),
-          ),
-          Gap.h12,
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppNoteField(
-                  label: LocaleKeys.techFaultWhatSeen.tr(),
-                  hint: LocaleKeys.techFaultWhatSeenHint.tr(),
-                  controller: descriptionController,
-                  isOnCard: true,
-                ),
-                Gap.h8,
-                AppSelectableToggleRow(
-                    title: LocaleKeys.techFaultUrgent.tr(),
-                    line: LocaleKeys.techFaultUrgentLine.tr(),
-                    onChanged: onUrgentChanged),
-              ],
-            ),
-          ),
-          Gap.h12,
-          AppListRowCard(
-            icon: AppIcons.camera,
-            title: LocaleKeys.techFaultAddPhoto.tr(),
-            subtitle: LocaleKeys.techFaultOptional.tr(),
-            onTap: onAddPhotoPressed ?? () {},
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class TechNoAnswerBody extends StatelessWidget {
-  const TechNoAnswerBody(
-      {super.key,
-      required this.title,
-      required this.line,
-      required this.reasons,
-      this.onPhotoPressed,
-      this.onReasonChanged});
-
-  final String title;
-  final String line;
-  final List<AppChoiceData> reasons;
-  final VoidCallback? onPhotoPressed;
-  final ValueChanged<int>? onReasonChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TechNoAnswerSummaryCardWidget(title: title, line: line),
-          Gap.h24,
-          Text(LocaleKeys.techNoAnswerWhatHappened.tr(),
-              style: AppTextStyles.label.tint(context.palette.textSecondary)),
-          Gap.h8,
-          AppChoiceList(choices: reasons, onChanged: onReasonChanged),
-          Gap.h12,
-          AppListRowCard(
-            icon: AppIcons.camera,
-            title: LocaleKeys.techNoAnswerDoorPhoto.tr(),
-            subtitle: LocaleKeys.techNoAnswerOptional.tr(),
-            onTap: onPhotoPressed ?? () {},
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class TechNoAnswerSummaryCardWidget extends StatelessWidget {
-  const TechNoAnswerSummaryCardWidget(
-      {super.key, required this.title, required this.line});
-
-  final String title;
-  final String line;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppStatusChip(
-              icon: AppIcons.phoneMissed,
-              label: LocaleKeys.techNoAnswerMissedCalls.tr()),
-          Gap.h12,
-          Text(title, style: AppTextStyles.section.tint(palette.text)),
-          Gap.h4,
-          Text(line,
-              style: AppTextStyles.secondary.tint(palette.textSecondary)),
-        ],
-      ),
-    );
-  }
-}
-
-class TechScheduleBody extends StatelessWidget {
-  const TechScheduleBody({
-    super.key,
-    required this.shiftLine,
-    required this.days,
-    required this.tasks,
-    this.onTaskPressed,
-    this.onDaySelected,
-    this.initialDayIndex = 0,
-  });
-
-  final String shiftLine;
-  final List<String> days;
-  final List<TechTaskEntity> tasks;
-  final ValueChanged<TechTaskEntity>? onTaskPressed;
-  final ValueChanged<int>? onDaySelected;
-  final int initialDayIndex;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(
-            title: LocaleKeys.techScheduleTitle.tr(), subtitle: shiftLine),
-        AppSelectableFilterChipRow(
-            labels: days,
-            initialIndex: initialDayIndex,
-            onSelected: onDaySelected),
-        Gap.h20,
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: AppSpacedColumn(
-            children: [
-              for (final task in tasks)
-                AppListRowCard(
-                  icon: task.icon,
-                  title: task.title,
-                  subtitle: task.line,
-                  trailing: AppRowTimeTrailing(time: task.time),
-                  onTap:
-                      onTaskPressed == null ? null : () => onTaskPressed!(task),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class TechResidentRowWidget extends StatelessWidget {
-  const TechResidentRowWidget(
-      {super.key,
-      required this.letter,
-      required this.name,
-      this.onCallPressed});
-
-  final String letter;
-  final String name;
-  final VoidCallback? onCallPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppListRowCard(
-      letter: letter,
-      title: name,
-      subtitle: LocaleKeys.techTaskResidentOwner.tr(),
-      trailing: AppSmallPillButton(
-        label: LocaleKeys.commonCall.tr(),
-        icon: AppIcons.phone,
-        onPressed: onCallPressed ?? () {},
-      ),
-    );
-  }
-}
-
-class TechTaskBody extends StatelessWidget {
-  const TechTaskBody({
-    super.key,
-    required this.reference,
-    required this.title,
-    required this.description,
-    required this.facts,
-    required this.residentLetter,
-    required this.residentName,
-    this.onCallPressed,
-    this.onPhotosPressed,
-  });
-
-  final String reference;
-  final String title;
-  final String description;
-  final List<AppInfoLineData> facts;
-  final String residentLetter;
-  final String residentName;
-  final VoidCallback? onCallPressed;
-  final VoidCallback? onPhotosPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppDetailCard(
-            chipIcon: AppIcons.wrench,
-            chipLabel: ltrIsolate(reference),
-            title: title,
-            description: description,
-            facts: facts,
-          ),
-          Gap.h12,
-          TechResidentRowWidget(
-              letter: residentLetter,
-              name: residentName,
-              onCallPressed: onCallPressed),
-          Gap.h8,
-          AppListRowCard(
-            icon: AppIcons.images,
-            title: LocaleKeys.techTaskPhotosFromResident.tr(),
-            subtitle: LocaleKeys.techTaskTapToView.tr(),
-            onTap: onPhotosPressed ?? () {},
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class TechTaskStartSheetWidget extends StatelessWidget {
-  const TechTaskStartSheetWidget({
-    super.key,
-    required this.placeName,
-    required this.accessOptions,
-    this.onAddPhotoPressed,
-    this.onStartPressed,
-    this.onResidentAbsentPressed,
-    this.onAccessChanged,
-  });
-
-  final String placeName;
-  final List<AppChoiceData> accessOptions;
-  final VoidCallback? onAddPhotoPressed;
-  final VoidCallback? onStartPressed;
-  final VoidCallback? onResidentAbsentPressed;
-  final ValueChanged<int>? onAccessChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(LocaleKeys.techTaskStartTitle.tr(),
-            style: AppTextStyles.section.tint(palette.text)),
-        Gap.h4,
-        Text(placeName,
-            style: AppTextStyles.secondary.tint(palette.textSecondary)),
-        Gap.h16,
-        AppChoiceList(
-            choices: accessOptions, isOnCard: true, onChanged: onAccessChanged),
-        Gap.h12,
-        AppSheetActionRow(
-            icon: AppIcons.camera,
-            label: LocaleKeys.techTaskAddPhoto.tr(),
-            onTap: onAddPhotoPressed ?? () {}),
-        Gap.h16,
-        AppPrimaryButton(
-            label: LocaleKeys.techTaskStartWork.tr(),
-            icon: AppIcons.play,
-            onPressed: onStartPressed),
-        Gap.h8,
-        Center(
-          child: AppTextLink(
-              label: LocaleKeys.techTaskResidentAbsent.tr(),
-              onPressed: onResidentAbsentPressed ?? () {}),
-        ),
-      ],
-    );
-  }
-}
-
-class TechTasksAvailabilitySheetWidget extends StatelessWidget {
-  const TechTasksAvailabilitySheetWidget({
-    super.key,
-    required this.reasons,
-    required this.line,
-    this.onReasonChanged,
-    this.onStopPressed,
-    this.onCancelPressed,
-  });
-
-  final List<AppChoiceData> reasons;
-  final String line;
-  final ValueChanged<int>? onReasonChanged;
-  final VoidCallback? onStopPressed;
-  final VoidCallback? onCancelPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(LocaleKeys.techAvailabilityTitle.tr(),
-            style: AppTextStyles.section.tint(palette.text)),
-        Gap.h4,
-        Text(line, style: AppTextStyles.secondary.tint(palette.textSecondary)),
-        Gap.h16,
-        AppChoiceList(
-          choices: reasons,
-          isOnCard: true,
-          onChanged: onReasonChanged,
-        ),
-        Gap.h20,
-        AppPrimaryButton(
-            label: LocaleKeys.techAvailabilityStop.tr(),
-            icon: AppIcons.pause,
-            onPressed: onStopPressed),
-        Gap.h8,
-        AppSecondaryButton(
-            label: LocaleKeys.commonCancel.tr(),
-            isOnCard: true,
-            onPressed: onCancelPressed),
-      ],
-    );
-  }
-}
-
-class TechTasksBody extends StatelessWidget {
-  const TechTasksBody({
-    super.key,
-    required this.staffName,
-    required this.postLine,
-    required this.todayCount,
-    required this.doneCount,
-    this.currentTask,
-    required this.laterTasks,
-    this.onAvailabilityPressed,
-    this.onTaskPressed,
-    this.onTodayLongPressed,
-    this.onDoneLongPressed,
-    this.onReportFaultPressed,
-  });
-
-  final String staffName;
-  final String postLine;
-  final int todayCount;
-  final int doneCount;
-
-  /// Hidden when there is no task to do now.
-  final TechTaskEntity? currentTask;
-  final List<TechTaskEntity> laterTasks;
-  final VoidCallback? onAvailabilityPressed;
-  final ValueChanged<TechTaskEntity>? onTaskPressed;
-  final VoidCallback? onTodayLongPressed;
-  final VoidCallback? onDoneLongPressed;
-  final VoidCallback? onReportFaultPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TechTasksTopSheetWidget(
-          staffName: staffName,
-          postLine: postLine,
-          todayCount: todayCount,
-          doneCount: doneCount,
-          onAvailabilityPressed: onAvailabilityPressed,
-          onTodayLongPressed: onTodayLongPressed,
-          onDoneLongPressed: onDoneLongPressed,
-        ),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (currentTask case final task?) ...[
-                AppSectionHeader(title: LocaleKeys.techHomeCurrentTask.tr()),
-                AppActionCard(
-                  chipIcon: AppIcons.footprints,
-                  chipLabel: task.time,
-                  title: task.title,
-                  line: task.line,
-                  buttonLabel: LocaleKeys.techHomeOpenTask.tr(),
-                  onPressed:
-                      onTaskPressed == null ? null : () => onTaskPressed!(task),
-                ),
-              ],
-              AppSectionHeader(title: LocaleKeys.techHomeRestOfDay.tr()),
-              TechTasksLaterListWidget(
-                  tasks: laterTasks, onTaskPressed: onTaskPressed),
-              Gap.h12,
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: AppShortcutChip(
-                  icon: AppIcons.triangleAlert,
-                  label: LocaleKeys.techFaultTitle.tr(),
-                  onTap: onReportFaultPressed,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class TechTasksLaterListWidget extends StatelessWidget {
-  const TechTasksLaterListWidget(
-      {super.key, required this.tasks, this.onTaskPressed});
-
-  final List<TechTaskEntity> tasks;
-  final ValueChanged<TechTaskEntity>? onTaskPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppSpacedColumn(
-      children: [
-        for (final task in tasks)
-          AppListRowCard(
-            icon: task.icon,
-            title: task.title,
-            subtitle: task.line,
-            trailing: AppRowTimeTrailing(time: task.time),
-            onTap: onTaskPressed == null ? null : () => onTaskPressed!(task),
-          ),
-      ],
-    );
-  }
-}
-
-class TechTasksTopSheetWidget extends StatelessWidget {
-  const TechTasksTopSheetWidget({
-    super.key,
-    required this.staffName,
-    required this.postLine,
-    required this.todayCount,
-    required this.doneCount,
-    this.onAvailabilityPressed,
-    this.onTodayLongPressed,
-    this.onDoneLongPressed,
-  });
-
-  final String staffName;
-  final String postLine;
-  final int todayCount;
-  final int doneCount;
-  final VoidCallback? onAvailabilityPressed;
-  final VoidCallback? onTodayLongPressed;
-  final VoidCallback? onDoneLongPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppTopSheet(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppHomeHeader(
-            letter: firstLetter(staffName),
-            greeting: LocaleKeys.commonGoodMorning
-                .tr(namedArgs: {'name': staffName.split(' ').first}),
-            line: postLine,
-            trailingAction: AppDotPillButton(
-              label: LocaleKeys.techHomeAvailable.tr(),
-              onPressed: onAvailabilityPressed,
-            ),
-          ),
-          Gap.h24,
-          AppLimeTilePair(
-            startTile: GestureDetector(
-              onLongPress: onTodayLongPressed,
-              child: AppLimeTile(
-                  number: '$todayCount',
-                  label: LocaleKeys.techHomeTodayTasks.tr()),
-            ),
-            endTile: GestureDetector(
-              onLongPress: onDoneLongPressed,
-              child: AppLimeTile(
-                  number: '$doneCount', label: LocaleKeys.techHomeDone.tr()),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class TechWorkingBody extends StatelessWidget {
-  const TechWorkingBody({
-    super.key,
-    required this.workingSince,
-    required this.title,
-    required this.description,
-    required this.facts,
-    required this.residentLetter,
-    required this.residentName,
-    this.onCallPressed,
-  });
-
-  final String workingSince;
-  final String title;
-  final String description;
-  final List<AppInfoLineData> facts;
-  final String residentLetter;
-  final String residentName;
-  final VoidCallback? onCallPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppDetailCard(
-            chipIcon: AppIcons.timer,
-            chipLabel: workingSince,
-            title: title,
-            description: description,
-            facts: facts,
-          ),
-          Gap.h12,
-          TechResidentRowWidget(
-              letter: residentLetter,
-              name: residentName,
-              onCallPressed: onCallPressed),
-        ],
-      ),
-    );
-  }
-}
-
-class TechWorkingPartSheetWidget extends StatelessWidget {
-  const TechWorkingPartSheetWidget({
-    super.key,
-    required this.initialPart,
-    required this.options,
-    this.onPausePressed,
-    this.onCancelPressed,
-    this.partController,
-    this.onBringerChanged,
-  });
-
-  final String initialPart;
-  final List<AppChoiceData> options;
-  final VoidCallback? onPausePressed;
-  final VoidCallback? onCancelPressed;
-  final TextEditingController? partController;
-  final ValueChanged<int>? onBringerChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(LocaleKeys.techTaskWaitingPart.tr(),
-            style: AppTextStyles.section.tint(palette.text)),
-        Gap.h4,
-        Text(LocaleKeys.techTaskWaitingLine.tr(),
-            style: AppTextStyles.secondary.tint(palette.textSecondary)),
-        Gap.h16,
-        AppTextField(
-            label: LocaleKeys.techTaskPartLabel.tr(),
-            icon: AppIcons.wrench,
-            controller: partController,
-            initialValue: initialPart),
-        Gap.h16,
-        Text(LocaleKeys.techTaskWhoBrings.tr(),
-            style: AppTextStyles.label.tint(palette.textSecondary)),
-        Gap.h8,
-        AppChoiceList(
-            choices: options, isOnCard: true, onChanged: onBringerChanged),
-        Gap.h20,
-        AppPrimaryButton(
-            label: LocaleKeys.techTaskPause.tr(),
-            icon: AppIcons.circlePause,
-            onPressed: onPausePressed),
-        Gap.h8,
-        AppSecondaryButton(
-            label: LocaleKeys.commonCancel.tr(),
-            isOnCard: true,
-            onPressed: onCancelPressed),
-      ],
-    );
-  }
-}
-
-/// «لم تُحل المشكلة» with a backend: `wo_finish(false)` with a note made
-/// of the reason, the part and the technician's words. The order goes to
-/// the maintenance planner.
-class StaffTechBlockedScreen extends StatefulWidget {
+class StaffTechBlockedScreen extends StatelessWidget {
   const StaffTechBlockedScreen({super.key, required this.taskId});
 
   final String taskId;
 
-  @override
-  State<StaffTechBlockedScreen> createState() => _StaffTechBlockedScreenState();
-}
-
-class _StaffTechBlockedScreenState extends State<StaffTechBlockedScreen> {
-  final TextEditingController _partController = TextEditingController();
-  final TextEditingController _noteController = TextEditingController();
-  int _reasonIndex = 0;
-
-  @override
-  void dispose() {
-    _partController.dispose();
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  List<AppChoiceData> get _reasons => [
+  static List<AppChoiceData> _reasons() => [
         AppChoiceData(
           icon: AppIcons.packageX,
           title: LocaleKeys.techBlockedPartMissing.tr(),
@@ -1988,100 +1303,79 @@ class _StaffTechBlockedScreenState extends State<StaffTechBlockedScreen> {
   @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.techBlockedTitle.tr());
-    final reasons = _reasons;
+    final reasons = _reasons();
     return AppLoadView<TechWorkOrderEntity>(
-      load: () => serviceLocator<GetTechTask>()(widget.taskId),
+      load: () => serviceLocator<GetTechTask>()(taskId),
       backRow: backRow,
-      builder: (context, order, reload) => AppBackendAction(
-        builder: (context, isBusy, send) => AppScaffold(
-          backRow: backRow,
-          body: TechBlockedBody(
-            reasons: reasons,
-            initialPart: '',
-            onReasonChanged: (index) => _reasonIndex = index,
-            partController: _partController,
-            noteController: _noteController,
-          ),
-          pinned: AppPinnedActions(
-            explanation: LocaleKeys.techBlockedHint.tr(),
-            primary: AppPrimaryButton(
-              label: LocaleKeys.techBlockedSend.tr(),
-              icon: AppIcons.send,
-              isLoading: isBusy,
-              onPressed: () {
-                final note = [
-                  reasons[_reasonIndex].title,
-                  _partController.text.trim(),
-                  _noteController.text.trim(),
-                ].where((part) => part.isNotEmpty).join(' — ');
-                send(
-                  () => serviceLocator<FinishWorkOrder>()(
-                    FinishWorkOrderParams(
-                      id: order.id,
-                      solved: false,
-                      note: note,
-                      version: order.version,
-                    ),
+      builder: (context, order, reload) => BlocProvider(
+        create: (_) => TechNoteFormCubit(),
+        child: Builder(
+          builder: (context) {
+            final form = context.read<TechNoteFormCubit>();
+            return AppBackendAction(
+              builder: (context, isBusy, send) => AppScaffold(
+                backRow: backRow,
+                body: TechBlockedBody(
+                  reasons: reasons,
+                  initialPart: '',
+                  onReasonChanged: form.select,
+                  partController: form.partController,
+                  noteController: form.noteController,
+                ),
+                pinned: AppPinnedActions(
+                  explanation: LocaleKeys.techBlockedHint.tr(),
+                  primary: AppPrimaryButton(
+                    label: LocaleKeys.techBlockedSend.tr(),
+                    icon: AppIcons.send,
+                    isLoading: isBusy,
+                    onPressed: () {
+                      final note = [
+                        reasons[form.state].title,
+                        form.partController.text.trim(),
+                        form.noteController.text.trim(),
+                      ].where((part) => part.isNotEmpty).join(' — ');
+                      send(
+                        () => serviceLocator<FinishWorkOrder>()(
+                          FinishWorkOrderParams(
+                            id: order.id,
+                            solved: false,
+                            note: note,
+                            version: order.version,
+                          ),
+                        ),
+                        onSuccess: (_) {
+                          context.showAppMessage(
+                              LocaleKeys.techBackendSentToPlanner.tr());
+                          serviceLocator<TechRefreshCubit>().tasksChanged();
+                          context.go(TechRoutes.tasks);
+                        },
+                      );
+                    },
                   ),
-                  onSuccess: (_) {
-                    context.showAppMessage(
-                        LocaleKeys.techBackendSentToPlanner.tr());
-                    context.go(TechRoutes.tasks);
-                  },
-                );
-              },
-            ),
-          ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
   }
 }
 
-class StaffTechCleaningScreen extends StatefulWidget {
+class StaffTechCleaningScreen extends StatelessWidget {
   const StaffTechCleaningScreen({super.key, required this.taskId});
 
   final String taskId;
 
   @override
-  State<StaffTechCleaningScreen> createState() =>
-      _StaffTechCleaningScreenState();
-}
-
-class _StaffTechCleaningScreenState extends State<StaffTechCleaningScreen> {
-  final Set<int> _doneIndexes = {};
-
-  List<TechCleaningItemEntity> get _items => [
-        TechCleaningItemEntity(
-          number: 1,
-          title: LocaleKeys.techSampleC9.tr(),
-          line: LocaleKeys.techSampleC9Line.tr(),
-        ),
-        TechCleaningItemEntity(
-          number: 2,
-          title: LocaleKeys.techSampleC10.tr(),
-          line: LocaleKeys.techSampleC10Line.tr(),
-        ),
-        TechCleaningItemEntity(
-          number: 3,
-          title: LocaleKeys.techSampleC11.tr(),
-          line: LocaleKeys.techSampleC11Line.tr(),
-        ),
-        TechCleaningItemEntity(
-          number: 4,
-          title: LocaleKeys.techSampleC12.tr(),
-          line: LocaleKeys.techSampleC12Line.tr(),
-        ),
-      ];
-
-  @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.techCleaningTitle.tr());
     return AppLoadView<TechWorkOrderEntity>(
-      load: () => serviceLocator<GetTechTask>()(widget.taskId),
+      load: () => serviceLocator<GetTechTask>()(taskId),
       backRow: backRow,
       builder: (context, order, reload) {
-        final items = _items;
+        final items = order.cleaningItems;
+        final doneCount = items.where((item) => item.isDone).length;
         final dueTime =
             order.dueAt == null ? '' : formatClock(clockOf(order.dueAt!));
         return AppBackendAction(
@@ -2093,7 +1387,7 @@ class _StaffTechCleaningScreenState extends State<StaffTechCleaningScreen> {
                   LocaleKeys.techCleaningTitle.tr(),
               progressLine: LocaleKeys.techCleaningProgress.tr(
                 namedArgs: {
-                  'done': ltrIsolate('${_doneIndexes.length}'),
+                  'done': ltrIsolate('$doneCount'),
                   'total': ltrIsolate('${items.length}'),
                   'time': dueTime,
                 },
@@ -2103,11 +1397,11 @@ class _StaffTechCleaningScreenState extends State<StaffTechCleaningScreen> {
                 () => serviceLocator<SetCleaningItem>()(
                   SetCleaningItemParams(
                     workOrderId: order.id,
-                    itemIndex: index,
+                    itemIndex: items[index].index ?? index,
                     state: 'done',
                   ),
                 ),
-                onSuccess: (_) => setState(() => _doneIndexes.add(index)),
+                onSuccess: (_) => reload(),
               ),
             ),
             pinned: AppPinnedActions(
@@ -2126,6 +1420,7 @@ class _StaffTechCleaningScreenState extends State<StaffTechCleaningScreen> {
                   onSuccess: (_) {
                     context.showAppMessage(
                         LocaleKeys.techBackendCleaningFinished.tr());
+                    serviceLocator<TechRefreshCubit>().tasksChanged();
                     context.go(TechRoutes.tasks);
                   },
                 ),
@@ -2138,292 +1433,273 @@ class _StaffTechCleaningScreenState extends State<StaffTechCleaningScreen> {
   }
 }
 
-class StaffTechDeliveryScreen extends StatefulWidget {
+class StaffTechDeliveryScreen extends StatelessWidget {
   const StaffTechDeliveryScreen({super.key, required this.taskId});
 
   final String taskId;
 
   @override
-  State<StaffTechDeliveryScreen> createState() =>
-      _StaffTechDeliveryScreenState();
-}
-
-class _StaffTechDeliveryScreenState extends State<StaffTechDeliveryScreen> {
-  bool _pickedUp = false;
-
-  ResultFuture<(TechWorkOrderEntity, List<DeskParcelRowEntity>)> _load() async {
-    final taskResult = await serviceLocator<GetTechTask>()(widget.taskId);
-    final parcelsResult = await StaffCompound.run(
-      (compoundId) => serviceLocator<GetParcels>()(
-        GetParcelsParams(
-          compoundId: compoundId,
-          status: DeskParcelStatus.onTheWay,
+  Widget build(BuildContext context) {
+    final backRow = AppBackRow(title: LocaleKeys.techDeliveryTitle.tr());
+    return AppLoadView<TechWorkOrderEntity>(
+      load: () => serviceLocator<GetTechTask>()(taskId),
+      backRow: backRow,
+      builder: (context, order, reload) => BlocProvider(
+        create: (_) => TechDeliveryCubit(
+          isPickedUp: order.parcelId == null || order.parcelStatus != 'waiting',
+        ),
+        child: BlocBuilder<TechDeliveryCubit, bool>(
+          builder: (context, isPickedUp) {
+            final parcelId = order.parcelId;
+            final residentName = order.residentName ??
+                order.unitName ??
+                LocaleKeys.techDeliveryTitle.tr();
+            final destination = order.unitName ??
+                order.place ??
+                LocaleKeys.techDeliveryTitle.tr();
+            return AppBackendAction(
+              builder: (context, isBusy, send) => AppScaffold(
+                backRow: backRow,
+                body: TechDeliveryBody(
+                  title: LocaleKeys.techDeliveryParcelFor
+                      .tr(namedArgs: {'name': residentName}),
+                  line: order.description ?? order.title ?? '',
+                  facts: [
+                    AppInfoLineData(
+                      icon: AppIcons.inbox,
+                      label: LocaleKeys.techDeliveryFrom.tr(),
+                      value: LocaleKeys.rolesDeskPost.tr(),
+                    ),
+                    AppInfoLineData(
+                      icon: AppIcons.house,
+                      label: LocaleKeys.techDeliveryTo.tr(),
+                      value: destination,
+                    ),
+                  ],
+                  residentLetter: firstLetter(residentName),
+                  residentName: residentName,
+                  onCallPressed: () =>
+                      callContact(context, order.residentPhone),
+                ),
+                pinned: AppPinnedActions(
+                  explanation: LocaleKeys.techDeliveryHint
+                      .tr(namedArgs: {'name': residentName}),
+                  primary: AppPrimaryButton(
+                    label: isPickedUp
+                        ? LocaleKeys.techBackendDeliverDone.tr()
+                        : LocaleKeys.techDeliveryPickedUp.tr(),
+                    icon: isPickedUp ? AppIcons.check : AppIcons.packageCheck,
+                    isLoading: isBusy,
+                    onPressed: () {
+                      if (!isPickedUp && parcelId != null) {
+                        send(
+                          () => serviceLocator<MarkParcelPickedUp>()(parcelId),
+                          onSuccess: (_) {
+                            context.read<TechDeliveryCubit>().pickedUp();
+                            context.showAppMessage(
+                                LocaleKeys.techBackendParcelPickedUp.tr());
+                          },
+                        );
+                        return;
+                      }
+                      send(
+                        () => serviceLocator<FinishWorkOrder>()(
+                          FinishWorkOrderParams(
+                            id: order.id,
+                            solved: true,
+                            note: '',
+                            version: order.version,
+                          ),
+                        ),
+                        onSuccess: (_) {
+                          context.showAppMessage(
+                              LocaleKeys.techBackendDeliverDone.tr());
+                          serviceLocator<TechRefreshCubit>().tasksChanged();
+                          context.go(TechRoutes.tasks);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
-    return taskResult.map(
-      (order) => (order, parcelsResult.getOrElse((_) => const [])),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final backRow = AppBackRow(title: LocaleKeys.techDeliveryTitle.tr());
-    return AppLoadView<(TechWorkOrderEntity, List<DeskParcelRowEntity>)>(
-      load: _load,
-      backRow: backRow,
-      builder: (context, data, reload) {
-        final (order, parcels) = data;
-        final parcel = parcels.firstOrNull;
-        final residentName = order.residentName ??
-            order.unitName ??
-            LocaleKeys.techDeliveryTitle.tr();
-        final destination =
-            order.unitName ?? order.place ?? LocaleKeys.techDeliveryTitle.tr();
-        return AppBackendAction(
-          builder: (context, isBusy, send) => AppScaffold(
-            backRow: backRow,
-            body: TechDeliveryBody(
-              title: LocaleKeys.techDeliveryParcelFor
-                  .tr(namedArgs: {'name': residentName}),
-              line: order.description ?? order.title ?? '',
-              facts: [
-                AppInfoLineData(
-                  icon: AppIcons.inbox,
-                  label: LocaleKeys.techDeliveryFrom.tr(),
-                  value: LocaleKeys.rolesDeskPost.tr(),
-                ),
-                AppInfoLineData(
-                  icon: AppIcons.house,
-                  label: LocaleKeys.techDeliveryTo.tr(),
-                  value: destination,
-                ),
-              ],
-              residentLetter: firstLetter(residentName),
-              residentName: residentName,
-            ),
-            pinned: AppPinnedActions(
-              explanation: LocaleKeys.techDeliveryHint
-                  .tr(namedArgs: {'name': residentName}),
-              secondary: parcel != null && !_pickedUp
-                  ? AppSecondaryButton(
-                      label: LocaleKeys.techDeliveryPickedUp.tr(),
-                      icon: AppIcons.packageCheck,
-                      onPressed: isBusy
-                          ? null
-                          : () => send(
-                                () => serviceLocator<MarkParcelPickedUp>()(
-                                    parcel.id),
-                                onSuccess: (_) {
-                                  setState(() => _pickedUp = true);
-                                  context.showAppMessage(LocaleKeys
-                                      .techBackendParcelPickedUp
-                                      .tr());
-                                },
-                              ),
-                    )
-                  : null,
-              primary: AppPrimaryButton(
-                label: _pickedUp || parcel == null
-                    ? LocaleKeys.techBackendDeliverDone.tr()
-                    : LocaleKeys.techDeliveryPickedUp.tr(),
-                icon: AppIcons.check,
-                isLoading: isBusy,
-                onPressed: () {
-                  if (!_pickedUp && parcel != null) {
-                    send(
-                      () => serviceLocator<MarkParcelPickedUp>()(parcel.id),
-                      onSuccess: (_) {
-                        setState(() => _pickedUp = true);
-                        context.showAppMessage(
-                            LocaleKeys.techBackendParcelPickedUp.tr());
-                      },
-                    );
-                    return;
-                  }
-                  send(
-                    () => serviceLocator<FinishWorkOrder>()(
-                      FinishWorkOrderParams(
-                        id: order.id,
-                        solved: true,
-                        note: '',
-                        version: order.version,
-                      ),
-                    ),
-                    onSuccess: (_) {
-                      context.showAppMessage(
-                          LocaleKeys.techBackendDeliverDone.tr());
-                      context.go(TechRoutes.tasks);
-                    },
-                  );
-                },
-              ),
-            ),
-          ),
-        );
-      },
-    );
   }
 }
 
-/// «الإبلاغ عن عطل» with a backend: `report_fault` becomes a work order
-/// for the right trade.
-class StaffTechFaultScreen extends StatefulWidget {
+class StaffTechFaultScreen extends StatelessWidget {
   const StaffTechFaultScreen({super.key});
 
   @override
-  State<StaffTechFaultScreen> createState() => _StaffTechFaultScreenState();
-}
-
-class _StaffTechFaultScreenState extends State<StaffTechFaultScreen> {
-  final TextEditingController _placeController = TextEditingController();
-  final TextEditingController _descriptionController = TextEditingController();
-  int _typeIndex = 0;
-  bool _isUrgent = false;
-
-  @override
-  void dispose() {
-    _placeController.dispose();
-    _descriptionController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return AppBackendAction(
-      builder: (context, isBusy, send) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.techFaultTitle.tr()),
-        body: TechFaultBody(
-          types: [
-            LocaleKeys.techFaultPipes.tr(),
-            LocaleKeys.techFaultElectricity.tr(),
-            LocaleKeys.techFaultDamage.tr(),
-          ],
-          initialPlace: '',
-          onTypeChanged: (index) => _typeIndex = index,
-          placeController: _placeController,
-          descriptionController: _descriptionController,
-          onUrgentChanged: (value) => _isUrgent = value,
-        ),
-        pinned: AppPinnedActions(
-          explanation: LocaleKeys.techFaultHint.tr(),
-          primary: AppPrimaryButton(
-            label: LocaleKeys.techFaultSend.tr(),
-            icon: AppIcons.send,
-            isLoading: isBusy,
-            onPressed: () {
-              final place = _placeController.text.trim();
-              final description = _descriptionController.text.trim();
-              if (place.isEmpty || description.isEmpty) {
-                context.showAppMessage(LocaleKeys.techBackendTypeFault.tr());
-                return;
-              }
-              send(
-                () => StaffCompound.run(
-                  (compoundId) => serviceLocator<ReportFault>()(
-                    ReportFaultParams(
-                      compoundId: compoundId,
-                      trade: TechBackendTexts.faultTrades[_typeIndex],
-                      place: place,
-                      description: description,
-                      urgent: _isUrgent,
-                    ),
-                  ),
-                ),
-                onSuccess: (_) {
-                  context.showAppMessage(LocaleKeys.techBackendFaultSent.tr());
-                  context.pop();
+    return BlocProvider(
+      create: (_) => TechFaultCubit(),
+      child: BlocBuilder<TechFaultCubit, TechFaultState>(
+        builder: (context, form) {
+          final cubit = context.read<TechFaultCubit>();
+          return AppBackendAction(
+            builder: (context, isBusy, send) => AppScaffold(
+              backRow: AppBackRow(title: LocaleKeys.techFaultTitle.tr()),
+              body: TechFaultBody(
+                types: [
+                  LocaleKeys.techFaultPipes.tr(),
+                  LocaleKeys.techFaultElectricity.tr(),
+                  LocaleKeys.techFaultDamage.tr(),
+                ],
+                initialPlace: '',
+                onTypeChanged: cubit.selectType,
+                placeController: cubit.placeController,
+                onPlacePressed: () async {
+                  final picked =
+                      await chooseLocation(context, initial: form.location);
+                  if (picked != null) cubit.setLocation(picked);
                 },
-              );
-            },
-          ),
-        ),
+                descriptionController: cubit.descriptionController,
+                onUrgentChanged: cubit.setUrgent,
+                photoAttached: form.photo != null,
+                onAddPhotoPressed: () async {
+                  final photo = await attachPhoto(context);
+                  if (photo != null) cubit.setPhoto(photo);
+                },
+              ),
+              pinned: AppPinnedActions(
+                explanation: LocaleKeys.techFaultHint.tr(),
+                primary: AppPrimaryButton(
+                  label: LocaleKeys.techFaultSend.tr(),
+                  icon: AppIcons.send,
+                  isLoading: isBusy,
+                  onPressed: () {
+                    final place = cubit.placeController.text.trim();
+                    final description =
+                        cubit.descriptionController.text.trim();
+                    if (place.isEmpty || description.isEmpty) {
+                      context
+                          .showAppMessage(LocaleKeys.techBackendTypeFault.tr());
+                      return;
+                    }
+                    send(
+                      () => StaffCompound.run(
+                        (compoundId) => serviceLocator<ReportFault>()(
+                          ReportFaultParams(
+                            compoundId: compoundId,
+                            trade: TechBackendTexts.faultTrades[form.typeIndex],
+                            place: place,
+                            description: description,
+                            urgent: form.isUrgent,
+                            photo: form.photo,
+                            latitude: form.location?.latitude,
+                            longitude: form.location?.longitude,
+                          ),
+                        ),
+                      ),
+                      onSuccess: (_) {
+                        context.showAppMessage(
+                            LocaleKeys.techBackendFaultSent.tr());
+                        context.pop();
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 }
 
-/// «الساكن غير موجود» with a backend: `wo_resident_absent` with one of the
-/// three reasons; the order goes to the planner.
-class StaffTechNoAnswerScreen extends StatefulWidget {
+class StaffTechNoAnswerScreen extends StatelessWidget {
   const StaffTechNoAnswerScreen({super.key, required this.taskId});
 
   final String taskId;
 
-  @override
-  State<StaffTechNoAnswerScreen> createState() =>
-      _StaffTechNoAnswerScreenState();
-}
-
-class _StaffTechNoAnswerScreenState extends State<StaffTechNoAnswerScreen> {
   static const List<String> _reasonCodes = [
     'nobody_there',
     'asked_to_postpone',
     'door_locked',
   ];
 
-  int _reasonIndex = 0;
-
   @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.techNoAnswerTitle.tr());
     return AppLoadView<TechWorkOrderEntity>(
-      load: () => serviceLocator<GetTechTask>()(widget.taskId),
+      load: () => serviceLocator<GetTechTask>()(taskId),
       backRow: backRow,
-      builder: (context, order, reload) {
-        final residentName =
-            order.residentName ?? LocaleKeys.techBackendResident.tr();
-        return AppBackendAction(
-          builder: (context, isBusy, send) => AppScaffold(
-            backRow: backRow,
-            body: TechNoAnswerBody(
-              title: LocaleKeys.techNoAnswerCantEnter
-                  .tr(namedArgs: {'unit': order.unitName ?? order.place ?? ''}),
-              line: LocaleKeys.techNoAnswerCalledLine
-                  .tr(namedArgs: {'name': residentName}),
-              reasons: [
-                AppChoiceData(
-                    icon: AppIcons.userX,
-                    title: LocaleKeys.techNoAnswerNobody.tr(),
-                    line: LocaleKeys.techNoAnswerNobodyLine.tr()),
-                AppChoiceData(
-                  icon: AppIcons.calendarClock,
-                  title: LocaleKeys.techNoAnswerPostpone.tr(),
-                  line: LocaleKeys.techNoAnswerPostponeLine.tr(),
-                ),
-                AppChoiceData(
-                    icon: AppIcons.lock,
-                    title: LocaleKeys.techNoAnswerLocked.tr(),
-                    line: LocaleKeys.techNoAnswerLockedLine.tr()),
-              ],
-              onReasonChanged: (index) => _reasonIndex = index,
-            ),
-            pinned: AppPinnedActions(
-              explanation: LocaleKeys.techNoAnswerHint
-                  .tr(namedArgs: {'name': residentName}),
-              primary: AppPrimaryButton(
-                label: LocaleKeys.techNoAnswerLog.tr(),
-                icon: AppIcons.calendarCheck,
-                isLoading: isBusy,
-                onPressed: () => send(
-                  () => serviceLocator<MarkWorkOrderResidentAbsent>()(
-                    MarkWorkOrderResidentAbsentParams(
-                      id: order.id,
-                      reason: _reasonCodes[_reasonIndex],
-                      version: order.version,
+      builder: (context, order, reload) => BlocProvider(
+        create: (_) => TechNoAnswerCubit(),
+        child: BlocBuilder<TechNoAnswerCubit, TechNoAnswerState>(
+          builder: (context, form) {
+            final cubit = context.read<TechNoAnswerCubit>();
+            final residentName =
+                order.residentName ?? LocaleKeys.techBackendResident.tr();
+            return AppBackendAction(
+              builder: (context, isBusy, send) => AppScaffold(
+                backRow: backRow,
+                body: TechNoAnswerBody(
+                  title: LocaleKeys.techNoAnswerCantEnter.tr(
+                      namedArgs: {'unit': order.unitName ?? order.place ?? ''}),
+                  line: LocaleKeys.techNoAnswerCalledLine
+                      .tr(namedArgs: {'name': residentName}),
+                  reasons: [
+                    AppChoiceData(
+                        icon: AppIcons.userX,
+                        title: LocaleKeys.techNoAnswerNobody.tr(),
+                        line: LocaleKeys.techNoAnswerNobodyLine.tr()),
+                    AppChoiceData(
+                      icon: AppIcons.calendarClock,
+                      title: LocaleKeys.techNoAnswerPostpone.tr(),
+                      line: LocaleKeys.techNoAnswerPostponeLine.tr(),
                     ),
-                  ),
-                  onSuccess: (_) {
-                    context.showAppMessage(
-                        LocaleKeys.techBackendSentToPlanner.tr());
-                    context.go(TechRoutes.tasks);
+                    AppChoiceData(
+                        icon: AppIcons.lock,
+                        title: LocaleKeys.techNoAnswerLocked.tr(),
+                        line: LocaleKeys.techNoAnswerLockedLine.tr()),
+                  ],
+                  onReasonChanged: cubit.selectReason,
+                  photoAttached: form.photo != null,
+                  onPhotoPressed: () async {
+                    final photo = await attachPhoto(context);
+                    if (photo != null) cubit.setPhoto(photo);
                   },
                 ),
+                pinned: AppPinnedActions(
+                  explanation: LocaleKeys.techNoAnswerHint
+                      .tr(namedArgs: {'name': residentName}),
+                  primary: AppPrimaryButton(
+                    label: LocaleKeys.techNoAnswerLog.tr(),
+                    icon: AppIcons.calendarCheck,
+                    isLoading: isBusy,
+                    onPressed: () => send(
+                      () => StaffCompound.run(
+                        (compoundId) =>
+                            serviceLocator<MarkWorkOrderResidentAbsent>()(
+                          MarkWorkOrderResidentAbsentParams(
+                            id: order.id,
+                            compoundId: compoundId,
+                            reason: _reasonCodes[form.reasonIndex],
+                            version: order.version,
+                            doorPhoto: form.photo,
+                          ),
+                        ),
+                      ),
+                      onSuccess: (_) {
+                        context.showAppMessage(
+                            LocaleKeys.techBackendSentToPlanner.tr());
+                        serviceLocator<TechRefreshCubit>().tasksChanged();
+                        context.go(TechRoutes.tasks);
+                      },
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ),
     );
   }
 }
@@ -2441,9 +1717,11 @@ class StaffTechDoneScreen extends StatelessWidget {
     return AppLoadView<TechWorkOrderEntity>(
       load: () => serviceLocator<GetTechTask>()(taskId),
       backRow: backRow,
-      builder: (context, order, reload) => AppBackendAction(
-        builder: (context, isBusy, send) => AppIndexScope(
-          builder: (context, selectedIndex, onSelected) => AppScaffold(
+      builder: (context, order, reload) => BlocProvider(
+        create: (_) => TechNoteFormCubit(),
+        child: BlocBuilder<TechNoteFormCubit, int>(
+          builder: (context, selectedIndex) => AppBackendAction(
+          builder: (context, isBusy, send) => AppScaffold(
             backRow: backRow,
             body: TechDoneBody(
               outcomes: [
@@ -2456,7 +1734,9 @@ class StaffTechDoneScreen extends StatelessWidget {
                     title: LocaleKeys.techDoneNotSolved.tr(),
                     line: LocaleKeys.techDoneNotSolvedLine.tr()),
               ],
-              onOutcomeChanged: onSelected,
+              onOutcomeChanged: context.read<TechNoteFormCubit>().select,
+              noteController:
+                  context.read<TechNoteFormCubit>().noteController,
             ),
             pinned: AppPinnedActions(
               explanation: LocaleKeys.techDoneHint.tr(),
@@ -2474,13 +1754,17 @@ class StaffTechDoneScreen extends StatelessWidget {
                       FinishWorkOrderParams(
                         id: order.id,
                         solved: true,
-                        note: '',
+                        note: context
+                            .read<TechNoteFormCubit>()
+                            .noteController
+                            .text,
                         version: order.version,
                       ),
                     ),
                     onSuccess: (_) {
                       context
                           .showAppMessage(LocaleKeys.techBackendFinished.tr());
+                      serviceLocator<TechRefreshCubit>().tasksChanged();
                       context.go(TechRoutes.tasks);
                     },
                   );
@@ -2490,23 +1774,17 @@ class StaffTechDoneScreen extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
   }
 }
 
-/// «الجدول» with a backend: `my_tasks` of today and the next four days.
-class StaffTechScheduleScreen extends StatefulWidget {
+class StaffTechScheduleScreen extends StatelessWidget {
   const StaffTechScheduleScreen({super.key});
 
-  @override
-  State<StaffTechScheduleScreen> createState() =>
-      _StaffTechScheduleScreenState();
-}
+  static const int _dayCount = 5;
 
-class _StaffTechScheduleScreenState extends State<StaffTechScheduleScreen> {
-  int _dayIndex = 0;
-
-  DateTime _dayAt(int index) {
+  static DateTime _dayAt(int index) {
     final now = DateTime.now();
     return DateTime(now.year, now.month, now.day + index);
   }
@@ -2514,39 +1792,60 @@ class _StaffTechScheduleScreenState extends State<StaffTechScheduleScreen> {
   @override
   Widget build(BuildContext context) {
     final languageCode = context.locale.languageCode;
-    final days = [
-      for (var i = 0; i < 5; i++)
+    final dayNames = [
+      for (var i = 0; i < _dayCount; i++)
         i == 0
             ? LocaleKeys.commonToday.tr()
             : DateFormat('EEEE', languageCode).format(_dayAt(i)),
     ];
-    return AppLoadView<List<TechWorkOrderEntity>>(
-      key: ValueKey(_dayIndex),
-      load: () => serviceLocator<GetMyTasks>()(_dayAt(_dayIndex)),
+    return AppLoadView<List<List<TechWorkOrderEntity>>>(
+      load: () => loadAll([
+        for (var i = 0; i < _dayCount; i++)
+          serviceLocator<GetMyTasks>()(_dayAt(i)),
+      ]),
       hasTabBar: true,
-      builder: (context, orders, reload) => AppScaffold(
-        hasTabBar: true,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TechScheduleBody(
-              shiftLine: LocaleKeys.techScheduleSubtitle.tr(namedArgs: {
-                'range': days[_dayIndex],
-              }),
-              days: days,
-              tasks: [for (final order in orders) TechBackendTexts.row(order)],
-              onTaskPressed: (task) =>
-                  context.push(TechRoutes.scheduleTask(task.id)),
-              onDaySelected: (index) => setState(() => _dayIndex = index),
-              initialDayIndex: _dayIndex,
-            ),
-            if (orders.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.calendar,
-                title: LocaleKeys.techBackendNoTasks.tr(),
-                line: LocaleKeys.techBackendNoTasksLine.tr(),
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, days, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, dayIndex) {
+            final orders = days[dayIndex];
+            return BlocListener<TechRefreshCubit, int>(
+              bloc: serviceLocator<TechRefreshCubit>(),
+              listener: (_, __) => reload(),
+              child: AppScaffold(
+              hasTabBar: true,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TechScheduleBody(
+                    shiftLine: LocaleKeys.techScheduleSubtitle
+                        .tr(namedArgs: {'range': dayNames[dayIndex]}),
+                    days: [
+                      for (var i = 0; i < _dayCount; i++)
+                        '${dayNames[i]} ${ltrIsolate('${days[i].length}')}',
+                    ],
+                    tasks: [
+                      for (final order in orders) TechBackendTexts.row(order),
+                    ],
+                    onTaskPressed: (task) async {
+                      await context.push(TechRoutes.scheduleTask(task.id));
+                      await reload();
+                    },
+                    onDaySelected: context.read<SelectionCubit>().select,
+                    initialDayIndex: dayIndex,
+                  ),
+                  if (orders.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.calendar,
+                      title: LocaleKeys.techBackendNoTasks.tr(),
+                      line: LocaleKeys.techBackendNoTasksLine.tr(),
+                    ),
+                ],
               ),
-          ],
+            ),
+            );
+          },
         ),
       ),
     );
@@ -2606,6 +1905,15 @@ class StaffTechTaskScreen extends StatelessWidget {
               facts: factsOf(order),
               residentLetter: firstLetter(residentName),
               residentName: residentName,
+              onCallPressed: () => callContact(context, order.residentPhone),
+              photosLabel: order.photoPaths.isEmpty
+                  ? null
+                  : TechBackendTexts.photosLabel(order.photoPaths.length),
+              onPhotosPressed: () => openPhotoViewer(
+                context,
+                bucket: StorageFiles.maintenance,
+                paths: order.photoPaths,
+              ),
             ),
             pinned: AppPinnedActions(
               explanation: order.status.canStartGoing
@@ -2635,54 +1943,77 @@ class StaffTechTaskScreen extends StatelessWidget {
                     label: LocaleKeys.techTaskArrived.tr(),
                     icon: AppIcons.mapPin,
                     isLoading: isBusy,
-                    onPressed: () {
-                      var accessIndex = 0;
-                      showAppFloatingSheet<void>(
-                        context,
-                        builder: (sheetContext) => TechTaskStartSheetWidget(
-                          placeName: [order.unitName, order.place]
-                              .whereType<String>()
-                              .join('، '),
-                          accessOptions: [
-                            AppChoiceData(
-                              icon: AppIcons.doorOpen,
-                              title: LocaleKeys.techTaskResidentOpened.tr(),
-                              line: LocaleKeys.techTaskResidentHere
-                                  .tr(namedArgs: {'name': residentName}),
-                            ),
-                            AppChoiceData(
-                              icon: AppIcons.keyRound,
-                              title: LocaleKeys.techTaskKeyFromSecurity.tr(),
-                              line: LocaleKeys.techTaskKeyLine.tr(),
-                            ),
-                          ],
-                          onAccessChanged: (index) => accessIndex = index,
-                          onStartPressed: () {
-                            Navigator.pop(sheetContext);
-                            send(
-                              () => serviceLocator<StartWorkOrder>()(
-                                StartWorkOrderParams(
-                                  id: order.id,
-                                  entryMethod: _entryMethods[accessIndex],
-                                  version: order.version,
-                                ),
+                    onPressed: () => showAppFloatingSheet<void>(
+                      context,
+                      builder: (sheetContext) => BlocProvider(
+                        create: (_) => TechStartSheetCubit(),
+                        child: BlocBuilder<TechStartSheetCubit,
+                            TechStartSheetState>(
+                          builder: (cubitContext, sheet) =>
+                              TechTaskStartSheetWidget(
+                            placeName: [order.unitName, order.place]
+                                .whereType<String>()
+                                .join('، '),
+                            accessOptions: [
+                              AppChoiceData(
+                                icon: AppIcons.doorOpen,
+                                title: LocaleKeys.techTaskResidentOpened.tr(),
+                                line: LocaleKeys.techTaskResidentHere
+                                    .tr(namedArgs: {'name': residentName}),
                               ),
-                              onSuccess: (_) {
-                                context.showAppMessage(
-                                    LocaleKeys.techBackendStarted.tr());
-                                context.pushReplacement(
-                                    TechRoutes.working(order.id));
-                              },
-                            );
-                          },
-                          onResidentAbsentPressed: () {
-                            Navigator.pop(sheetContext);
-                            context
-                                .pushReplacement(TechRoutes.noAnswer(order.id));
-                          },
+                              AppChoiceData(
+                                icon: AppIcons.keyRound,
+                                title: LocaleKeys.techTaskKeyFromSecurity.tr(),
+                                line: LocaleKeys.techTaskKeyLine.tr(),
+                              ),
+                            ],
+                            onAccessChanged: cubitContext
+                                .read<TechStartSheetCubit>()
+                                .selectAccess,
+                            photoAttached: sheet.photo != null,
+                            onAddPhotoPressed: () async {
+                              final photo = await attachPhoto(cubitContext);
+                              if (photo != null && cubitContext.mounted) {
+                                cubitContext
+                                    .read<TechStartSheetCubit>()
+                                    .setPhoto(photo);
+                              }
+                            },
+                            onStartPressed: () {
+                              final entryMethod =
+                                  _entryMethods[sheet.accessIndex];
+                              final photo = sheet.photo;
+                              Navigator.pop(sheetContext);
+                              send(
+                                () => StaffCompound.run(
+                                  (compoundId) =>
+                                      serviceLocator<StartWorkOrder>()(
+                                    StartWorkOrderParams(
+                                      id: order.id,
+                                      compoundId: compoundId,
+                                      entryMethod: entryMethod,
+                                      version: order.version,
+                                      beforePhoto: photo,
+                                    ),
+                                  ),
+                                ),
+                                onSuccess: (_) {
+                                  context.showAppMessage(
+                                      LocaleKeys.techBackendStarted.tr());
+                                  context.pushReplacement(
+                                      TechRoutes.working(order.id));
+                                },
+                              );
+                            },
+                            onResidentAbsentPressed: () {
+                              Navigator.pop(sheetContext);
+                              context.pushReplacement(
+                                  TechRoutes.noAnswer(order.id));
+                            },
+                          ),
                         ),
-                      );
-                    },
+                      ),
+                    ),
                   ),
                 WorkOrderStatus.inProgress ||
                 WorkOrderStatus.waitingForPart =>
@@ -2751,7 +2082,7 @@ class StaffTechTasksScreen extends StatelessWidget {
             line: LocaleKeys.techAvailabilityShiftOverLine.tr(),
           ),
         ],
-        line: LocaleKeys.techSampleAvailabilityLine.tr(),
+        line: LocaleKeys.techAvailabilityTransferLine.tr(),
         onReasonChanged: (index) => selectedReason = index,
         onStopPressed: () async {
           Navigator.pop(sheetContext);
@@ -2782,7 +2113,10 @@ class StaffTechTasksScreen extends StatelessWidget {
         final open = orders.where((order) => !order.status.isFinished).toList();
         final current = open.where((order) => order.isCurrent).firstOrNull ??
             open.firstOrNull;
-        return AppScaffold(
+        return BlocListener<TechRefreshCubit, int>(
+          bloc: serviceLocator<TechRefreshCubit>(),
+          listener: (_, __) => reload(),
+          child: AppScaffold(
           surface: AppSurface.dark,
           hasTabBar: true,
           extendsBehindStatusBar: true,
@@ -2818,6 +2152,7 @@ class StaffTechTasksScreen extends StatelessWidget {
                 ),
             ],
           ),
+        ),
         );
       },
     );
@@ -2854,6 +2189,8 @@ class StaffTechWorkingScreen extends StatelessWidget {
               facts: StaffTechTaskScreen.factsOf(order),
               residentLetter: firstLetter(residentName),
               residentName: residentName,
+              onCallPressed: () =>
+                  callContact(context, order.residentPhone),
             ),
             pinned: AppPinnedActions(
               secondary: isWaiting
@@ -2861,56 +2198,66 @@ class StaffTechWorkingScreen extends StatelessWidget {
                   : AppSecondaryButton(
                       label: LocaleKeys.techTaskWaitingPart.tr(),
                       icon: AppIcons.circlePause,
-                      onPressed: () {
-                        final partController = TextEditingController();
-                        var bringerIndex = 0;
-                        showAppFloatingSheet<void>(
-                          context,
-                          builder: (sheetContext) => TechWorkingPartSheetWidget(
-                            initialPart: '',
-                            partController: partController,
-                            options: [
-                              AppChoiceData(
-                                icon: AppIcons.house,
-                                title: LocaleKeys.techTaskResidentBrings.tr(),
-                                line: LocaleKeys.techTaskResidentBringsLine
-                                    .tr(namedArgs: {'name': residentName}),
-                              ),
-                              AppChoiceData(
-                                icon: AppIcons.user,
-                                title: LocaleKeys.techTaskIBring.tr(),
-                                line: LocaleKeys.techTaskIBringLine.tr(),
-                              ),
-                            ],
-                            onBringerChanged: (index) => bringerIndex = index,
-                            onPausePressed: () {
-                              final part = partController.text.trim();
-                              if (part.isEmpty) {
-                                context.showAppMessage(
-                                    LocaleKeys.techBackendTypePart.tr());
-                                return;
-                              }
-                              Navigator.pop(sheetContext);
-                              send(
-                                () => serviceLocator<WaitForWorkOrderPart>()(
-                                  WaitForWorkOrderPartParams(
-                                    id: order.id,
-                                    partName: part,
-                                    broughtBy: _bringers[bringerIndex],
-                                    version: order.version,
+                      onPressed: () => showAppFloatingSheet<void>(
+                        context,
+                        builder: (sheetContext) => BlocProvider(
+                          create: (_) => TechPartSheetCubit(),
+                          child: Builder(
+                            builder: (cubitContext) {
+                              final sheet =
+                                  cubitContext.read<TechPartSheetCubit>();
+                              return TechWorkingPartSheetWidget(
+                                initialPart: '',
+                                partController: sheet.partController,
+                                options: [
+                                  AppChoiceData(
+                                    icon: AppIcons.house,
+                                    title:
+                                        LocaleKeys.techTaskResidentBrings.tr(),
+                                    line: LocaleKeys.techTaskResidentBringsLine
+                                        .tr(namedArgs: {'name': residentName}),
                                   ),
-                                ),
-                                onSuccess: (_) {
-                                  context.showAppMessage(
-                                      LocaleKeys.techBackendPaused.tr());
-                                  context.go(TechRoutes.tasks);
+                                  AppChoiceData(
+                                    icon: AppIcons.user,
+                                    title: LocaleKeys.techTaskIBring.tr(),
+                                    line: LocaleKeys.techTaskIBringLine.tr(),
+                                  ),
+                                ],
+                                onBringerChanged: sheet.selectBringer,
+                                onPausePressed: () {
+                                  final part = sheet.partController.text.trim();
+                                  if (part.isEmpty) {
+                                    context.showAppMessage(
+                                        LocaleKeys.techBackendTypePart.tr());
+                                    return;
+                                  }
+                                  final bringer = _bringers[sheet.state];
+                                  Navigator.pop(sheetContext);
+                                  send(
+                                    () =>
+                                        serviceLocator<WaitForWorkOrderPart>()(
+                                      WaitForWorkOrderPartParams(
+                                        id: order.id,
+                                        partName: part,
+                                        broughtBy: bringer,
+                                        version: order.version,
+                                      ),
+                                    ),
+                                    onSuccess: (_) {
+                                      context.showAppMessage(
+                                          LocaleKeys.techBackendPaused.tr());
+                                      serviceLocator<TechRefreshCubit>().tasksChanged();
+                                      context.go(TechRoutes.tasks);
+                                    },
+                                  );
                                 },
+                                onCancelPressed: () =>
+                                    Navigator.pop(sheetContext),
                               );
                             },
-                            onCancelPressed: () => Navigator.pop(sheetContext),
                           ),
-                        ).whenComplete(partController.dispose);
-                      },
+                          ),
+                      ),
                     ),
               primary: isWaiting
                   ? AppPrimaryButton(
@@ -3291,6 +2638,7 @@ class TechTaskScreen extends StatelessWidget {
     return AppScaffold(
       backRow: AppBackRow(title: LocaleKeys.techTaskTitle.tr()),
       body: TechTaskBody(
+        photosLabel: LocaleKeys.techTaskPhotosFromResident.tr(),
         reference: 'SR-0188',
         title: LocaleKeys.techSampleKitchenLeak.tr(),
         description: LocaleKeys.techSampleKitchenLeakDescription.tr(),
@@ -3490,6 +2838,1011 @@ class TechWorkingScreen extends StatelessWidget {
           onPressed: () => context.push(TechRoutes.done(taskId)),
         ),
       ),
+    );
+  }
+}
+
+abstract final class TechRoutes {
+  static const String tasks = '/tech/tasks';
+  static const String schedule = '/tech/schedule';
+  static const String idParam = 'id';
+  static const String stageQuery = 'stage';
+  static const String taskSegment = 'task/:$idParam';
+  static const String workingSegment = 'working/:$idParam';
+  static const String doneSegment = 'done/:$idParam';
+  static const String blockedSegment = 'blocked/:$idParam';
+  static const String noAnswerSegment = 'no-answer/:$idParam';
+  static const String deliverySegment = 'delivery/:$idParam';
+  static const String cleaningSegment = 'cleaning/:$idParam';
+  static const String faultSegment = 'fault';
+  static const String fault = '$tasks/$faultSegment';
+
+  static String task(String id,
+          {TechTaskStage stage = TechTaskStage.assigned}) =>
+      stage == TechTaskStage.assigned
+          ? '$tasks/task/$id'
+          : '$tasks/task/$id?$stageQuery=${stage.queryValue}';
+
+  static String scheduleTask(String id) => '$schedule/task/$id';
+
+  static String working(String id) => '$tasks/working/$id';
+
+  static String done(String id) => '$tasks/done/$id';
+
+  static String blocked(String id) => '$tasks/blocked/$id';
+
+  static String noAnswer(String id) => '$tasks/no-answer/$id';
+
+  static String delivery(String id) => '$tasks/delivery/$id';
+
+  static String cleaning(String id) => '$tasks/cleaning/$id';
+
+  static Widget? tabScreen(String segment, GoRouterState state) {
+    switch (segment) {
+      case 'more':
+        return const StaffMoreScreen(role: StaffRole.tech);
+      case 'tasks':
+        return AppEnv.hasBackend
+            ? const StaffTechTasksScreen()
+            : const TechTasksScreen();
+      case 'schedule':
+        return AppEnv.hasBackend
+            ? const StaffTechScheduleScreen()
+            : const TechScheduleScreen();
+    }
+    return null;
+  }
+
+  static List<RouteBase> subRoutes(
+      String segment, GlobalKey<NavigatorState> rootNavigatorKey) {
+    if (segment != 'tasks' && segment != 'schedule') return const [];
+    return [
+      GoRoute(
+        path: taskSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => AppEnv.hasBackend
+            ? StaffTechTaskScreen(taskId: state.pathParameters[idParam] ?? '')
+            : TechTaskScreen(
+                taskId: state.pathParameters[idParam] ?? '',
+                stage: TechTaskStage.fromQuery(
+                    state.uri.queryParameters[stageQuery]),
+              ),
+      ),
+      if (segment == 'tasks')
+        GoRoute(
+          path: workingSegment,
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (context, state) => AppEnv.hasBackend
+              ? StaffTechWorkingScreen(
+                  taskId: state.pathParameters[idParam] ?? '')
+              : TechWorkingScreen(taskId: state.pathParameters[idParam] ?? ''),
+        ),
+      if (segment == 'tasks')
+        GoRoute(
+          path: faultSegment,
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (context, state) => AppEnv.hasBackend
+              ? const StaffTechFaultScreen()
+              : const TechFaultScreen(),
+        ),
+      if (segment == 'tasks')
+        GoRoute(
+          path: doneSegment,
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (context, state) => AppEnv.hasBackend
+              ? StaffTechDoneScreen(taskId: state.pathParameters[idParam] ?? '')
+              : TechDoneScreen(taskId: state.pathParameters[idParam] ?? ''),
+        ),
+      if (segment == 'tasks')
+        GoRoute(
+          path: blockedSegment,
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (context, state) => AppEnv.hasBackend
+              ? StaffTechBlockedScreen(
+                  taskId: state.pathParameters[idParam] ?? '')
+              : TechBlockedScreen(taskId: state.pathParameters[idParam] ?? ''),
+        ),
+      if (segment == 'tasks')
+        GoRoute(
+          path: noAnswerSegment,
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (context, state) => AppEnv.hasBackend
+              ? StaffTechNoAnswerScreen(
+                  taskId: state.pathParameters[idParam] ?? '')
+              : TechNoAnswerScreen(taskId: state.pathParameters[idParam] ?? ''),
+        ),
+      if (segment == 'tasks')
+        GoRoute(
+          path: deliverySegment,
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (context, state) => AppEnv.hasBackend
+              ? StaffTechDeliveryScreen(
+                  taskId: state.pathParameters[idParam] ?? '')
+              : TechDeliveryScreen(taskId: state.pathParameters[idParam] ?? ''),
+        ),
+      if (segment == 'tasks')
+        GoRoute(
+          path: cleaningSegment,
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (context, state) => AppEnv.hasBackend
+              ? StaffTechCleaningScreen(
+                  taskId: state.pathParameters[idParam] ?? '')
+              : TechCleaningScreen(taskId: state.pathParameters[idParam] ?? ''),
+        ),
+    ];
+  }
+}
+
+class TechBlockedBody extends StatelessWidget {
+  const TechBlockedBody(
+      {super.key,
+      required this.reasons,
+      required this.initialPart,
+      this.onReasonChanged,
+      this.partController,
+      this.noteController});
+
+  final List<AppChoiceData> reasons;
+  final String initialPart;
+  final ValueChanged<int>? onReasonChanged;
+  final TextEditingController? partController;
+  final TextEditingController? noteController;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppChoiceList(choices: reasons, onChanged: onReasonChanged),
+          Gap.h12,
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppTextField(
+                  label: LocaleKeys.techBlockedPartLabel.tr(),
+                  icon: AppIcons.search,
+                  controller: partController,
+                  initialValue: initialPart,
+                  helper: LocaleKeys.techBlockedPartHelper.tr(),
+                ),
+                Gap.h16,
+                AppNoteField(
+                  label: LocaleKeys.techBlockedNote.tr(),
+                  hint: LocaleKeys.techBlockedNoteHint.tr(),
+                  controller: noteController,
+                  isOnCard: true,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class TechCleaningBody extends StatelessWidget {
+  const TechCleaningBody({
+    super.key,
+    required this.placeName,
+    required this.progressLine,
+    required this.items,
+    this.onItemDone,
+  });
+
+  final String placeName;
+  final String progressLine;
+  final List<TechCleaningItemEntity> items;
+  final ValueChanged<int>? onItemDone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSummaryCard(title: placeName, line: progressLine),
+          AppSectionHeader(title: LocaleKeys.techCleaningRemaining.tr()),
+          AppSpacedColumn(children: [
+            for (var index = 0; index < items.length; index++)
+              TechCleaningItemRowWidget(
+                item: items[index],
+                onDone: onItemDone == null ? null : () => onItemDone!(index),
+              ),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+class TechCleaningItemRowWidget extends StatelessWidget {
+  const TechCleaningItemRowWidget({super.key, required this.item, this.onDone});
+
+  final TechCleaningItemEntity item;
+  final VoidCallback? onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppListRowCard(
+      leading: AppRoutePointMarker(
+        state:
+            item.isDone ? AppRoutePointState.done : AppRoutePointState.remaining,
+        number: item.number,
+        size: AppSizes.avatar,
+      ),
+      title: item.title,
+      subtitle: item.line,
+      showsChevron: false,
+      trailing: item.isPostponed
+          ? AppStatusChip(
+              icon: AppIcons.clock,
+              label: LocaleKeys.techCleaningPostponed.tr())
+          : item.isDone
+              ? AppStatusChip(
+                  icon: AppIcons.check,
+                  label: LocaleKeys.techCleaningMarkDone.tr())
+              : AppSmallPillButton(
+                  label: LocaleKeys.techCleaningMarkDone.tr(),
+                  icon: AppIcons.check,
+                  onPressed: onDone ?? () {}),
+    );
+  }
+}
+
+class TechDeliveryBody extends StatelessWidget {
+  const TechDeliveryBody({
+    super.key,
+    required this.title,
+    required this.line,
+    required this.facts,
+    required this.residentLetter,
+    required this.residentName,
+    this.onCallPressed,
+  });
+
+  final String title;
+  final String line;
+  final List<AppInfoLineData> facts;
+  final String residentLetter;
+  final String residentName;
+  final VoidCallback? onCallPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppStatusChip(
+                    icon: AppIcons.package,
+                    label: LocaleKeys.techDeliveryWaitingPickup.tr()),
+                Gap.h12,
+                Text(title, style: AppTextStyles.title.tint(palette.text)),
+                Gap.h8,
+                Text(line,
+                    style: AppTextStyles.body.tint(palette.textSecondary)),
+                Gap.h16,
+                AppInfoList(lines: facts),
+              ],
+            ),
+          ),
+          Gap.h12,
+          TechResidentRowWidget(
+            letter: residentLetter,
+            name: residentName,
+            onCallPressed: onCallPressed,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class TechDoneBody extends StatelessWidget {
+  const TechDoneBody(
+      {super.key,
+      required this.outcomes,
+      this.onOutcomeChanged,
+      this.noteController});
+
+  final List<AppChoiceData> outcomes;
+  final ValueChanged<int>? onOutcomeChanged;
+  final TextEditingController? noteController;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppChoiceList(choices: outcomes, onChanged: onOutcomeChanged),
+          Gap.h12,
+          AppCard(
+            child: AppNoteField(
+              label: LocaleKeys.techDoneNote.tr(),
+              hint: LocaleKeys.techDoneNoteHint.tr(),
+              controller: noteController,
+              isOnCard: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class TechFaultBody extends StatelessWidget {
+  const TechFaultBody(
+      {super.key,
+      required this.types,
+      required this.initialPlace,
+      this.onAddPhotoPressed,
+      this.onTypeChanged,
+      this.placeController,
+    this.onPlacePressed,
+      this.descriptionController,
+      this.onUrgentChanged,
+      this.photoAttached = false});
+
+  final List<String> types;
+  final String initialPlace;
+  final VoidCallback? onAddPhotoPressed;
+  final ValueChanged<int>? onTypeChanged;
+  final TextEditingController? placeController;
+  final VoidCallback? onPlacePressed;
+  final TextEditingController? descriptionController;
+  final ValueChanged<bool>? onUrgentChanged;
+  final bool photoAttached;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(LocaleKeys.techFaultType.tr(),
+                    style: AppTextStyles.label.tint(palette.textSecondary)),
+                Gap.h8,
+                AppSelectableChipWrap(
+                    labels: types, isOnCard: true, onSelected: onTypeChanged),
+                Gap.h16,
+                AppTextField(
+                  label: LocaleKeys.techFaultPlace.tr(),
+                  icon: AppIcons.mapPin,
+                  controller: placeController,
+                  initialValue: initialPlace,
+                  helper: LocaleKeys.techFaultPlaceHelper.tr(),
+                  isReadOnly: onPlacePressed != null,
+                  onTap: onPlacePressed,
+                ),
+              ],
+            ),
+          ),
+          Gap.h12,
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppNoteField(
+                  label: LocaleKeys.techFaultWhatSeen.tr(),
+                  hint: LocaleKeys.techFaultWhatSeenHint.tr(),
+                  controller: descriptionController,
+                  isOnCard: true,
+                ),
+                Gap.h8,
+                AppSelectableToggleRow(
+                    title: LocaleKeys.techFaultUrgent.tr(),
+                    line: LocaleKeys.techFaultUrgentLine.tr(),
+                    onChanged: onUrgentChanged),
+              ],
+            ),
+          ),
+          Gap.h12,
+          AppListRowCard(
+            icon: photoAttached ? AppIcons.circleCheck : AppIcons.camera,
+            title: LocaleKeys.techFaultAddPhoto.tr(),
+            subtitle: photoAttached
+                ? LocaleKeys.techBackendPhotoAttached.tr()
+                : LocaleKeys.techFaultOptional.tr(),
+            onTap: onAddPhotoPressed,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class TechNoAnswerBody extends StatelessWidget {
+  const TechNoAnswerBody(
+      {super.key,
+      required this.title,
+      required this.line,
+      required this.reasons,
+      this.onPhotoPressed,
+      this.onReasonChanged,
+      this.photoAttached = false});
+
+  final String title;
+  final String line;
+  final List<AppChoiceData> reasons;
+  final VoidCallback? onPhotoPressed;
+  final ValueChanged<int>? onReasonChanged;
+  final bool photoAttached;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TechNoAnswerSummaryCardWidget(title: title, line: line),
+          Gap.h24,
+          Text(LocaleKeys.techNoAnswerWhatHappened.tr(),
+              style: AppTextStyles.label.tint(context.palette.textSecondary)),
+          Gap.h8,
+          AppChoiceList(choices: reasons, onChanged: onReasonChanged),
+          Gap.h12,
+          AppListRowCard(
+            icon: photoAttached ? AppIcons.circleCheck : AppIcons.camera,
+            title: LocaleKeys.techNoAnswerDoorPhoto.tr(),
+            subtitle: photoAttached
+                ? LocaleKeys.techBackendPhotoAttached.tr()
+                : LocaleKeys.techNoAnswerOptional.tr(),
+            onTap: onPhotoPressed,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class TechNoAnswerSummaryCardWidget extends StatelessWidget {
+  const TechNoAnswerSummaryCardWidget(
+      {super.key, required this.title, required this.line});
+
+  final String title;
+  final String line;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppStatusChip(
+              icon: AppIcons.phoneMissed,
+              label: LocaleKeys.techNoAnswerMissedCalls.tr()),
+          Gap.h12,
+          Text(title, style: AppTextStyles.section.tint(palette.text)),
+          Gap.h4,
+          Text(line,
+              style: AppTextStyles.secondary.tint(palette.textSecondary)),
+        ],
+      ),
+    );
+  }
+}
+
+class TechScheduleBody extends StatelessWidget {
+  const TechScheduleBody({
+    super.key,
+    required this.shiftLine,
+    required this.days,
+    required this.tasks,
+    this.onTaskPressed,
+    this.onDaySelected,
+    this.initialDayIndex = 0,
+  });
+
+  final String shiftLine;
+  final List<String> days;
+  final List<TechTaskEntity> tasks;
+  final ValueChanged<TechTaskEntity>? onTaskPressed;
+  final ValueChanged<int>? onDaySelected;
+  final int initialDayIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(
+            title: LocaleKeys.techScheduleTitle.tr(), subtitle: shiftLine),
+        AppSelectableFilterChipRow(
+            labels: days,
+            initialIndex: initialDayIndex,
+            onSelected: onDaySelected),
+        Gap.h20,
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: AppSpacedColumn(
+            children: [
+              for (final task in tasks)
+                AppListRowCard(
+                  icon: task.icon,
+                  title: task.title,
+                  subtitle: task.line,
+                  trailing: AppRowTimeTrailing(time: task.time),
+                  onTap:
+                      onTaskPressed == null ? null : () => onTaskPressed!(task),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class TechResidentRowWidget extends StatelessWidget {
+  const TechResidentRowWidget(
+      {super.key,
+      required this.letter,
+      required this.name,
+      this.onCallPressed});
+
+  final String letter;
+  final String name;
+  final VoidCallback? onCallPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppListRowCard(
+      letter: letter,
+      title: name,
+      subtitle: LocaleKeys.techTaskResidentOwner.tr(),
+      trailing: AppSmallPillButton(
+        label: LocaleKeys.commonCall.tr(),
+        icon: AppIcons.phone,
+        onPressed: onCallPressed ?? () {},
+      ),
+    );
+  }
+}
+
+class TechTaskBody extends StatelessWidget {
+  const TechTaskBody({
+    super.key,
+    required this.reference,
+    required this.title,
+    required this.description,
+    required this.facts,
+    required this.residentLetter,
+    required this.residentName,
+    this.onCallPressed,
+    this.onPhotosPressed,
+    this.photosLabel,
+  });
+
+  final String reference;
+  final String title;
+  final String description;
+  final List<AppInfoLineData> facts;
+  final String residentLetter;
+  final String residentName;
+  final VoidCallback? onCallPressed;
+  final VoidCallback? onPhotosPressed;
+  final String? photosLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppDetailCard(
+            chipIcon: AppIcons.wrench,
+            chipLabel: ltrIsolate(reference),
+            title: title,
+            description: description,
+            facts: facts,
+          ),
+          Gap.h12,
+          TechResidentRowWidget(
+              letter: residentLetter,
+              name: residentName,
+              onCallPressed: onCallPressed),
+          if (photosLabel case final label?) ...[
+            Gap.h8,
+            AppListRowCard(
+              icon: AppIcons.images,
+              title: label,
+              subtitle: LocaleKeys.techTaskTapToView.tr(),
+              onTap: onPhotosPressed,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class TechTaskStartSheetWidget extends StatelessWidget {
+  const TechTaskStartSheetWidget({
+    super.key,
+    required this.placeName,
+    required this.accessOptions,
+    this.onAddPhotoPressed,
+    this.onStartPressed,
+    this.onResidentAbsentPressed,
+    this.onAccessChanged,
+    this.photoAttached = false,
+  });
+
+  final String placeName;
+  final List<AppChoiceData> accessOptions;
+  final VoidCallback? onAddPhotoPressed;
+  final VoidCallback? onStartPressed;
+  final VoidCallback? onResidentAbsentPressed;
+  final ValueChanged<int>? onAccessChanged;
+  final bool photoAttached;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(LocaleKeys.techTaskStartTitle.tr(),
+            style: AppTextStyles.section.tint(palette.text)),
+        Gap.h4,
+        Text(placeName,
+            style: AppTextStyles.secondary.tint(palette.textSecondary)),
+        Gap.h16,
+        AppChoiceList(
+            choices: accessOptions, isOnCard: true, onChanged: onAccessChanged),
+        Gap.h12,
+        AppSheetActionRow(
+            icon: photoAttached ? AppIcons.circleCheck : AppIcons.camera,
+            label: photoAttached
+                ? LocaleKeys.techBackendPhotoAttached.tr()
+                : LocaleKeys.techTaskAddPhoto.tr(),
+            onTap: onAddPhotoPressed),
+        Gap.h16,
+        AppPrimaryButton(
+            label: LocaleKeys.techTaskStartWork.tr(),
+            icon: AppIcons.play,
+            onPressed: onStartPressed),
+        Gap.h8,
+        Center(
+          child: AppTextLink(
+              label: LocaleKeys.techTaskResidentAbsent.tr(),
+              onPressed: onResidentAbsentPressed ?? () {}),
+        ),
+      ],
+    );
+  }
+}
+
+class TechTasksAvailabilitySheetWidget extends StatelessWidget {
+  const TechTasksAvailabilitySheetWidget({
+    super.key,
+    required this.reasons,
+    required this.line,
+    this.onReasonChanged,
+    this.onStopPressed,
+    this.onCancelPressed,
+  });
+
+  final List<AppChoiceData> reasons;
+  final String line;
+  final ValueChanged<int>? onReasonChanged;
+  final VoidCallback? onStopPressed;
+  final VoidCallback? onCancelPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(LocaleKeys.techAvailabilityTitle.tr(),
+            style: AppTextStyles.section.tint(palette.text)),
+        Gap.h4,
+        Text(line, style: AppTextStyles.secondary.tint(palette.textSecondary)),
+        Gap.h16,
+        AppChoiceList(
+          choices: reasons,
+          isOnCard: true,
+          onChanged: onReasonChanged,
+        ),
+        Gap.h20,
+        AppPrimaryButton(
+            label: LocaleKeys.techAvailabilityStop.tr(),
+            icon: AppIcons.pause,
+            onPressed: onStopPressed),
+        Gap.h8,
+        AppSecondaryButton(
+            label: LocaleKeys.commonCancel.tr(),
+            isOnCard: true,
+            onPressed: onCancelPressed),
+      ],
+    );
+  }
+}
+
+class TechTasksBody extends StatelessWidget {
+  const TechTasksBody({
+    super.key,
+    required this.staffName,
+    required this.postLine,
+    required this.todayCount,
+    required this.doneCount,
+    this.currentTask,
+    required this.laterTasks,
+    this.onAvailabilityPressed,
+    this.onTaskPressed,
+    this.onTodayLongPressed,
+    this.onDoneLongPressed,
+    this.onReportFaultPressed,
+  });
+
+  final String staffName;
+  final String postLine;
+  final int todayCount;
+  final int doneCount;
+
+  /// Hidden when there is no task to do now.
+  final TechTaskEntity? currentTask;
+  final List<TechTaskEntity> laterTasks;
+  final VoidCallback? onAvailabilityPressed;
+  final ValueChanged<TechTaskEntity>? onTaskPressed;
+  final VoidCallback? onTodayLongPressed;
+  final VoidCallback? onDoneLongPressed;
+  final VoidCallback? onReportFaultPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TechTasksTopSheetWidget(
+          staffName: staffName,
+          postLine: postLine,
+          todayCount: todayCount,
+          doneCount: doneCount,
+          onAvailabilityPressed: onAvailabilityPressed,
+          onTodayLongPressed: onTodayLongPressed,
+          onDoneLongPressed: onDoneLongPressed,
+        ),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (currentTask case final task?) ...[
+                AppSectionHeader(title: LocaleKeys.techHomeCurrentTask.tr()),
+                AppActionCard(
+                  chipIcon: AppIcons.footprints,
+                  chipLabel: task.time,
+                  title: task.title,
+                  line: task.line,
+                  buttonLabel: LocaleKeys.techHomeOpenTask.tr(),
+                  onPressed:
+                      onTaskPressed == null ? null : () => onTaskPressed!(task),
+                ),
+              ],
+              AppSectionHeader(title: LocaleKeys.techHomeRestOfDay.tr()),
+              TechTasksLaterListWidget(
+                  tasks: laterTasks, onTaskPressed: onTaskPressed),
+              Gap.h12,
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: AppShortcutChip(
+                  icon: AppIcons.triangleAlert,
+                  label: LocaleKeys.techFaultTitle.tr(),
+                  onTap: onReportFaultPressed,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class TechTasksLaterListWidget extends StatelessWidget {
+  const TechTasksLaterListWidget(
+      {super.key, required this.tasks, this.onTaskPressed});
+
+  final List<TechTaskEntity> tasks;
+  final ValueChanged<TechTaskEntity>? onTaskPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppSpacedColumn(
+      children: [
+        for (final task in tasks)
+          AppListRowCard(
+            icon: task.icon,
+            title: task.title,
+            subtitle: task.line,
+            trailing: AppRowTimeTrailing(time: task.time),
+            onTap: onTaskPressed == null ? null : () => onTaskPressed!(task),
+          ),
+      ],
+    );
+  }
+}
+
+class TechTasksTopSheetWidget extends StatelessWidget {
+  const TechTasksTopSheetWidget({
+    super.key,
+    required this.staffName,
+    required this.postLine,
+    required this.todayCount,
+    required this.doneCount,
+    this.onAvailabilityPressed,
+    this.onTodayLongPressed,
+    this.onDoneLongPressed,
+  });
+
+  final String staffName;
+  final String postLine;
+  final int todayCount;
+  final int doneCount;
+  final VoidCallback? onAvailabilityPressed;
+  final VoidCallback? onTodayLongPressed;
+  final VoidCallback? onDoneLongPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppTopSheet(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppHomeHeader(
+            letter: firstLetter(staffName),
+            greeting: LocaleKeys.commonGoodMorning
+                .tr(namedArgs: {'name': staffName.split(' ').first}),
+            line: postLine,
+            trailingAction: AppDotPillButton(
+              label: LocaleKeys.techHomeAvailable.tr(),
+              onPressed: onAvailabilityPressed,
+            ),
+          ),
+          Gap.h24,
+          AppLimeTilePair(
+            startTile: GestureDetector(
+              onLongPress: onTodayLongPressed,
+              child: AppLimeTile(
+                  number: '$todayCount',
+                  label: LocaleKeys.techHomeTodayTasks.tr()),
+            ),
+            endTile: GestureDetector(
+              onLongPress: onDoneLongPressed,
+              child: AppLimeTile(
+                  number: '$doneCount', label: LocaleKeys.techHomeDone.tr()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class TechWorkingBody extends StatelessWidget {
+  const TechWorkingBody({
+    super.key,
+    required this.workingSince,
+    required this.title,
+    required this.description,
+    required this.facts,
+    required this.residentLetter,
+    required this.residentName,
+    this.onCallPressed,
+  });
+
+  final String workingSince;
+  final String title;
+  final String description;
+  final List<AppInfoLineData> facts;
+  final String residentLetter;
+  final String residentName;
+  final VoidCallback? onCallPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppDetailCard(
+            chipIcon: AppIcons.timer,
+            chipLabel: workingSince,
+            title: title,
+            description: description,
+            facts: facts,
+          ),
+          Gap.h12,
+          TechResidentRowWidget(
+              letter: residentLetter,
+              name: residentName,
+              onCallPressed: onCallPressed),
+        ],
+      ),
+    );
+  }
+}
+
+class TechWorkingPartSheetWidget extends StatelessWidget {
+  const TechWorkingPartSheetWidget({
+    super.key,
+    required this.initialPart,
+    required this.options,
+    this.onPausePressed,
+    this.onCancelPressed,
+    this.partController,
+    this.onBringerChanged,
+  });
+
+  final String initialPart;
+  final List<AppChoiceData> options;
+  final VoidCallback? onPausePressed;
+  final VoidCallback? onCancelPressed;
+  final TextEditingController? partController;
+  final ValueChanged<int>? onBringerChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(LocaleKeys.techTaskWaitingPart.tr(),
+            style: AppTextStyles.section.tint(palette.text)),
+        Gap.h4,
+        Text(LocaleKeys.techTaskWaitingLine.tr(),
+            style: AppTextStyles.secondary.tint(palette.textSecondary)),
+        Gap.h16,
+        AppTextField(
+            label: LocaleKeys.techTaskPartLabel.tr(),
+            icon: AppIcons.wrench,
+            controller: partController,
+            initialValue: initialPart),
+        Gap.h16,
+        Text(LocaleKeys.techTaskWhoBrings.tr(),
+            style: AppTextStyles.label.tint(palette.textSecondary)),
+        Gap.h8,
+        AppChoiceList(
+            choices: options, isOnCard: true, onChanged: onBringerChanged),
+        Gap.h20,
+        AppPrimaryButton(
+            label: LocaleKeys.techTaskPause.tr(),
+            icon: AppIcons.circlePause,
+            onPressed: onPausePressed),
+        Gap.h8,
+        AppSecondaryButton(
+            label: LocaleKeys.commonCancel.tr(),
+            isOnCard: true,
+            onPressed: onCancelPressed),
+      ],
     );
   }
 }

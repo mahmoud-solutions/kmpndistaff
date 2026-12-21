@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' show StringTranslateExtension;
 import 'package:equatable/equatable.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -857,6 +859,47 @@ class ShiftRepositoryImpl implements ShiftRepository {
       });
 }
 
+/// «الصباحية» / «Morning»… for a period the server sent.
+String shiftPeriodName(ShiftPeriod? period) => switch (period) {
+      ShiftPeriod.morning => LocaleKeys.adminShiftsMorning.tr(),
+      ShiftPeriod.evening => LocaleKeys.adminShiftsEvening.tr(),
+      ShiftPeriod.night => LocaleKeys.adminShiftsNight.tr(),
+      null => LocaleKeys.shiftPreviousShift.tr(),
+    };
+
+String breakKindTitle(BreakKind kind) => switch (kind) {
+      BreakKind.prayer => LocaleKeys.breakTimePrayer.tr(),
+      BreakKind.food => LocaleKeys.breakTimeFood.tr(),
+      BreakKind.rest || BreakKind.techPause => LocaleKeys.breakTimeRest.tr(),
+    };
+
+String breakKindStartLabel(BreakKind kind) => switch (kind) {
+      BreakKind.prayer => LocaleKeys.breakTimeStartPrayer.tr(),
+      BreakKind.food => LocaleKeys.breakTimeStartFood.tr(),
+      BreakKind.rest ||
+      BreakKind.techPause =>
+        LocaleKeys.breakTimeStartRest.tr(),
+    };
+
+/// «6:00 م» / «6:00 PM»: 12-hour clock in the phone's time zone.
+String clockOf(DateTime moment) {
+  final local = moment.toLocal();
+  final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  final minutes = local.minute.toString().padLeft(2, '0');
+  final period =
+      local.hour < 12 ? LocaleKeys.commonAm.tr() : LocaleKeys.commonPm.tr();
+  return '$hour12:$minutes $period';
+}
+
+/// «الخميس 29 أكتوبر» / «Thursday 29 October». The day number is always
+/// written with Western digits, like every number in the design.
+String dayAndDateOf(DateTime moment, String languageCode) {
+  final local = moment.toLocal();
+  final weekday = DateFormat('EEEE', languageCode).format(local);
+  final month = DateFormat('MMMM', languageCode).format(local);
+  return '$weekday ${local.day} $month';
+}
+
 /// App-wide: the staff member's shift today, whether it is running and
 /// whether they are on a break. The gate home reads it to block scanning
 /// during a break.
@@ -1102,45 +1145,513 @@ class MyShiftState extends Equatable {
       [status, shift, runningBreak, isSubmitting, loadFailure];
 }
 
-/// «الصباحية» / «Morning»… for a period the server sent.
-String shiftPeriodName(ShiftPeriod? period) => switch (period) {
-      ShiftPeriod.morning => LocaleKeys.adminShiftsMorning.tr(),
-      ShiftPeriod.evening => LocaleKeys.adminShiftsEvening.tr(),
-      ShiftPeriod.night => LocaleKeys.adminShiftsNight.tr(),
-      null => LocaleKeys.shiftPreviousShift.tr(),
-    };
+class BreakScreen extends StatelessWidget {
+  const BreakScreen({super.key, required this.role});
 
-String breakKindTitle(BreakKind kind) => switch (kind) {
-      BreakKind.prayer => LocaleKeys.breakTimePrayer.tr(),
-      BreakKind.food => LocaleKeys.breakTimeFood.tr(),
-      BreakKind.rest || BreakKind.techPause => LocaleKeys.breakTimeRest.tr(),
-    };
+  final StaffRole role;
 
-String breakKindStartLabel(BreakKind kind) => switch (kind) {
-      BreakKind.prayer => LocaleKeys.breakTimeStartPrayer.tr(),
-      BreakKind.food => LocaleKeys.breakTimeStartFood.tr(),
-      BreakKind.rest ||
-      BreakKind.techPause =>
-        LocaleKeys.breakTimeStartRest.tr(),
-    };
+  List<BreakTypeEntity> get _types => [
+        BreakTypeEntity(
+          icon: AppIcons.moonStar,
+          title: LocaleKeys.breakTimePrayer.tr(),
+          length: LocaleKeys.breakTimePrayerLength.tr(),
+          startLabel: LocaleKeys.breakTimeStartPrayer.tr(),
+          endsAt: '12:15',
+        ),
+        BreakTypeEntity(
+          icon: AppIcons.utensils,
+          title: LocaleKeys.breakTimeFood.tr(),
+          length: LocaleKeys.breakTimeFoodLength.tr(),
+          startLabel: LocaleKeys.breakTimeStartFood.tr(),
+          endsAt: '12:30',
+        ),
+        BreakTypeEntity(
+          icon: AppIcons.coffee,
+          title: LocaleKeys.breakTimeRest.tr(),
+          length: LocaleKeys.breakTimeRestLength.tr(),
+          startLabel: LocaleKeys.breakTimeStartRest.tr(),
+          endsAt: '12:15',
+        ),
+      ];
 
-/// «6:00 م» / «6:00 PM»: 12-hour clock in the phone's time zone.
-String clockOf(DateTime moment) {
-  final local = moment.toLocal();
-  final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
-  final minutes = local.minute.toString().padLeft(2, '0');
-  final period =
-      local.hour < 12 ? LocaleKeys.commonAm.tr() : LocaleKeys.commonPm.tr();
-  return '$hour12:$minutes $period';
+  @override
+  Widget build(BuildContext context) {
+    final types = _types;
+    return BreakTimeSelectionScopeWidget(
+      initialIndex: 1,
+      builder: (context, selectedIndex, onSelected) => AppScaffold(
+        backRow: AppBackRow(title: LocaleKeys.breakTimeTitle.tr()),
+        body: BreakTimeBody(
+          types: types,
+          selectedIndex: selectedIndex,
+          onSelected: onSelected,
+          coverLetter: LocaleKeys.breakTimeSampleCoverLetter.tr(),
+          coverName: LocaleKeys.breakTimeSampleCoverName.tr(),
+        ),
+        pinned: BreakTimeActionsWidget(
+          type: types[selectedIndex],
+          onStartPressed: () => context.go(role.breakHomeLocation),
+        ),
+      ),
+    );
+  }
 }
 
-/// «الخميس 29 أكتوبر» / «Thursday 29 October». The day number is always
-/// written with Western digits, like every number in the design.
-String dayAndDateOf(DateTime moment, String languageCode) {
-  final local = moment.toLocal();
-  final weekday = DateFormat('EEEE', languageCode).format(local);
-  final month = DateFormat('MMMM', languageCode).format(local);
-  return '$weekday ${local.day} $month';
+class ShiftEndScreen extends StatelessWidget {
+  const ShiftEndScreen({super.key, required this.role});
+
+  final StaffRole role;
+
+  List<ShiftFactEntity> get _facts => [
+        ShiftFactEntity(number: '128', words: LocaleKeys.shiftFactEntries.tr()),
+        ShiftFactEntity(number: '2', words: LocaleKeys.shiftFactRefusals.tr()),
+        ShiftFactEntity(number: '42', words: LocaleKeys.shiftFactInside.tr()),
+        ShiftFactEntity(number: '1', words: LocaleKeys.shiftFactReports.tr()),
+      ];
+
+  List<ShiftHandoverItemEntity> get _items => [
+        ShiftHandoverItemEntity(
+            icon: AppIcons.car, text: LocaleKeys.shiftSampleTucsonItem.tr()),
+        ShiftHandoverItemEntity(
+          icon: AppIcons.users,
+          text: LocaleKeys.shiftOverstayItem
+              .tr(namedArgs: {'count': ltrIsolate('3')}),
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.shiftEndTitle.tr()),
+      body: ShiftEndBody(
+          startTime: '06:00', endTime: '14:00', facts: _facts, items: _items),
+      pinned: ShiftEndActionsWidget(
+        nextShiftName: LocaleKeys.shiftSampleNextShiftName.tr(),
+        onHandOverPressed: () => context.go(AppRoutes.rolePicker),
+      ),
+    );
+  }
+}
+
+class ShiftStartScreen extends StatelessWidget {
+  const ShiftStartScreen({super.key, required this.role});
+
+  final StaffRole role;
+
+  ShiftHandoverEntity get _handover => ShiftHandoverEntity(
+        fromLetter: LocaleKeys.shiftSampleFromLetter.tr(),
+        fromName: LocaleKeys.shiftSampleFromName.tr(),
+        shiftName: LocaleKeys.shiftSampleNightShift.tr(),
+        handedOverAt: '05:52',
+        note: LocaleKeys.shiftSampleNote.tr(),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final handover = _handover;
+    return AppScaffold(
+      body: ShiftStartBody(
+        greeting: LocaleKeys.commonGoodMorning
+            .tr(namedArgs: {'name': role.staffNameKey.tr().split(' ').first}),
+        date: LocaleKeys.shiftSampleDate.tr(),
+        startTime: '06:00',
+        endTime: '14:00',
+        postName: role.postKey.tr(),
+        roleName: role.titleKey.tr(),
+        handover: handover,
+      ),
+      pinned: ShiftStartActionsWidget(
+        fromName: handover.fromName,
+        onStartPressed: () => context.go(role.homeLocation),
+      ),
+    );
+  }
+}
+
+/// `/break/:role` with a backend: pick prayer, food or rest and call
+/// `start_break`; while a break runs the same screen ends it (`end_break`),
+/// so every shift role can come back on duty from «المزيد».
+class StaffBreakScreen extends StatelessWidget {
+  const StaffBreakScreen({super.key, required this.role});
+
+  final StaffRole role;
+
+  static const List<BreakKind> _kinds = BreakKind.selectableOnBreakScreen;
+
+  static IconData _iconOf(BreakKind kind) => switch (kind) {
+        BreakKind.prayer => AppIcons.moonStar,
+        BreakKind.food => AppIcons.utensils,
+        BreakKind.rest || BreakKind.techPause => AppIcons.coffee,
+      };
+
+  /// [endsAt] is the server's end when the break runs, else now + length.
+  static BreakTypeEntity _typeOf(BreakKind kind, {DateTime? endsAt}) =>
+      BreakTypeEntity(
+        icon: _iconOf(kind),
+        title: breakKindTitle(kind),
+        length: LocaleKeys.breakTimeMinutes
+            .tr(namedArgs: {'count': '${kind.defaultMinutes}'}),
+        startLabel: breakKindStartLabel(kind),
+        endsAt: clockOf(
+          endsAt ?? DateTime.now().add(Duration(minutes: kind.defaultMinutes)),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final myShift = serviceLocator<MyShiftCubit>();
+    return BlocBuilder<MyShiftCubit, MyShiftState>(
+      bloc: myShift,
+      builder: (context, state) {
+        final runningBreak = state.runningBreak;
+        if (runningBreak != null) {
+          return _buildRunningBreak(context, myShift, state, runningBreak);
+        }
+        return _buildBreakChoice(context, myShift, state);
+      },
+    );
+  }
+
+  Widget _buildBreakChoice(
+    BuildContext context,
+    MyShiftCubit myShift,
+    MyShiftState state,
+  ) {
+    final types = [for (final kind in _kinds) _typeOf(kind)];
+    return BreakTimeSelectionScopeWidget(
+      initialIndex: _kinds.indexOf(BreakKind.food),
+      builder: (context, selectedIndex, onSelected) => AppScaffold(
+        backRow: AppBackRow(title: LocaleKeys.breakTimeTitle.tr()),
+        body: BreakTimeBody(
+          types: types,
+          selectedIndex: selectedIndex,
+          onSelected: state.isSubmitting ? null : onSelected,
+        ),
+        pinned: BreakTimeActionsWidget(
+          type: types[selectedIndex],
+          isLoading: state.isSubmitting,
+          onStartPressed: () =>
+              _startBreak(context, myShift, _kinds[selectedIndex]),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRunningBreak(
+    BuildContext context,
+    MyShiftCubit myShift,
+    MyShiftState state,
+    RunningBreakEntity runningBreak,
+  ) {
+    final kind =
+        _kinds.contains(runningBreak.kind) ? runningBreak.kind : BreakKind.rest;
+    final type = _typeOf(kind, endsAt: runningBreak.endsAt);
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.breakTimeTitle.tr()),
+      body: BreakTimeBody(
+        types: [type],
+        selectedIndex: 0,
+        heading: LocaleKeys.breakTimeRunningHeading.tr(),
+        line: LocaleKeys.breakTimeEndsHint
+            .tr(namedArgs: {'time': formatClock(type.endsAt)}),
+      ),
+      pinned: AppPinnedActions(
+        primary: AppPrimaryButton(
+          label: LocaleKeys.breakTimeEnd.tr(),
+          icon: AppIcons.play,
+          isLoading: state.isSubmitting,
+          onPressed: () => _endBreak(context, myShift),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _startBreak(
+    BuildContext context,
+    MyShiftCubit myShift,
+    BreakKind kind,
+  ) async {
+    final failure = await myShift.startMyBreak(kind);
+    if (!context.mounted) return;
+    if (failure != null) {
+      context.showFailureMessage(failure);
+      return;
+    }
+    context.go(role.breakHomeLocation);
+  }
+
+  Future<void> _endBreak(BuildContext context, MyShiftCubit myShift) async {
+    final failure = await myShift.endMyBreak();
+    if (!context.mounted) return;
+    if (failure != null) {
+      context.showFailureMessage(failure);
+      return;
+    }
+    context.go(role.homeLocation);
+  }
+}
+
+/// `/shift-end/:role` with a backend: the shift's times, an optional note
+/// and voice note for the next person, and «سلّم الوردية» which uploads the
+/// voice note and calls `end_shift`. The shift is handed over only after
+/// its scheduled end time; until then the button is off.
+///
+/// The counts of the summary (entries, refusals…) are stored by the server
+/// when the shift ends and are not readable before, so they are not shown.
+class StaffShiftEndScreen extends StatefulWidget {
+  const StaffShiftEndScreen({super.key, required this.role});
+
+  final StaffRole role;
+
+  @override
+  State<StaffShiftEndScreen> createState() => _StaffShiftEndScreenState();
+}
+
+class _StaffShiftEndScreenState extends State<StaffShiftEndScreen> {
+  final MyShiftCubit _myShift = serviceLocator<MyShiftCubit>();
+  final TextEditingController _noteController = TextEditingController();
+  VoiceNote? _voiceNote;
+
+  /// Rebuilds now and then so the button turns on when the shift ends.
+  Timer? _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_myShift.state.shift == null) _myShift.loadMyCurrentShift();
+    _clock = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<MyShiftCubit, MyShiftState>(
+      bloc: _myShift,
+      builder: (context, state) {
+        final shift = state.shift;
+        return AppScaffold(
+          backRow: AppBackRow(title: LocaleKeys.shiftEndTitle.tr()),
+          body: shift == null
+              ? const ShiftStatusBody.loading()
+              : ShiftEndBody(
+                  startTime: clockOf(shift.startsAt),
+                  endTime: clockOf(shift.endsAt),
+                  facts: const [],
+                  items: const [],
+                  noteController: _noteController,
+                  voiceNote: AppVoiceNoteRecorder(
+                    isEnabled: !state.isSubmitting,
+                    onChanged: (note) => _voiceNote = note,
+                  ),
+                ),
+          pinned: shift == null
+              ? null
+              : ShiftEndActionsWidget(
+                  isLoading: state.isSubmitting,
+                  explanation: _isOver(shift.endsAt)
+                      ? null
+                      : LocaleKeys.shiftEndNotYet.tr(
+                          namedArgs: {'time': clockOf(shift.endsAt)}),
+                  onHandOverPressed: _isOver(shift.endsAt)
+                      ? () => _handOver(context)
+                      : null,
+                ),
+        );
+      },
+    );
+  }
+
+  static bool _isOver(DateTime endsAt) => !DateTime.now().isBefore(endsAt);
+
+  Future<void> _handOver(BuildContext context) async {
+    final failure = await _myShift.endMyShift(
+      _noteController.text,
+      voiceNote: _voiceNote,
+    );
+    if (!context.mounted) return;
+    if (failure != null) {
+      final shift = _myShift.state.shift;
+      if (failure.code == 'shift_not_over' && shift != null) {
+        context.showAppMessage(LocaleKeys.shiftEndNotYet
+            .tr(namedArgs: {'time': clockOf(shift.endsAt)}));
+        return;
+      }
+      context.showFailureMessage(failure);
+      return;
+    }
+    context.showAppMessage(LocaleKeys.shiftHandedOverMessage.tr());
+    // With several roles the next one is picked; with one, the start
+    // screen shows the next shift when it is due.
+    final roles = serviceLocator<StaffSessionCubit>().state.roles;
+    context.go(
+      roles.length > 1
+          ? AppRoutes.rolePicker
+          : AppRoutes.shiftStartFor(widget.role),
+    );
+  }
+}
+
+/// `/shift-start/:role` with a backend: today's shift from the schedule
+/// (`my_current_shift`), the previous person's note, one button that calls
+/// `start_shift`. A shift that is already running opens the role's home.
+class StaffShiftStartScreen extends StatefulWidget {
+  const StaffShiftStartScreen({super.key, required this.role});
+
+  final StaffRole role;
+
+  @override
+  State<StaffShiftStartScreen> createState() => _StaffShiftStartScreenState();
+}
+
+class _StaffShiftStartScreenState extends State<StaffShiftStartScreen> {
+  final MyShiftCubit _myShift = serviceLocator<MyShiftCubit>();
+
+  @override
+  void initState() {
+    super.initState();
+    _myShift.loadMyCurrentShift();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<MyShiftCubit, MyShiftState>(
+      bloc: _myShift,
+      // Opens the home once the shift is known to run: right after
+      // starting it, or when it was started earlier.
+      listenWhen: (previous, current) =>
+          _isRunningAndLoaded(current) && !_isRunningAndLoaded(previous),
+      listener: (context, state) => context.go(widget.role.homeLocation),
+      builder: (context, state) {
+        final shift = state.shift;
+        if (state.status == MyShiftStatus.ready &&
+            shift != null &&
+            !shift.isStarted) {
+          return _buildShiftToStart(context, shift, state.isSubmitting);
+        }
+        return AppScaffold(
+          body: _buildStatus(state),
+          pinned: state.isLoading || _isRunningAndLoaded(state)
+              ? null
+              : AppPinnedActions(
+                  // Without a shift there is nothing to do here, so the
+                  // staff member can leave (or try again later).
+                  secondary: AppSecondaryButton(
+                    label: LocaleKeys.commonSignOut.tr(),
+                    icon: AppIcons.logOut,
+                    onPressed: () =>
+                        StaffEntryNavigation.signOutAndLeave(context),
+                  ),
+                  primary: AppPrimaryButton(
+                    label: LocaleKeys.shiftReload.tr(),
+                    icon: AppIcons.rotateCw,
+                    onPressed: _myShift.loadMyCurrentShift,
+                  ),
+                ),
+        );
+      },
+    );
+  }
+
+  static bool _isRunningAndLoaded(MyShiftState state) =>
+      state.status == MyShiftStatus.ready && (state.shift?.isRunning ?? false);
+
+  Widget _buildStatus(MyShiftState state) {
+    // A running shift opens the home (see the listener). If reading it
+    // failed, the failure is shown below with «إعادة المحاولة».
+    if (state.isLoading || _isRunningAndLoaded(state)) {
+      return const ShiftStatusBody.loading();
+    }
+    return switch (state.status) {
+      MyShiftStatus.nothingScheduled => ShiftStatusBody.message(
+          icon: AppIcons.calendarX,
+          title: LocaleKeys.shiftNoShiftTitle.tr(),
+          line: LocaleKeys.shiftNoShiftLine.tr(),
+        ),
+      MyShiftStatus.failure => ShiftStatusBody.message(
+          icon: AppIcons.wifiOff,
+          title: LocaleKeys.shiftLoadFailedTitle.tr(),
+          line: (state.loadFailure ?? const UnknownFailure())
+              .toLocalizedMessage(),
+        ),
+      // Ready but already handed over.
+      _ => ShiftStatusBody.message(
+          icon: AppIcons.circleCheck,
+          title: LocaleKeys.shiftHandedOverTitle.tr(),
+          line: LocaleKeys.shiftHandedOverLine.tr(),
+        ),
+    };
+  }
+
+  Widget _buildShiftToStart(
+    BuildContext context,
+    MyShiftEntity shift,
+    bool isStarting,
+  ) {
+    final handover = _handoverToShow(shift);
+    return AppScaffold(
+      body: ShiftStartBody(
+        greeting: _greeting(context.locale.languageCode),
+        date: dayAndDateOf(shift.startsAt, context.locale.languageCode),
+        startTime: clockOf(shift.startsAt),
+        endTime: clockOf(shift.endsAt),
+        postName: shift.postName ?? widget.role.postKey.tr(),
+        roleName: widget.role.titleKey.tr(),
+        handover: handover,
+      ),
+      pinned: ShiftStartActionsWidget(
+        fromName: shift.previousHandover?.fromName,
+        isLoading: isStarting,
+        onStartPressed: () => _startShift(context, shift),
+      ),
+    );
+  }
+
+  /// «صباح الخير، محمود» when the name is known, else «صباح الخير».
+  String _greeting(String languageCode) {
+    final name = StaffCompound.nameOr('', languageCode: languageCode).trim();
+    if (name.isEmpty) return LocaleKeys.shiftGreeting.tr();
+    return LocaleKeys.commonGoodMorning
+        .tr(namedArgs: {'name': name.split(' ').first});
+  }
+
+  ShiftHandoverEntity? _handoverToShow(MyShiftEntity shift) {
+    final previous = shift.previousHandover;
+    if (previous == null) return null;
+    final fromName = previous.fromName ?? LocaleKeys.shiftPreviousShift.tr();
+    final handedOverAt = previous.handedOverAt;
+    return ShiftHandoverEntity(
+      fromLetter: firstLetter(fromName),
+      fromName: fromName,
+      shiftName: shiftPeriodName(previous.period),
+      handedOverAt: handedOverAt == null ? '--:--' : clockOf(handedOverAt),
+      note: previous.hasNote
+          ? previous.note!
+          : previous.hasVoiceNote
+              ? ''
+              : LocaleKeys.shiftNoNote.tr(),
+      audioPath: previous.hasVoiceNote ? previous.audioPath : null,
+      audioSeconds: previous.audioSeconds,
+    );
+  }
+
+  Future<void> _startShift(BuildContext context, MyShiftEntity shift) async {
+    final failure = await _myShift.startMyShift();
+    if (failure == null || !context.mounted) return;
+    if (failure.code == 'too_early') {
+      context.showAppMessage(LocaleKeys.shiftTooEarly.tr(
+          namedArgs: {'time': formatClock(clockOf(shift.earliestStartAt))}));
+      return;
+    }
+    context.showFailureMessage(failure);
+  }
 }
 
 class BreakTimeActionsWidget extends StatelessWidget {
@@ -1317,19 +1828,25 @@ class ShiftEndActionsWidget extends StatelessWidget {
       {super.key,
       this.nextShiftName,
       this.onHandOverPressed,
-      this.isLoading = false});
+      this.isLoading = false,
+      this.explanation});
 
   /// Who takes over; the hint leaves the name out when it is unknown.
   final String? nextShiftName;
   final VoidCallback? onHandOverPressed;
   final bool isLoading;
 
+  /// Replaces the hint, e.g. while the shift time is not over yet.
+  final String? explanation;
+
   @override
   Widget build(BuildContext context) {
     return AppPinnedActions(
-      explanation: nextShiftName == null
+      explanation: explanation ??
+          (nextShiftName == null
           ? LocaleKeys.shiftEndHintNoName.tr()
-          : LocaleKeys.shiftEndHint.tr(namedArgs: {'name': nextShiftName!}),
+              : LocaleKeys.shiftEndHint
+                  .tr(namedArgs: {'name': nextShiftName!})),
       primary: AppPrimaryButton(
           label: LocaleKeys.shiftHandOver.tr(),
           icon: AppIcons.send,
@@ -1675,492 +2192,5 @@ class ShiftStatusBody extends StatelessWidget {
             : AppEmptyState(icon: icon, title: title!, line: line!),
       ),
     );
-  }
-}
-
-class BreakScreen extends StatelessWidget {
-  const BreakScreen({super.key, required this.role});
-
-  final StaffRole role;
-
-  List<BreakTypeEntity> get _types => [
-        BreakTypeEntity(
-          icon: AppIcons.moonStar,
-          title: LocaleKeys.breakTimePrayer.tr(),
-          length: LocaleKeys.breakTimePrayerLength.tr(),
-          startLabel: LocaleKeys.breakTimeStartPrayer.tr(),
-          endsAt: '12:15',
-        ),
-        BreakTypeEntity(
-          icon: AppIcons.utensils,
-          title: LocaleKeys.breakTimeFood.tr(),
-          length: LocaleKeys.breakTimeFoodLength.tr(),
-          startLabel: LocaleKeys.breakTimeStartFood.tr(),
-          endsAt: '12:30',
-        ),
-        BreakTypeEntity(
-          icon: AppIcons.coffee,
-          title: LocaleKeys.breakTimeRest.tr(),
-          length: LocaleKeys.breakTimeRestLength.tr(),
-          startLabel: LocaleKeys.breakTimeStartRest.tr(),
-          endsAt: '12:15',
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    final types = _types;
-    return BreakTimeSelectionScopeWidget(
-      initialIndex: 1,
-      builder: (context, selectedIndex, onSelected) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.breakTimeTitle.tr()),
-        body: BreakTimeBody(
-          types: types,
-          selectedIndex: selectedIndex,
-          onSelected: onSelected,
-          coverLetter: LocaleKeys.breakTimeSampleCoverLetter.tr(),
-          coverName: LocaleKeys.breakTimeSampleCoverName.tr(),
-        ),
-        pinned: BreakTimeActionsWidget(
-          type: types[selectedIndex],
-          onStartPressed: () => context.go(role.breakHomeLocation),
-        ),
-      ),
-    );
-  }
-}
-
-class ShiftEndScreen extends StatelessWidget {
-  const ShiftEndScreen({super.key, required this.role});
-
-  final StaffRole role;
-
-  List<ShiftFactEntity> get _facts => [
-        ShiftFactEntity(number: '128', words: LocaleKeys.shiftFactEntries.tr()),
-        ShiftFactEntity(number: '2', words: LocaleKeys.shiftFactRefusals.tr()),
-        ShiftFactEntity(number: '42', words: LocaleKeys.shiftFactInside.tr()),
-        ShiftFactEntity(number: '1', words: LocaleKeys.shiftFactReports.tr()),
-      ];
-
-  List<ShiftHandoverItemEntity> get _items => [
-        ShiftHandoverItemEntity(
-            icon: AppIcons.car, text: LocaleKeys.shiftSampleTucsonItem.tr()),
-        ShiftHandoverItemEntity(
-          icon: AppIcons.users,
-          text: LocaleKeys.shiftOverstayItem
-              .tr(namedArgs: {'count': ltrIsolate('3')}),
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.shiftEndTitle.tr()),
-      body: ShiftEndBody(
-          startTime: '06:00', endTime: '14:00', facts: _facts, items: _items),
-      pinned: ShiftEndActionsWidget(
-        nextShiftName: LocaleKeys.shiftSampleNextShiftName.tr(),
-        onHandOverPressed: () => context.go(AppRoutes.rolePicker),
-      ),
-    );
-  }
-}
-
-class ShiftStartScreen extends StatelessWidget {
-  const ShiftStartScreen({super.key, required this.role});
-
-  final StaffRole role;
-
-  ShiftHandoverEntity get _handover => ShiftHandoverEntity(
-        fromLetter: LocaleKeys.shiftSampleFromLetter.tr(),
-        fromName: LocaleKeys.shiftSampleFromName.tr(),
-        shiftName: LocaleKeys.shiftSampleNightShift.tr(),
-        handedOverAt: '05:52',
-        note: LocaleKeys.shiftSampleNote.tr(),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final handover = _handover;
-    return AppScaffold(
-      body: ShiftStartBody(
-        greeting: LocaleKeys.commonGoodMorning
-            .tr(namedArgs: {'name': role.staffNameKey.tr().split(' ').first}),
-        date: LocaleKeys.shiftSampleDate.tr(),
-        startTime: '06:00',
-        endTime: '14:00',
-        postName: role.postKey.tr(),
-        roleName: role.titleKey.tr(),
-        handover: handover,
-      ),
-      pinned: ShiftStartActionsWidget(
-        fromName: handover.fromName,
-        onStartPressed: () => context.go(role.homeLocation),
-      ),
-    );
-  }
-}
-
-/// `/break/:role` with a backend: pick prayer, food or rest and call
-/// `start_break`; while a break runs the same screen ends it (`end_break`),
-/// so every shift role can come back on duty from «المزيد».
-class StaffBreakScreen extends StatelessWidget {
-  const StaffBreakScreen({super.key, required this.role});
-
-  final StaffRole role;
-
-  static const List<BreakKind> _kinds = BreakKind.selectableOnBreakScreen;
-
-  static IconData _iconOf(BreakKind kind) => switch (kind) {
-        BreakKind.prayer => AppIcons.moonStar,
-        BreakKind.food => AppIcons.utensils,
-        BreakKind.rest || BreakKind.techPause => AppIcons.coffee,
-      };
-
-  /// [endsAt] is the server's end when the break runs, else now + length.
-  static BreakTypeEntity _typeOf(BreakKind kind, {DateTime? endsAt}) =>
-      BreakTypeEntity(
-        icon: _iconOf(kind),
-        title: breakKindTitle(kind),
-        length: LocaleKeys.breakTimeMinutes
-            .tr(namedArgs: {'count': '${kind.defaultMinutes}'}),
-        startLabel: breakKindStartLabel(kind),
-        endsAt: clockOf(
-          endsAt ?? DateTime.now().add(Duration(minutes: kind.defaultMinutes)),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final myShift = serviceLocator<MyShiftCubit>();
-    return BlocBuilder<MyShiftCubit, MyShiftState>(
-      bloc: myShift,
-      builder: (context, state) {
-        final runningBreak = state.runningBreak;
-        if (runningBreak != null) {
-          return _buildRunningBreak(context, myShift, state, runningBreak);
-        }
-        return _buildBreakChoice(context, myShift, state);
-      },
-    );
-  }
-
-  Widget _buildBreakChoice(
-    BuildContext context,
-    MyShiftCubit myShift,
-    MyShiftState state,
-  ) {
-    final types = [for (final kind in _kinds) _typeOf(kind)];
-    return BreakTimeSelectionScopeWidget(
-      initialIndex: _kinds.indexOf(BreakKind.food),
-      builder: (context, selectedIndex, onSelected) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.breakTimeTitle.tr()),
-        body: BreakTimeBody(
-          types: types,
-          selectedIndex: selectedIndex,
-          onSelected: state.isSubmitting ? null : onSelected,
-        ),
-        pinned: BreakTimeActionsWidget(
-          type: types[selectedIndex],
-          isLoading: state.isSubmitting,
-          onStartPressed: () =>
-              _startBreak(context, myShift, _kinds[selectedIndex]),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRunningBreak(
-    BuildContext context,
-    MyShiftCubit myShift,
-    MyShiftState state,
-    RunningBreakEntity runningBreak,
-  ) {
-    final kind =
-        _kinds.contains(runningBreak.kind) ? runningBreak.kind : BreakKind.rest;
-    final type = _typeOf(kind, endsAt: runningBreak.endsAt);
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.breakTimeTitle.tr()),
-      body: BreakTimeBody(
-        types: [type],
-        selectedIndex: 0,
-        heading: LocaleKeys.breakTimeRunningHeading.tr(),
-        line: LocaleKeys.breakTimeEndsHint
-            .tr(namedArgs: {'time': formatClock(type.endsAt)}),
-      ),
-      pinned: AppPinnedActions(
-        primary: AppPrimaryButton(
-          label: LocaleKeys.breakTimeEnd.tr(),
-          icon: AppIcons.play,
-          isLoading: state.isSubmitting,
-          onPressed: () => _endBreak(context, myShift),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _startBreak(
-    BuildContext context,
-    MyShiftCubit myShift,
-    BreakKind kind,
-  ) async {
-    final failure = await myShift.startMyBreak(kind);
-    if (!context.mounted) return;
-    if (failure != null) {
-      context.showFailureMessage(failure);
-      return;
-    }
-    context.go(role.breakHomeLocation);
-  }
-
-  Future<void> _endBreak(BuildContext context, MyShiftCubit myShift) async {
-    final failure = await myShift.endMyBreak();
-    if (!context.mounted) return;
-    if (failure != null) {
-      context.showFailureMessage(failure);
-      return;
-    }
-    context.go(role.homeLocation);
-  }
-}
-
-/// `/shift-end/:role` with a backend: the shift's times, an optional note
-/// and voice note for the next person, and «سلّم الوردية» which uploads the
-/// voice note and calls `end_shift`.
-///
-/// The counts of the summary (entries, refusals…) are stored by the server
-/// when the shift ends and are not readable before, so they are not shown.
-class StaffShiftEndScreen extends StatefulWidget {
-  const StaffShiftEndScreen({super.key, required this.role});
-
-  final StaffRole role;
-
-  @override
-  State<StaffShiftEndScreen> createState() => _StaffShiftEndScreenState();
-}
-
-class _StaffShiftEndScreenState extends State<StaffShiftEndScreen> {
-  final MyShiftCubit _myShift = serviceLocator<MyShiftCubit>();
-  final TextEditingController _noteController = TextEditingController();
-  VoiceNote? _voiceNote;
-
-  @override
-  void initState() {
-    super.initState();
-    if (_myShift.state.shift == null) _myShift.loadMyCurrentShift();
-  }
-
-  @override
-  void dispose() {
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocBuilder<MyShiftCubit, MyShiftState>(
-      bloc: _myShift,
-      builder: (context, state) {
-        final shift = state.shift;
-        return AppScaffold(
-          backRow: AppBackRow(title: LocaleKeys.shiftEndTitle.tr()),
-          body: shift == null
-              ? const ShiftStatusBody.loading()
-              : ShiftEndBody(
-                  startTime: clockOf(shift.startsAt),
-                  endTime: clockOf(shift.endsAt),
-                  facts: const [],
-                  items: const [],
-                  noteController: _noteController,
-                  voiceNote: AppVoiceNoteRecorder(
-                    isEnabled: !state.isSubmitting,
-                    onChanged: (note) => _voiceNote = note,
-                  ),
-                ),
-          pinned: shift == null
-              ? null
-              : ShiftEndActionsWidget(
-                  isLoading: state.isSubmitting,
-                  onHandOverPressed: () => _handOver(context),
-                ),
-        );
-      },
-    );
-  }
-
-  Future<void> _handOver(BuildContext context) async {
-    final failure = await _myShift.endMyShift(
-      _noteController.text,
-      voiceNote: _voiceNote,
-    );
-    if (!context.mounted) return;
-    if (failure != null) {
-      context.showFailureMessage(failure);
-      return;
-    }
-    context.showAppMessage(LocaleKeys.shiftHandedOverMessage.tr());
-    // With several roles the next one is picked; with one, the start
-    // screen shows the next shift when it is due.
-    final roles = serviceLocator<StaffSessionCubit>().state.roles;
-    context.go(
-      roles.length > 1
-          ? AppRoutes.rolePicker
-          : AppRoutes.shiftStartFor(widget.role),
-    );
-  }
-}
-
-/// `/shift-start/:role` with a backend: today's shift from the schedule
-/// (`my_current_shift`), the previous person's note, one button that calls
-/// `start_shift`. A shift that is already running opens the role's home.
-class StaffShiftStartScreen extends StatefulWidget {
-  const StaffShiftStartScreen({super.key, required this.role});
-
-  final StaffRole role;
-
-  @override
-  State<StaffShiftStartScreen> createState() => _StaffShiftStartScreenState();
-}
-
-class _StaffShiftStartScreenState extends State<StaffShiftStartScreen> {
-  final MyShiftCubit _myShift = serviceLocator<MyShiftCubit>();
-
-  @override
-  void initState() {
-    super.initState();
-    _myShift.loadMyCurrentShift();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocConsumer<MyShiftCubit, MyShiftState>(
-      bloc: _myShift,
-      // Opens the home once the shift is known to run: right after
-      // starting it, or when it was started earlier.
-      listenWhen: (previous, current) =>
-          _isRunningAndLoaded(current) && !_isRunningAndLoaded(previous),
-      listener: (context, state) => context.go(widget.role.homeLocation),
-      builder: (context, state) {
-        final shift = state.shift;
-        if (state.status == MyShiftStatus.ready &&
-            shift != null &&
-            !shift.isStarted) {
-          return _buildShiftToStart(context, shift, state.isSubmitting);
-        }
-        return AppScaffold(
-          body: _buildStatus(state),
-          pinned: state.isLoading || _isRunningAndLoaded(state)
-              ? null
-              : AppPinnedActions(
-                  // Without a shift there is nothing to do here, so the
-                  // staff member can leave (or try again later).
-                  secondary: AppSecondaryButton(
-                    label: LocaleKeys.commonSignOut.tr(),
-                    icon: AppIcons.logOut,
-                    onPressed: () =>
-                        StaffEntryNavigation.signOutAndLeave(context),
-                  ),
-                  primary: AppPrimaryButton(
-                    label: LocaleKeys.shiftReload.tr(),
-                    icon: AppIcons.rotateCw,
-                    onPressed: _myShift.loadMyCurrentShift,
-                  ),
-                ),
-        );
-      },
-    );
-  }
-
-  static bool _isRunningAndLoaded(MyShiftState state) =>
-      state.status == MyShiftStatus.ready && (state.shift?.isRunning ?? false);
-
-  Widget _buildStatus(MyShiftState state) {
-    // A running shift opens the home (see the listener). If reading it
-    // failed, the failure is shown below with «إعادة المحاولة».
-    if (state.isLoading || _isRunningAndLoaded(state)) {
-      return const ShiftStatusBody.loading();
-    }
-    return switch (state.status) {
-      MyShiftStatus.nothingScheduled => ShiftStatusBody.message(
-          icon: AppIcons.calendarX,
-          title: LocaleKeys.shiftNoShiftTitle.tr(),
-          line: LocaleKeys.shiftNoShiftLine.tr(),
-        ),
-      MyShiftStatus.failure => ShiftStatusBody.message(
-          icon: AppIcons.wifiOff,
-          title: LocaleKeys.shiftLoadFailedTitle.tr(),
-          line: (state.loadFailure ?? const UnknownFailure())
-              .toLocalizedMessage(),
-        ),
-      // Ready but already handed over.
-      _ => ShiftStatusBody.message(
-          icon: AppIcons.circleCheck,
-          title: LocaleKeys.shiftHandedOverTitle.tr(),
-          line: LocaleKeys.shiftHandedOverLine.tr(),
-        ),
-    };
-  }
-
-  Widget _buildShiftToStart(
-    BuildContext context,
-    MyShiftEntity shift,
-    bool isStarting,
-  ) {
-    final handover = _handoverToShow(shift);
-    return AppScaffold(
-      body: ShiftStartBody(
-        greeting: _greeting(context.locale.languageCode),
-        date: dayAndDateOf(shift.startsAt, context.locale.languageCode),
-        startTime: clockOf(shift.startsAt),
-        endTime: clockOf(shift.endsAt),
-        postName: shift.postName ?? widget.role.postKey.tr(),
-        roleName: widget.role.titleKey.tr(),
-        handover: handover,
-      ),
-      pinned: ShiftStartActionsWidget(
-        fromName: shift.previousHandover?.fromName,
-        isLoading: isStarting,
-        onStartPressed: () => _startShift(context, shift),
-      ),
-    );
-  }
-
-  /// «صباح الخير، محمود» when the name is known, else «صباح الخير».
-  String _greeting(String languageCode) {
-    final name = StaffCompound.nameOr('', languageCode: languageCode).trim();
-    if (name.isEmpty) return LocaleKeys.shiftGreeting.tr();
-    return LocaleKeys.commonGoodMorning
-        .tr(namedArgs: {'name': name.split(' ').first});
-  }
-
-  ShiftHandoverEntity? _handoverToShow(MyShiftEntity shift) {
-    final previous = shift.previousHandover;
-    if (previous == null) return null;
-    final fromName = previous.fromName ?? LocaleKeys.shiftPreviousShift.tr();
-    final handedOverAt = previous.handedOverAt;
-    return ShiftHandoverEntity(
-      fromLetter: firstLetter(fromName),
-      fromName: fromName,
-      shiftName: shiftPeriodName(previous.period),
-      handedOverAt: handedOverAt == null ? '--:--' : clockOf(handedOverAt),
-      note: previous.hasNote
-          ? previous.note!
-          : previous.hasVoiceNote
-              ? ''
-              : LocaleKeys.shiftNoNote.tr(),
-      audioPath: previous.hasVoiceNote ? previous.audioPath : null,
-      audioSeconds: previous.audioSeconds,
-    );
-  }
-
-  Future<void> _startShift(BuildContext context, MyShiftEntity shift) async {
-    final failure = await _myShift.startMyShift();
-    if (failure == null || !context.mounted) return;
-    if (failure.code == 'too_early') {
-      context.showAppMessage(LocaleKeys.shiftTooEarly.tr(
-          namedArgs: {'time': formatClock(clockOf(shift.earliestStartAt))}));
-      return;
-    }
-    context.showFailureMessage(failure);
   }
 }

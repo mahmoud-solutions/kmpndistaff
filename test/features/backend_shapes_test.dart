@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kmpndi_staff/core/network/edge_function_client.dart';
 import 'package:kmpndi_staff/core/network/rpc_client.dart';
+import 'package:kmpndi_staff/core/network/storage_files.dart'; //
 import 'package:kmpndi_staff/core/utils/json_x.dart';
 import 'package:kmpndi_staff/core/utils/pg_interval.dart';
 import 'package:kmpndi_staff/features/admin/data/datasources/admin_remote_data_source_impl.dart';
@@ -21,6 +22,8 @@ import 'package:kmpndi_staff/features/tech/data/datasources/tech_remote_data_sou
 
 /// Answers each RPC with the shape the dev database returns (read from the
 /// function definitions on 2026-12-09) and remembers the calls.
+class _FakeStorageFiles extends Fake implements StorageFiles {} //
+
 class _FakeRpcClient implements RpcClient {
   _FakeRpcClient(this.answers);
 
@@ -322,7 +325,7 @@ void main() {
         },
       ],
     });
-    final desk = DeskRemoteDataSourceImpl(rpc);
+    final desk = DeskRemoteDataSourceImpl(rpc, _FakeStorageFiles()); //
 
     final home = await desk.getHome(1);
     final parcels =
@@ -542,22 +545,33 @@ void main() {
     });
   });
 
-  test('verify_identity_hint passes profile, last4 and birth year', () async {
-    final rpc = _FakeRpcClient({'verify_identity_hint': true});
+  test('lost_reports_for_item reads the open reports, likely first', () async { //
+    final rpc = _FakeRpcClient({ //
+      'lost_reports_for_item': [ //
+        { //
+          'lost_report_id': 'lr-1', //
+          'what': 'keys', //
+          'description': 'سلسلة زرقاء', //
+          'lost_on': '2026-12-13', //
+          'lost_around': 'الجراج', //
+          'reporter_profile_id': 7, //
+          'reporter_name': 'أحمد عبدالله', //
+          'reporter_phone': '+201000000000', //
+          'unit_name': 'Villa 30', //
+          'is_likely_match': true, //
+        }, //
+      ], //
+    }); //
 
-    final matched = await DeskRemoteDataSourceImpl(rpc).verifyIdentityHint(
-      profileId: 12,
-      last4: '4417',
-      birthYear: 1988,
-    );
+    final reports = await DeskRemoteDataSourceImpl(rpc, _FakeStorageFiles()) //
+        .getLostReportsForItem('fi-1'); //
 
-    expect(matched, isTrue);
-    expect(rpc.calls.single.$1, 'verify_identity_hint');
-    expect(rpc.calls.single.$2, {
-      'p_profile_id': 12,
-      'p_last4': '4417',
-      'p_birth_year': 1988,
-    });
+    expect(rpc.calls.single.$1, 'lost_reports_for_item'); //
+    expect(rpc.calls.single.$2, {'p_found_item_id': 'fi-1'}); //
+    expect(reports.single.id, 'lr-1'); //
+    expect(reports.single.isLikelyMatch, isTrue); //
+    expect(reports.single.reporterName, 'أحمد عبدالله'); //
+    expect(reports.single.unitName, 'Villa 30'); //
   });
 
   test('close_incident sends incident id, outcome code and trimmed note',
@@ -759,14 +773,12 @@ void main() {
         {'profile_id': 20, 'name': 'ندى', 'role': 'owner', 'status': 'active'},
       ],
     });
-    final desk = DeskRemoteDataSourceImpl(rpc);
+    final desk = DeskRemoteDataSourceImpl(rpc, _FakeStorageFiles()); //
 
-    await desk.handOverFoundItem(
-      foundItemId: 'fi-1',
-      toProfileId: 20,
-      last4: '1234',
-      birthYear: 1990,
-    );
+    await desk.putFoundItemHandedOver( //
+      foundItemId: 'fi-1', //
+      lostReportId: 'lr-1', //
+    ); //
     await desk.deliverParcel(
       parcelId: 'p-1',
       toProfileId: 20,
@@ -774,6 +786,7 @@ void main() {
     final members = await desk.getUnitHousehold(4);
 
     expect(rpc.calls[0].$1, 'hand_over_found_item');
+    expect(rpc.calls[0].$2, {'p_found_item_id': 'fi-1', 'p_lost_report_id': 'lr-1'}); //
     expect(rpc.calls[1].$1, 'deliver_parcel');
     expect(members.single.profileId, 20);
     expect(members.single.name, 'ندى');

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 
 import 'package:kmpndi_staff/core/config/app_env.dart';
@@ -12,6 +14,7 @@ import 'package:kmpndi_staff/core/extensions/context_extensions.dart';
 import 'package:kmpndi_staff/core/helpers/helper_functions.dart';
 import 'package:kmpndi_staff/core/localization/locale_keys.dart';
 import 'package:kmpndi_staff/core/network/rpc_client.dart';
+import 'package:kmpndi_staff/core/presentation/selection_cubit.dart';
 import 'package:kmpndi_staff/core/result/result.dart';
 import 'package:kmpndi_staff/core/theme/app_dimensions.dart';
 import 'package:kmpndi_staff/core/theme/app_icons.dart';
@@ -688,6 +691,82 @@ class FacilitiesRepositoryImpl implements FacilitiesRepository {
           until: until));
 }
 
+/// Shared reads and texts of the facilities screens with a backend.
+abstract final class FacilitiesBackend {
+  static ResultFuture<List<FacilityStatusEntity>> loadFacilities() =>
+      StaffCompound.run(
+          (compoundId) => serviceLocator<GetFacilitiesStatus>()(compoundId));
+
+  /// The facility with that id, or null.
+  static ResultFuture<FacilityStatusEntity?> loadFacility(int? id) async {
+    final result = await loadFacilities();
+    return result.map((facilities) {
+      for (final facility in facilities) {
+        if (facility.facilityId == id) return facility;
+      }
+      return null;
+    });
+  }
+
+  /// An icon guessed from the facility's English title.
+  static IconData iconOf(String title) {
+    final lower = title.toLowerCase();
+    if (lower.contains('pool') || lower.contains('swim')) return AppIcons.waves;
+    if (lower.contains('gym') || lower.contains('fitness')) {
+      return AppIcons.dumbbell;
+    }
+    if (lower.contains('padel') ||
+        lower.contains('tennis') ||
+        lower.contains('court') ||
+        lower.contains('football')) {
+      return AppIcons.trophy;
+    }
+    return AppIcons.building;
+  }
+
+  static String peopleLine(FacilityStatusEntity facility) {
+    if (facility.isClosed) {
+      final until = facility.closedUntil;
+      return until == null
+          ? facility.label ?? ''
+          : LocaleKeys.facilitiesBackendClosedUntil
+              .tr(namedArgs: {'time': formatClock(clockOf(until))});
+    }
+    return facility.label ??
+        LocaleKeys.facilitiesBackendPeopleOf.tr(namedArgs: {
+          'count': ltrIsolate('${facility.peopleInside}'),
+          'max': ltrIsolate('${facility.maxOccupancy}'),
+        });
+  }
+
+  static FacilitiesFacilityEntity row(
+    FacilityStatusEntity facility,
+    String languageCode,
+  ) =>
+      FacilitiesFacilityEntity(
+        id: '${facility.facilityId}',
+        icon: iconOf(facility.titleEnglish),
+        name: facility.titleFor(languageCode),
+        line: peopleLine(facility),
+        isOpen: !facility.isClosed,
+      );
+
+  static FacilitiesBookingEntity bookingRow(
+    FacilityBookingEntity booking,
+    String languageCode,
+  ) =>
+      FacilitiesBookingEntity(
+        id: booking.bookingId,
+        icon: iconOf(booking.facilityTitleEnglish ?? ''),
+        facility: booking.facilityTitleFor(languageCode),
+        residentName: booking.bookerName ?? '',
+        unit: booking.unitName ?? '',
+        time: booking.startsAt == null
+            ? ''
+            : formatClock(clockOf(booking.startsAt!)),
+      );
+}
+
 abstract final class FacilitiesRoutes {
   static const String today = '/facilities/today';
   static const String bookings = '/facilities/bookings';
@@ -803,571 +882,6 @@ abstract final class FacilitiesRoutes {
             ? StaffFacilitiesCounterScreen(facilityId: _id(state))
             : const FacilitiesCounterScreen(),
       );
-}
-
-/// Shared reads and texts of the facilities screens with a backend.
-abstract final class FacilitiesBackend {
-  static ResultFuture<List<FacilityStatusEntity>> loadFacilities() =>
-      StaffCompound.run(
-          (compoundId) => serviceLocator<GetFacilitiesStatus>()(compoundId));
-
-  /// The facility with that id, or null.
-  static ResultFuture<FacilityStatusEntity?> loadFacility(int? id) async {
-    final result = await loadFacilities();
-    return result.map((facilities) {
-      for (final facility in facilities) {
-        if (facility.facilityId == id) return facility;
-      }
-      return null;
-    });
-  }
-
-  /// An icon guessed from the facility's English title.
-  static IconData iconOf(String title) {
-    final lower = title.toLowerCase();
-    if (lower.contains('pool') || lower.contains('swim')) return AppIcons.waves;
-    if (lower.contains('gym') || lower.contains('fitness')) {
-      return AppIcons.dumbbell;
-    }
-    if (lower.contains('padel') ||
-        lower.contains('tennis') ||
-        lower.contains('court') ||
-        lower.contains('football')) {
-      return AppIcons.trophy;
-    }
-    return AppIcons.building;
-  }
-
-  static String peopleLine(FacilityStatusEntity facility) {
-    if (facility.isClosed) {
-      final until = facility.closedUntil;
-      return until == null
-          ? facility.label ?? ''
-          : LocaleKeys.facilitiesBackendClosedUntil
-              .tr(namedArgs: {'time': formatClock(clockOf(until))});
-    }
-    return facility.label ??
-        LocaleKeys.facilitiesBackendPeopleOf.tr(namedArgs: {
-          'count': ltrIsolate('${facility.peopleInside}'),
-          'max': ltrIsolate('${facility.maxOccupancy}'),
-        });
-  }
-
-  static FacilitiesFacilityEntity row(
-    FacilityStatusEntity facility,
-    String languageCode,
-  ) =>
-      FacilitiesFacilityEntity(
-        id: '${facility.facilityId}',
-        icon: iconOf(facility.titleEnglish),
-        name: facility.titleFor(languageCode),
-        line: peopleLine(facility),
-        isOpen: !facility.isClosed,
-      );
-
-  static FacilitiesBookingEntity bookingRow(
-    FacilityBookingEntity booking,
-    String languageCode,
-  ) =>
-      FacilitiesBookingEntity(
-        id: booking.bookingId,
-        icon: iconOf(booking.facilityTitleEnglish ?? ''),
-        facility: booking.facilityTitleFor(languageCode),
-        residentName: booking.bookerName ?? '',
-        unit: booking.unitName ?? '',
-        time: booking.startsAt == null
-            ? ''
-            : formatClock(clockOf(booking.startsAt!)),
-      );
-}
-
-class FacilitiesBookingsBody extends StatelessWidget {
-  const FacilitiesBookingsBody(
-      {super.key,
-      required this.filters,
-      required this.bookings,
-      this.initialFilterIndex = 0,
-      this.onFilterSelected,
-      this.onBookingPressed,
-      this.emptyState});
-
-  final List<String> filters;
-  final List<FacilitiesBookingEntity> bookings;
-  final int initialFilterIndex;
-  final ValueChanged<int>? onFilterSelected;
-  final ValueChanged<FacilitiesBookingEntity>? onBookingPressed;
-
-  /// Shown under the filters when there are no bookings.
-  final Widget? emptyState;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(
-            title: LocaleKeys.facilitiesBookingsTitle.tr(),
-            subtitle: LocaleKeys.facilitiesBookingsSubtitle.tr()),
-        AppSelectableFilterChipRow(
-            labels: filters,
-            initialIndex: initialFilterIndex,
-            onSelected: onFilterSelected),
-        Gap.h20,
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: AppSpacedColumn(
-            children: [
-              for (final booking in bookings)
-                AppListRowCard(
-                  icon: booking.icon,
-                  title: booking.facility,
-                  subtitle: LocaleKeys.facilitiesBookingsLine.tr(
-                    namedArgs: {
-                      'resident': booking.residentName,
-                      'unit': booking.unit
-                    },
-                  ),
-                  trailing: AppRowTimeTrailing(time: booking.time),
-                  onTap: onBookingPressed == null
-                      ? null
-                      : () => onBookingPressed!(booking),
-                ),
-            ],
-          ),
-        ),
-        if (bookings.isEmpty && emptyState != null) emptyState!,
-      ],
-    );
-  }
-}
-
-class FacilitiesCloseBody extends StatelessWidget {
-  const FacilitiesCloseBody({
-    super.key,
-    required this.facilityName,
-    required this.reasons,
-    required this.fromTime,
-    required this.toTime,
-    required this.affected,
-    this.onReasonChanged,
-  });
-
-  final String facilityName;
-  final List<String> reasons;
-  final ValueChanged<int>? onReasonChanged;
-  final String fromTime;
-  final String toTime;
-  final List<FacilitiesAffectedBookingEntity> affected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FacilitiesCloseDetailsCardWidget(
-            facilityName: facilityName,
-            reasons: reasons,
-            onReasonChanged: onReasonChanged,
-            fromTime: fromTime,
-            toTime: toTime,
-          ),
-          Gap.h24,
-          Text(LocaleKeys.facilitiesCloseAffected.tr(),
-              style: AppTextStyles.label.tint(context.palette.textSecondary)),
-          Gap.h8,
-          AppSpacedColumn(
-            children: [
-              for (final booking in affected)
-                AppListRowCard(
-                  letter: booking.letter,
-                  title: booking.name,
-                  subtitle: booking.unit,
-                  trailing: AppRowTimeTrailing(time: booking.time),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class FacilitiesCloseDetailsCardWidget extends StatelessWidget {
-  const FacilitiesCloseDetailsCardWidget({
-    super.key,
-    required this.facilityName,
-    required this.reasons,
-    required this.fromTime,
-    required this.toTime,
-    this.onReasonChanged,
-  });
-
-  final String facilityName;
-  final List<String> reasons;
-  final ValueChanged<int>? onReasonChanged;
-  final String fromTime;
-  final String toTime;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppTextField(
-            label: LocaleKeys.facilitiesCloseFacility.tr(),
-            icon: AppIcons.building2,
-            initialValue: facilityName,
-          ),
-          Gap.h16,
-          Text(LocaleKeys.facilitiesCloseReason.tr(),
-              style: AppTextStyles.label.tint(context.palette.textSecondary)),
-          Gap.h8,
-          AppSelectableChipWrap(
-              labels: reasons, isOnCard: true, onSelected: onReasonChanged),
-          Gap.h16,
-          Row(
-            children: [
-              Expanded(
-                child: AppTextField(
-                  label: LocaleKeys.facilitiesCloseFrom.tr(),
-                  icon: AppIcons.clock,
-                  initialValue: fromTime,
-                ),
-              ),
-              Gap.w8,
-              Expanded(
-                child: AppTextField(
-                  label: LocaleKeys.facilitiesCloseTo.tr(),
-                  icon: AppIcons.clock,
-                  initialValue: toTime,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class FacilitiesCounterBody extends StatelessWidget {
-  const FacilitiesCounterBody(
-      {super.key,
-      required this.count,
-      required this.capacity,
-      required this.lastEntry});
-
-  final int count;
-  final int capacity;
-  final String lastEntry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        children: [
-          Gap.h32,
-          AppProgressRing(
-              progress: capacity == 0 ? 0 : count / capacity, label: '$count'),
-          Gap.h16,
-          Text(
-            LocaleKeys.facilitiesCounterInsideOf
-                .tr(namedArgs: {'count': '$capacity'}),
-            textAlign: TextAlign.center,
-            style: AppTextStyles.body.tint(context.palette.textSecondary),
-          ),
-          Gap.h24,
-          AppStatusChip(icon: AppIcons.clock, label: lastEntry),
-        ],
-      ),
-    );
-  }
-}
-
-class FacilitiesFacilityBody extends StatelessWidget {
-  const FacilitiesFacilityBody({
-    super.key,
-    required this.isOpen,
-    required this.peopleInside,
-    required this.capacity,
-    required this.facts,
-    this.onSummaryPressed,
-  });
-
-  final bool isOpen;
-  final String peopleInside;
-  final String capacity;
-  final List<AppInfoLineData> facts;
-  final VoidCallback? onSummaryPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onSummaryPressed,
-            child: AppSummaryCard(
-              chip: AppStatusChip(
-                icon: isOpen ? AppIcons.circleCheck : AppIcons.lock,
-                label: isOpen
-                    ? LocaleKeys.facilitiesListOpen.tr()
-                    : LocaleKeys.facilitiesListClosed.tr(),
-              ),
-              title: peopleInside,
-              line: capacity,
-            ),
-          ),
-          Gap.h12,
-          AppCard(child: AppInfoList(lines: facts)),
-        ],
-      ),
-    );
-  }
-}
-
-class FacilitiesListBody extends StatelessWidget {
-  const FacilitiesListBody(
-      {super.key, required this.facilities, this.onFacilityPressed});
-
-  final List<FacilitiesFacilityEntity> facilities;
-  final ValueChanged<FacilitiesFacilityEntity>? onFacilityPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(
-            title: LocaleKeys.facilitiesListTitle.tr(),
-            subtitle: LocaleKeys.facilitiesListSubtitle.tr()),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: AppSpacedColumn(
-            children: [
-              for (final facility in facilities)
-                AppListRowCard(
-                  icon: facility.icon,
-                  title: facility.name,
-                  subtitle: facility.line,
-                  trailing: AppStatusChip(
-                    icon:
-                        facility.isOpen ? AppIcons.circleCheck : AppIcons.lock,
-                    label: facility.isOpen
-                        ? LocaleKeys.facilitiesListOpen.tr()
-                        : LocaleKeys.facilitiesListClosed.tr(),
-                  ),
-                  onTap: onFacilityPressed == null
-                      ? null
-                      : () => onFacilityPressed!(facility),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class FacilitiesMoreBody extends StatelessWidget {
-  const FacilitiesMoreBody({super.key, this.onSignOutPressed});
-
-  final VoidCallback? onSignOutPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(title: LocaleKeys.commonMore.tr()),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: AppSecondaryButton(
-            label: LocaleKeys.commonSignOut.tr(),
-            icon: AppIcons.logOut,
-            onPressed: onSignOutPressed,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class FacilitiesScanResultBody extends StatelessWidget {
-  const FacilitiesScanResultBody({
-    super.key,
-    required this.isValid,
-    required this.title,
-    required this.line,
-    required this.facts,
-    this.note,
-  });
-
-  final bool isValid;
-  final String title;
-  final String line;
-  final List<AppInfoLineData> facts;
-  final String? note;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppResultHero(isAllowed: isValid, title: title, line: line),
-          Gap.h12,
-          AppCard(child: AppInfoList(lines: facts)),
-          if (note != null) ...[
-            Gap.h12,
-            Text(
-              note!,
-              textAlign: TextAlign.center,
-              style:
-                  AppTextStyles.secondary.tint(context.palette.textSecondary),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class FacilitiesScannerBody extends StatelessWidget {
-  const FacilitiesScannerBody(
-      {super.key,
-      this.onCodeScanned,
-      this.onWrongTimePreview,
-      this.onSearchPressed});
-
-  final VoidCallback? onCodeScanned;
-  final VoidCallback? onWrongTimePreview;
-  final VoidCallback? onSearchPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onCodeScanned,
-            onLongPress: onWrongTimePreview,
-            child: AppScanViewfinder(
-              hint: LocaleKeys.facilitiesScannerHint.tr(),
-              height: AppSizes.viewfinderCompact,
-              cornerAction: const AppFlashlightButton(),
-            ),
-          ),
-          Gap.h24,
-          AppSecondaryButton(
-            label: LocaleKeys.facilitiesScannerSearchByName.tr(),
-            icon: AppIcons.search,
-            onPressed: onSearchPressed,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class FacilitiesTodayBody extends StatelessWidget {
-  const FacilitiesTodayBody({
-    super.key,
-    required this.staffName,
-    required this.roleLine,
-    required this.todayBookingsCount,
-    required this.inPoolCount,
-    required this.startsIn,
-    required this.nextTitle,
-    required this.nextLine,
-    this.onTodayBookingsPressed,
-    this.onInPoolPressed,
-    this.onCheckInPressed,
-    this.onScanPressed,
-  });
-
-  final String staffName;
-  final String roleLine;
-  final int todayBookingsCount;
-  final int inPoolCount;
-  final String startsIn;
-  final String nextTitle;
-  final String nextLine;
-  final VoidCallback? onTodayBookingsPressed;
-  final VoidCallback? onInPoolPressed;
-  final VoidCallback? onCheckInPressed;
-  final VoidCallback? onScanPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppTopSheet(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppHomeHeader(
-                letter: firstLetter(staffName),
-                greeting: LocaleKeys.commonGoodMorning
-                    .tr(namedArgs: {'name': staffName.split(' ').first}),
-                line: roleLine,
-                onNotificationsPressed: () {},
-              ),
-              Gap.h24,
-              AppLimeTilePair(
-                startTile: AppLimeTile(
-                  number: '$todayBookingsCount',
-                  label: LocaleKeys.facilitiesTodayTodayBookings.tr(),
-                  onTap: onTodayBookingsPressed,
-                ),
-                endTile: AppLimeTile(
-                  number: '$inPoolCount',
-                  label: LocaleKeys.facilitiesTodayInPool.tr(),
-                  onTap: onInPoolPressed,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSectionHeader(
-                  title: LocaleKeys.facilitiesTodayStartsSoon.tr()),
-              AppActionCard(
-                chipIcon: AppIcons.clock,
-                chipLabel: startsIn,
-                title: nextTitle,
-                line: nextLine,
-                buttonLabel: LocaleKeys.facilitiesTodayCheckIn.tr(),
-                onPressed: onCheckInPressed,
-              ),
-              Gap.h12,
-              AppPrimaryButton(
-                label: LocaleKeys.facilitiesTodayScanCode.tr(),
-                icon: AppIcons.scanLine,
-                onPressed: onScanPressed,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class FacilitiesBookingsScreen extends StatelessWidget {
@@ -1667,7 +1181,7 @@ class FacilitiesMoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppScaffold(
-      surface: AppSurface.dark,
+      surface: AppSurface.light,
       hasTabBar: true,
       body: FacilitiesMoreBody(onSignOutPressed: () => _signOut(context)),
     );
@@ -2311,58 +1825,80 @@ class StaffFacilitiesTodayScreen extends StatelessWidget {
   }
 }
 
-/// «الحجوزات» with a backend: `bookings_list` today, tomorrow or cancelled.
-/// Tapping a booking opens its check-in.
-class StaffFacilitiesBookingsScreen extends StatefulWidget {
+class StaffFacilitiesBookingsScreen extends StatelessWidget {
   const StaffFacilitiesBookingsScreen({super.key});
 
-  @override
-  State<StaffFacilitiesBookingsScreen> createState() =>
-      _StaffFacilitiesBookingsScreenState();
-}
-
-class _StaffFacilitiesBookingsScreenState
-    extends State<StaffFacilitiesBookingsScreen> {
-  int _filterIndex = 0;
+  static ResultFuture<Map<FacilityBookingsFilter, List<FacilityBookingEntity>>>
+      _loadAll() => StaffCompound.run((compoundId) async {
+            final results = await Future.wait([
+              for (final filter in FacilityBookingsFilter.values)
+                serviceLocator<GetFacilityBookings>()(
+                  GetFacilityBookingsParams(
+                      compoundId: compoundId, filter: filter),
+                ),
+            ]);
+            final lists =
+                <FacilityBookingsFilter, List<FacilityBookingEntity>>{};
+            for (var i = 0; i < results.length; i++) {
+              final failure = results[i].getLeft().toNullable();
+              if (failure != null) return Left(failure);
+              lists[FacilityBookingsFilter.values[i]] =
+                  results[i].getOrElse((_) => const []);
+            }
+            return Right(lists);
+          });
 
   @override
   Widget build(BuildContext context) {
     final languageCode = context.locale.languageCode;
-    final filter = FacilityBookingsFilter.values[_filterIndex];
-    return AppLoadView<List<FacilityBookingEntity>>(
-      key: ValueKey(filter),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetFacilityBookings>()(
-          GetFacilityBookingsParams(compoundId: compoundId, filter: filter),
-        ),
-      ),
+    return AppLoadView<Map<FacilityBookingsFilter, List<FacilityBookingEntity>>>(
+      load: _loadAll,
       hasTabBar: true,
-      builder: (context, bookings, reload) => AppScaffold(
-        hasTabBar: true,
-        body: FacilitiesBookingsBody(
-          filters: [
-            LocaleKeys.commonToday.tr(),
-            LocaleKeys.facilitiesBookingsTomorrow.tr(),
-            LocaleKeys.facilitiesBookingsCancelled.tr(),
-          ],
-          initialFilterIndex: _filterIndex,
-          onFilterSelected: (index) => setState(() => _filterIndex = index),
-          bookings: [
-            for (final booking in bookings)
-              FacilitiesBackend.bookingRow(booking, languageCode),
-          ],
-          onBookingPressed: filter == FacilityBookingsFilter.cancelled
-              ? null
-              : (row) => context.push(
-                    FacilitiesRoutes.result(FacilitiesScanStatus.valid),
-                    extra: bookings
-                        .firstWhere((booking) => booking.bookingId == row.id),
-                  ),
-          emptyState: AppStatusBody.message(
-            icon: AppIcons.calendarCheck,
-            title: LocaleKeys.facilitiesBackendNoBookings.tr(),
-            line: LocaleKeys.facilitiesBackendNoBookingsLine.tr(),
-          ),
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final filter = FacilityBookingsFilter.values[filterIndex];
+            final bookings =
+                lists[filter] ?? const <FacilityBookingEntity>[];
+            String labelOf(String text, FacilityBookingsFilter of) =>
+                '$text ${ltrIsolate('${(lists[of] ?? const []).length}')}';
+            return AppScaffold(
+              hasTabBar: true,
+              body: FacilitiesBookingsBody(
+                filters: [
+                  labelOf(LocaleKeys.commonToday.tr(),
+                      FacilityBookingsFilter.today),
+                  labelOf(LocaleKeys.facilitiesBookingsTomorrow.tr(),
+                      FacilityBookingsFilter.tomorrow),
+                  labelOf(LocaleKeys.facilitiesBookingsCancelled.tr(),
+                      FacilityBookingsFilter.cancelled),
+                ],
+                initialFilterIndex: filterIndex,
+                onFilterSelected: context.read<SelectionCubit>().select,
+                bookings: [
+                  for (final booking in bookings)
+                    FacilitiesBackend.bookingRow(booking, languageCode),
+                ],
+                onBookingPressed: filter == FacilityBookingsFilter.cancelled
+                    ? null
+                    : (row) async {
+                        await context.push(
+                          FacilitiesRoutes.result(FacilitiesScanStatus.valid),
+                          extra: bookings.firstWhere(
+                              (booking) => booking.bookingId == row.id),
+                        );
+                        await reload();
+                      },
+                emptyState: AppStatusBody.message(
+                  icon: AppIcons.calendarCheck,
+                  title: LocaleKeys.facilitiesBackendNoBookings.tr(),
+                  line: LocaleKeys.facilitiesBackendNoBookingsLine.tr(),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -2463,6 +1999,495 @@ class StaffFacilitiesFacilityScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class FacilitiesBookingsBody extends StatelessWidget {
+  const FacilitiesBookingsBody(
+      {super.key,
+      required this.filters,
+      required this.bookings,
+      this.initialFilterIndex = 0,
+      this.onFilterSelected,
+      this.onBookingPressed,
+      this.emptyState});
+
+  final List<String> filters;
+  final List<FacilitiesBookingEntity> bookings;
+  final int initialFilterIndex;
+  final ValueChanged<int>? onFilterSelected;
+  final ValueChanged<FacilitiesBookingEntity>? onBookingPressed;
+
+  /// Shown under the filters when there are no bookings.
+  final Widget? emptyState;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(
+            title: LocaleKeys.facilitiesBookingsTitle.tr(),
+            subtitle: LocaleKeys.facilitiesBookingsSubtitle.tr()),
+        AppSelectableFilterChipRow(
+            labels: filters,
+            initialIndex: initialFilterIndex,
+            onSelected: onFilterSelected),
+        Gap.h20,
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: AppSpacedColumn(
+            children: [
+              for (final booking in bookings)
+                AppListRowCard(
+                  icon: booking.icon,
+                  title: booking.facility,
+                  subtitle: LocaleKeys.facilitiesBookingsLine.tr(
+                    namedArgs: {
+                      'resident': booking.residentName,
+                      'unit': booking.unit
+                    },
+                  ),
+                  trailing: AppRowTimeTrailing(time: booking.time),
+                  onTap: onBookingPressed == null
+                      ? null
+                      : () => onBookingPressed!(booking),
+                ),
+            ],
+          ),
+        ),
+        if (bookings.isEmpty && emptyState != null) emptyState!,
+      ],
+    );
+  }
+}
+
+class FacilitiesCloseBody extends StatelessWidget {
+  const FacilitiesCloseBody({
+    super.key,
+    required this.facilityName,
+    required this.reasons,
+    required this.fromTime,
+    required this.toTime,
+    required this.affected,
+    this.onReasonChanged,
+  });
+
+  final String facilityName;
+  final List<String> reasons;
+  final ValueChanged<int>? onReasonChanged;
+  final String fromTime;
+  final String toTime;
+  final List<FacilitiesAffectedBookingEntity> affected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FacilitiesCloseDetailsCardWidget(
+            facilityName: facilityName,
+            reasons: reasons,
+            onReasonChanged: onReasonChanged,
+            fromTime: fromTime,
+            toTime: toTime,
+          ),
+          Gap.h24,
+          Text(LocaleKeys.facilitiesCloseAffected.tr(),
+              style: AppTextStyles.label.tint(context.palette.textSecondary)),
+          Gap.h8,
+          AppSpacedColumn(
+            children: [
+              for (final booking in affected)
+                AppListRowCard(
+                  letter: booking.letter,
+                  title: booking.name,
+                  subtitle: booking.unit,
+                  trailing: AppRowTimeTrailing(time: booking.time),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class FacilitiesCloseDetailsCardWidget extends StatelessWidget {
+  const FacilitiesCloseDetailsCardWidget({
+    super.key,
+    required this.facilityName,
+    required this.reasons,
+    required this.fromTime,
+    required this.toTime,
+    this.onReasonChanged,
+  });
+
+  final String facilityName;
+  final List<String> reasons;
+  final ValueChanged<int>? onReasonChanged;
+  final String fromTime;
+  final String toTime;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppTextField(
+            label: LocaleKeys.facilitiesCloseFacility.tr(),
+            icon: AppIcons.building2,
+            initialValue: facilityName,
+          ),
+          Gap.h16,
+          Text(LocaleKeys.facilitiesCloseReason.tr(),
+              style: AppTextStyles.label.tint(context.palette.textSecondary)),
+          Gap.h8,
+          AppSelectableChipWrap(
+              labels: reasons, isOnCard: true, onSelected: onReasonChanged),
+          Gap.h16,
+          Row(
+            children: [
+              Expanded(
+                child: AppTextField(
+                  label: LocaleKeys.facilitiesCloseFrom.tr(),
+                  icon: AppIcons.clock,
+                  initialValue: fromTime,
+                ),
+              ),
+              Gap.w8,
+              Expanded(
+                child: AppTextField(
+                  label: LocaleKeys.facilitiesCloseTo.tr(),
+                  icon: AppIcons.clock,
+                  initialValue: toTime,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class FacilitiesCounterBody extends StatelessWidget {
+  const FacilitiesCounterBody(
+      {super.key,
+      required this.count,
+      required this.capacity,
+      required this.lastEntry});
+
+  final int count;
+  final int capacity;
+  final String lastEntry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        children: [
+          Gap.h32,
+          AppProgressRing(
+              progress: capacity == 0 ? 0 : count / capacity, label: '$count'),
+          Gap.h16,
+          Text(
+            LocaleKeys.facilitiesCounterInsideOf
+                .tr(namedArgs: {'count': '$capacity'}),
+            textAlign: TextAlign.center,
+            style: AppTextStyles.body.tint(context.palette.textSecondary),
+          ),
+          Gap.h24,
+          AppStatusChip(icon: AppIcons.clock, label: lastEntry),
+        ],
+      ),
+    );
+  }
+}
+
+class FacilitiesFacilityBody extends StatelessWidget {
+  const FacilitiesFacilityBody({
+    super.key,
+    required this.isOpen,
+    required this.peopleInside,
+    required this.capacity,
+    required this.facts,
+    this.onSummaryPressed,
+  });
+
+  final bool isOpen;
+  final String peopleInside;
+  final String capacity;
+  final List<AppInfoLineData> facts;
+  final VoidCallback? onSummaryPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onSummaryPressed,
+            child: AppSummaryCard(
+              chip: AppStatusChip(
+                icon: isOpen ? AppIcons.circleCheck : AppIcons.lock,
+                label: isOpen
+                    ? LocaleKeys.facilitiesListOpen.tr()
+                    : LocaleKeys.facilitiesListClosed.tr(),
+              ),
+              title: peopleInside,
+              line: capacity,
+            ),
+          ),
+          Gap.h12,
+          AppCard(child: AppInfoList(lines: facts)),
+        ],
+      ),
+    );
+  }
+}
+
+class FacilitiesListBody extends StatelessWidget {
+  const FacilitiesListBody(
+      {super.key, required this.facilities, this.onFacilityPressed});
+
+  final List<FacilitiesFacilityEntity> facilities;
+  final ValueChanged<FacilitiesFacilityEntity>? onFacilityPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(
+            title: LocaleKeys.facilitiesListTitle.tr(),
+            subtitle: LocaleKeys.facilitiesListSubtitle.tr()),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: AppSpacedColumn(
+            children: [
+              for (final facility in facilities)
+                AppListRowCard(
+                  icon: facility.icon,
+                  title: facility.name,
+                  subtitle: facility.line,
+                  trailing: AppStatusChip(
+                    icon:
+                        facility.isOpen ? AppIcons.circleCheck : AppIcons.lock,
+                    label: facility.isOpen
+                        ? LocaleKeys.facilitiesListOpen.tr()
+                        : LocaleKeys.facilitiesListClosed.tr(),
+                  ),
+                  onTap: onFacilityPressed == null
+                      ? null
+                      : () => onFacilityPressed!(facility),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class FacilitiesMoreBody extends StatelessWidget {
+  const FacilitiesMoreBody({super.key, this.onSignOutPressed});
+
+  final VoidCallback? onSignOutPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(title: LocaleKeys.commonMore.tr()),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: AppSecondaryButton(
+            label: LocaleKeys.commonSignOut.tr(),
+            icon: AppIcons.logOut,
+            onPressed: onSignOutPressed,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class FacilitiesScanResultBody extends StatelessWidget {
+  const FacilitiesScanResultBody({
+    super.key,
+    required this.isValid,
+    required this.title,
+    required this.line,
+    required this.facts,
+    this.note,
+  });
+
+  final bool isValid;
+  final String title;
+  final String line;
+  final List<AppInfoLineData> facts;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppResultHero(isAllowed: isValid, title: title, line: line),
+          Gap.h12,
+          AppCard(child: AppInfoList(lines: facts)),
+          if (note != null) ...[
+            Gap.h12,
+            Text(
+              note!,
+              textAlign: TextAlign.center,
+              style:
+                  AppTextStyles.secondary.tint(context.palette.textSecondary),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class FacilitiesScannerBody extends StatelessWidget {
+  const FacilitiesScannerBody(
+      {super.key,
+      this.onCodeScanned,
+      this.onWrongTimePreview,
+      this.onSearchPressed});
+
+  final VoidCallback? onCodeScanned;
+  final VoidCallback? onWrongTimePreview;
+  final VoidCallback? onSearchPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onCodeScanned,
+            onLongPress: onWrongTimePreview,
+            child: AppScanViewfinder(
+              hint: LocaleKeys.facilitiesScannerHint.tr(),
+              height: AppSizes.viewfinderCompact,
+              cornerAction: const AppFlashlightButton(),
+            ),
+          ),
+          Gap.h24,
+          AppSecondaryButton(
+            label: LocaleKeys.facilitiesScannerSearchByName.tr(),
+            icon: AppIcons.search,
+            onPressed: onSearchPressed,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class FacilitiesTodayBody extends StatelessWidget {
+  const FacilitiesTodayBody({
+    super.key,
+    required this.staffName,
+    required this.roleLine,
+    required this.todayBookingsCount,
+    required this.inPoolCount,
+    required this.startsIn,
+    required this.nextTitle,
+    required this.nextLine,
+    this.onTodayBookingsPressed,
+    this.onInPoolPressed,
+    this.onCheckInPressed,
+    this.onScanPressed,
+  });
+
+  final String staffName;
+  final String roleLine;
+  final int todayBookingsCount;
+  final int inPoolCount;
+  final String startsIn;
+  final String nextTitle;
+  final String nextLine;
+  final VoidCallback? onTodayBookingsPressed;
+  final VoidCallback? onInPoolPressed;
+  final VoidCallback? onCheckInPressed;
+  final VoidCallback? onScanPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppTopSheet(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppHomeHeader(
+                letter: firstLetter(staffName),
+                greeting: LocaleKeys.commonGoodMorning
+                    .tr(namedArgs: {'name': staffName.split(' ').first}),
+                line: roleLine,
+                onNotificationsPressed: () {},
+              ),
+              Gap.h24,
+              AppLimeTilePair(
+                startTile: AppLimeTile(
+                  number: '$todayBookingsCount',
+                  label: LocaleKeys.facilitiesTodayTodayBookings.tr(),
+                  onTap: onTodayBookingsPressed,
+                ),
+                endTile: AppLimeTile(
+                  number: '$inPoolCount',
+                  label: LocaleKeys.facilitiesTodayInPool.tr(),
+                  onTap: onInPoolPressed,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSectionHeader(
+                  title: LocaleKeys.facilitiesTodayStartsSoon.tr()),
+              AppActionCard(
+                chipIcon: AppIcons.clock,
+                chipLabel: startsIn,
+                title: nextTitle,
+                line: nextLine,
+                buttonLabel: LocaleKeys.facilitiesTodayCheckIn.tr(),
+                onPressed: onCheckInPressed,
+              ),
+              Gap.h12,
+              AppPrimaryButton(
+                label: LocaleKeys.facilitiesTodayScanCode.tr(),
+                icon: AppIcons.scanLine,
+                onPressed: onScanPressed,
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

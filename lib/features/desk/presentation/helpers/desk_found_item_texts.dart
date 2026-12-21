@@ -3,17 +3,6 @@ import 'package:easy_localization/easy_localization.dart';
 import '../../../../core/localization/locale_keys.dart';
 
 abstract final class DeskFoundItemTexts {
-  static const List<String> kindCodes = [
-    'bag',
-    'keys',
-    'phone',
-    'wallet',
-    'card',
-    'jewellery',
-    'child_item',
-    'other',
-  ];
-
   static String kind(String code) => switch (code) {
         'bag' => LocaleKeys.deskFoundItemBag.tr(),
         'keys' => LocaleKeys.deskFoundItemKeys.tr(),

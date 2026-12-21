@@ -1576,6 +1576,26 @@
       "filterStored": "محفوظة",
       "filterHandedOver": "تم التسليم"
     },
+    "lostItem": {
+      "handToResident": "تسليم لساكن",
+      "handoverHint": "اختر الساكن الذي أبلغ عن فقد هذا الشيء",
+      "viewPhoto": "عرض الصورة",
+      "maybeMatches": "قد يطابق بلاغ",
+      "handoverTitle": "تسليم {item}",
+      "handedOver": "تم التسليم إلى {name}",
+      "reportsFailed": "تعذّر تحميل البلاغات",
+      "noReports": "لا توجد بلاغات مفتوحة",
+      "noReportsLine": "لم يبلّغ أي ساكن عن شيء مفقود حاليًا",
+      "filterLikely": "مطابق محتمل ({count})",
+      "filterAll": "الكل ({count})",
+      "noLikelyReports": "لا توجد بلاغات مطابقة",
+      "noLikelyReportsLine": "اعرض كل البلاغات لاختيار الساكن",
+      "likelyMatch": "مطابق محتمل: {item}",
+      "callResident": "الاتصال بالساكن",
+      "confirmTitle": "تسليم {item} إلى {name}؟",
+      "confirmLine": "سيُغلق بلاغ الساكن ويُسجَّل الشيء كمُسلَّم",
+      "confirmDone": "تم التسليم"
+    },
     "foundItem": {
       "whatIsIt": "ما هو؟",
       "bag": "حقيبة",
@@ -1594,7 +1614,13 @@
       "save": "حفظ في المفقودات",
       "card": "بطاقة",
       "jewellery": "مجوهرات",
-      "childItem": "غرض طفل"
+      "childItem": "غرض طفل",
+      "moreKinds": "المزيد",
+      "moreKindsTitle": "اختر نوع الشيء",
+      "storageRequired": "اكتب أين ستحفظ الشيء",
+      "otherNeedsDescription": "اكتب وصفًا قصيرًا للشيء",
+      "changePhoto": "تغيير الصورة",
+      "deletePhoto": "حذف الصورة"
     },
     "match": {
       "described": "ما وصفته {name}",

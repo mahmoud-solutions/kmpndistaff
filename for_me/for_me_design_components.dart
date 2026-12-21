@@ -27,6 +27,18 @@ import 'package:kmpndi_staff/core/widgets/app_small_pill_button.dart';
 import 'package:kmpndi_staff/core/widgets/app_status_chip.dart';
 import 'package:kmpndi_staff/core/widgets/app_text_field.dart';
 
+class DesignComponentsScreen extends StatelessWidget {
+  const DesignComponentsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.rolePickerComponents.tr()),
+      body: const DesignComponentsBody(),
+    );
+  }
+}
+
 class DesignComponentsBody extends StatelessWidget {
   const DesignComponentsBody({super.key});
 
@@ -288,18 +300,6 @@ class DesignComponentsTypographySectionWidget extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class DesignComponentsScreen extends StatelessWidget {
-  const DesignComponentsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.rolePickerComponents.tr()),
-      body: const DesignComponentsBody(),
     );
   }
 }

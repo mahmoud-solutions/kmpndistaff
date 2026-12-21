@@ -126,7 +126,7 @@ class StaffTechWorkingScreen extends StatelessWidget {
                               );
                             },
                           ),
-                        ),
+                          ),
                       ),
                     ),
               primary: isWaiting

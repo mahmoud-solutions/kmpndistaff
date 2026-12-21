@@ -23,6 +23,28 @@ import 'package:kmpndi_staff/core/widgets/app_toggle_row.dart';
 import 'package:kmpndi_staff/features/auth/presentation/cubit/staff_session_cubit.dart';
 import 'package:kmpndi_staff/features/auth/presentation/navigation/staff_entry_navigation.dart';
 
+/// With a backend: only the roles the server gave this staff member, and
+/// picking one opens it. Without: every role, and picking one opens login.
+class RolePickerScreen extends StatelessWidget {
+  const RolePickerScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AppEnv.hasBackend) {
+      return AppScaffold(
+          body: RolePickerBody(
+              onRoleSelected: (role) =>
+                  context.push(AppRoutes.loginFor(role))));
+    }
+    return AppScaffold(
+      body: RolePickerBody(
+        roles: serviceLocator<StaffSessionCubit>().state.roles,
+        onRoleSelected: (role) => StaffEntryNavigation.openRole(context, role),
+      ),
+    );
+  }
+}
+
 class RolePickerBody extends StatelessWidget {
   const RolePickerBody(
       {super.key, this.roles = StaffRole.values, this.onRoleSelected});
@@ -212,28 +234,6 @@ class RolePickerSettingsCardWidget extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// With a backend: only the roles the server gave this staff member, and
-/// picking one opens it. Without: every role, and picking one opens login.
-class RolePickerScreen extends StatelessWidget {
-  const RolePickerScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    if (!AppEnv.hasBackend) {
-      return AppScaffold(
-          body: RolePickerBody(
-              onRoleSelected: (role) =>
-                  context.push(AppRoutes.loginFor(role))));
-    }
-    return AppScaffold(
-      body: RolePickerBody(
-        roles: serviceLocator<StaffSessionCubit>().state.roles,
-        onRoleSelected: (role) => StaffEntryNavigation.openRole(context, role),
       ),
     );
   }

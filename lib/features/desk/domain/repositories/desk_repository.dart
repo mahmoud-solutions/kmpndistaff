@@ -1,5 +1,8 @@
+import 'dart:typed_data'; //
+ //
 import '../../../../core/result/result.dart';
 import '../entities/desk_backend_entities.dart';
+import '../entities/desk_lost_report_entity.dart'; //
 
 abstract interface class DeskRepository {
   /// receive_parcel: staff, pickup or courier.
@@ -23,23 +26,19 @@ abstract interface class DeskRepository {
   ResultFuture<List<DeskFoundItemRowEntity>> getStoredItems(int compoundId);
 
   /// register_found_item.
-  ResultVoid registerFoundItem(
+  ResultVoid postFoundItem( //
       {required int compoundId,
       required String what,
       required String description,
       required String foundAtPlace,
-      required String storagePlace});
+      required String storagePlace, //
+      Uint8List? photoBytes}); //
 
-  /// verify_identity_hint: check last 4 digits of national ID and birth year.
-  ResultFuture<bool> verifyIdentityHint(
-      {required int profileId, required String last4, required int birthYear});
+  ResultFuture<List<DeskLostReportEntity>> getLostReportsForItem( //
+      String foundItemId); //
 
-  /// hand_over_found_item after verifying identity.
-  ResultVoid handOverFoundItem(
-      {required String foundItemId,
-      required int toProfileId,
-      required String last4,
-      required int birthYear});
+  ResultVoid putFoundItemHandedOver( //
+      {required String foundItemId, required String lostReportId}); //
 
   /// deliver_parcel for pickup parcels to an active unit member.
   ResultVoid deliverParcel(

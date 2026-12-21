@@ -17,6 +17,23 @@ import 'package:kmpndi_staff/core/widgets/app_scaffold.dart';
 import 'package:kmpndi_staff/core/widgets/app_surface_scope.dart';
 import 'package:kmpndi_staff/features/auth/presentation/navigation/staff_entry_navigation.dart';
 
+class SplashScreen extends StatelessWidget {
+  const SplashScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      surface: AppSurface.dark,
+      isScrollable: false,
+      body: SplashBody(
+        onFinished: () => AppEnv.hasBackend
+            ? StaffEntryNavigation.continueAfterSplash(context)
+            : context.go(AppRoutes.rolePicker),
+      ),
+    );
+  }
+}
+
 class SplashBody extends StatelessWidget {
   const SplashBody({super.key, this.onFinished});
 
@@ -92,21 +109,4 @@ class _SplashRedirectWidgetState extends State<SplashRedirectWidget> {
 
   @override
   Widget build(BuildContext context) => widget.child;
-}
-
-class SplashScreen extends StatelessWidget {
-  const SplashScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      surface: AppSurface.dark,
-      isScrollable: false,
-      body: SplashBody(
-        onFinished: () => AppEnv.hasBackend
-            ? StaffEntryNavigation.continueAfterSplash(context)
-            : context.go(AppRoutes.rolePicker),
-      ),
-    );
-  }
 }

@@ -23,6 +23,40 @@ class HelpContactEntity {
   final String hours;
 }
 
+class HelpScreen extends StatelessWidget {
+  const HelpScreen({super.key});
+
+  List<HelpContactEntity> get _contacts => [
+        HelpContactEntity(
+          icon: AppIcons.headset,
+          title: LocaleKeys.helpControlRoom.tr(),
+          hours: LocaleKeys.helpAllDay.tr(),
+        ),
+        HelpContactEntity(
+          icon: AppIcons.building,
+          title: LocaleKeys.helpManagement.tr(),
+          hours: formatTimeRange('9:00', '17:00'),
+        ),
+        HelpContactEntity(
+          icon: AppIcons.wrench,
+          title: LocaleKeys.helpMaintenancePlanner.tr(),
+          hours: formatTimeRange('8:00', '16:00'),
+        ),
+      ];
+
+  List<String> get _questions =>
+      [LocaleKeys.helpQ1.tr(), LocaleKeys.helpQ2.tr(), LocaleKeys.helpQ3.tr()];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      hasTabBar: true,
+      backRow: AppBackRow(title: LocaleKeys.helpTitle.tr()),
+      body: HelpBody(contacts: _contacts, questions: _questions),
+    );
+  }
+}
+
 class HelpBody extends StatelessWidget {
   const HelpBody({super.key, required this.contacts, required this.questions});
 
@@ -95,40 +129,6 @@ class HelpQuestionsListWidget extends StatelessWidget {
                 onQuestionPressed == null ? () {} : () => onQuestionPressed!(i),
           ),
       ],
-    );
-  }
-}
-
-class HelpScreen extends StatelessWidget {
-  const HelpScreen({super.key});
-
-  List<HelpContactEntity> get _contacts => [
-        HelpContactEntity(
-          icon: AppIcons.headset,
-          title: LocaleKeys.helpControlRoom.tr(),
-          hours: LocaleKeys.helpAllDay.tr(),
-        ),
-        HelpContactEntity(
-          icon: AppIcons.building,
-          title: LocaleKeys.helpManagement.tr(),
-          hours: formatTimeRange('9:00', '17:00'),
-        ),
-        HelpContactEntity(
-          icon: AppIcons.wrench,
-          title: LocaleKeys.helpMaintenancePlanner.tr(),
-          hours: formatTimeRange('8:00', '16:00'),
-        ),
-      ];
-
-  List<String> get _questions =>
-      [LocaleKeys.helpQ1.tr(), LocaleKeys.helpQ2.tr(), LocaleKeys.helpQ3.tr()];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      hasTabBar: true,
-      backRow: AppBackRow(title: LocaleKeys.helpTitle.tr()),
-      body: HelpBody(contacts: _contacts, questions: _questions),
     );
   }
 }

@@ -13,6 +13,7 @@ class StorageFiles {
   static const String gateCaptures = 'gate-captures';
   static const String handoverAudio = 'handover-audio';
   static const String maintenance = 'maintenance';
+  static const String foundItems = 'found-items'; //
 
   /// Uploads [bytes] to [path] in [bucket] and returns the path.
   Future<String> upload({

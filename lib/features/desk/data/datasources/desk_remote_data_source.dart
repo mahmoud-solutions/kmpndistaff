@@ -1,4 +1,7 @@
+import 'dart:typed_data'; //
+ //
 import '../../domain/entities/desk_backend_entities.dart';
+import '../../domain/entities/desk_lost_report_entity.dart'; //
 
 /// Calls of the Desk feature to the backend. Errors are thrown and
 /// turned into a Failure by the repository.
@@ -18,21 +21,19 @@ abstract interface class DeskRemoteDataSource {
 
   Future<List<DeskFoundItemRowEntity>> getStoredItems(int compoundId);
 
-  Future<void> registerFoundItem(
+  Future<void> postFoundItem( //
       {required int compoundId,
       required String what,
       required String description,
       required String foundAtPlace,
-      required String storagePlace});
+      required String storagePlace, //
+      Uint8List? photoBytes}); //
 
-  Future<bool> verifyIdentityHint(
-      {required int profileId, required String last4, required int birthYear});
+  Future<List<DeskLostReportEntity>> getLostReportsForItem( //
+      String foundItemId); //
 
-  Future<void> handOverFoundItem(
-      {required String foundItemId,
-      required int toProfileId,
-      required String last4,
-      required int birthYear});
+  Future<void> putFoundItemHandedOver( //
+      {required String foundItemId, required String lostReportId}); //
 
   Future<void> deliverParcel(
       {required String parcelId, required int toProfileId});

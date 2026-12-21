@@ -1,15 +1,17 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/widgets.dart';
-import 'package:fpdart/fpdart.dart' hide State;
+import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:kmpndi_staff/core/config/app_env.dart';
 import 'package:kmpndi_staff/core/di/service_locator.dart';
 import 'package:kmpndi_staff/core/extensions/context_extensions.dart';
+import 'package:kmpndi_staff/core/helpers/call_contact.dart';
 import 'package:kmpndi_staff/core/helpers/helper_functions.dart';
 import 'package:kmpndi_staff/core/localization/locale_keys.dart';
+import 'package:kmpndi_staff/core/location/location_choice.dart';
 import 'package:kmpndi_staff/core/network/rpc_client.dart';
 import 'package:kmpndi_staff/core/result/result.dart';
 import 'package:kmpndi_staff/core/roles/staff_role.dart';
@@ -175,6 +177,8 @@ class CompoundEmergencyEntity extends Equatable {
     this.acknowledgedGates = 0,
     this.totalGates = 0,
     this.missingGateNames = const [],
+    this.missingOfficerName,
+    this.missingOfficerPhone,
   });
 
   final String? emergencyId;
@@ -185,6 +189,8 @@ class CompoundEmergencyEntity extends Equatable {
   final int acknowledgedGates;
   final int totalGates;
   final List<String> missingGateNames;
+  final String? missingOfficerName;
+  final String? missingOfficerPhone;
 
   @override
   List<Object?> get props =>
@@ -474,13 +480,17 @@ class EmergencyRemoteDataSourceImpl implements EmergencyRemoteDataSource {
     // {emergency_id, kind, place, declared_at, declared_by_name} or null.
     final emergencyId = info?.readStringOrNull('emergency_id');
     if (info == null || emergencyId == null) return null;
-    // {acknowledged, total, missing: [{gate_id, gate_name, gate_name_a}]}.
     final status = await _rpc.callRpcFunctionReturningObject(
       'emergency_status',
       {'p_emergency_id': emergencyId},
     );
+    final missingGates = status?.readListOfMaps('missing') ?? const <DataMap>[];
+    final firstOfficer = missingGates
+        .map((gate) => gate.readMapOrNull('officer'))
+        .where((officer) => officer != null)
+        .firstOrNull;
     final missing = [
-      for (final gate in status?.readListOfMaps('missing') ?? const <DataMap>[])
+      for (final gate in missingGates)
         if (gate.readStringOrNull('gate_name_a') ??
                 gate.readStringOrNull('gate_name')
             case final name?)
@@ -495,6 +505,8 @@ class EmergencyRemoteDataSourceImpl implements EmergencyRemoteDataSource {
       acknowledgedGates: status?.readIntOrNull('acknowledged') ?? 0,
       totalGates: status?.readIntOrNull('total') ?? 0,
       missingGateNames: missing,
+      missingOfficerName: firstOfficer?.readStringOrNull('name'),
+      missingOfficerPhone: firstOfficer?.readStringOrNull('phone'),
     );
   }
 
@@ -612,71 +624,6 @@ class EmergencyRepositoryImpl implements EmergencyRepository {
           caseId: caseId, outcome: outcome, note: note, version: version));
 }
 
-abstract final class EmergencyRoutes {
-  static const String home = '/emergency/home';
-  static const String cases = '/emergency/cases';
-  static const String sosSegment = 'sos';
-  static const String declareSegment = 'declare';
-  static const String activeSegment = 'active';
-  static const String sos = '$home/$sosSegment';
-  static const String declare = '$home/$declareSegment';
-  static const String active = '$home/$activeSegment';
-  static const String casesSos = '$cases/$sosSegment';
-  static const String casesActive = '$cases/$activeSegment';
-
-  static Widget? tabScreen(String segment, GoRouterState state) {
-    switch (segment) {
-      case 'more':
-        return const StaffMoreScreen(role: StaffRole.emergency);
-      case 'home':
-        return AppEnv.hasBackend
-            ? const StaffEmergencyHomeScreen()
-            : const EmergencyHomeScreen();
-      case 'cases':
-        return AppEnv.hasBackend
-            ? const StaffEmergencyCasesScreen()
-            : const EmergencyCasesScreen();
-      case 'log':
-        return AppEnv.hasBackend
-            ? const StaffEmergencyLogScreen()
-            : const EmergencyLogScreen();
-    }
-    return null;
-  }
-
-  static List<RouteBase> subRoutes(
-      String segment, GlobalKey<NavigatorState> rootNavigatorKey) {
-    if (segment != 'home' && segment != 'cases') return const [];
-    return [
-      GoRoute(
-        path: sosSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) {
-          final sos = state.extra;
-          return sos is SosCaseEntity
-              ? StaffEmergencySosScreen(sos: sos)
-              : const EmergencySosScreen();
-        },
-      ),
-      GoRoute(
-        path: activeSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => AppEnv.hasBackend
-            ? const StaffEmergencyActiveScreen()
-            : const EmergencyActiveScreen(),
-      ),
-      if (segment == 'home')
-        GoRoute(
-          path: declareSegment,
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) => AppEnv.hasBackend
-              ? const StaffEmergencyDeclareScreen()
-              : const EmergencyDeclareScreen(),
-        ),
-    ];
-  }
-}
-
 /// Texts for emergency values from the server.
 abstract final class EmergencyBackendTexts {
   static const List<String> kindCodes = [
@@ -744,532 +691,108 @@ abstract final class EmergencyBackendTexts {
   }
 }
 
-/// The open SOS cases and the compound emergency, if any.
-typedef EmergencyBoard = (List<SosCaseEntity>, CompoundEmergencyEntity?);
+typedef EmergencyBoard = (
+  List<SosCaseEntity>,
+  CompoundEmergencyEntity?,
+  int,
+);
 
 ResultFuture<EmergencyBoard> loadEmergencyBoard() =>
     StaffCompound.run((compoundId) async {
       final casesFuture = serviceLocator<GetEmergencyCases>()(
         GetEmergencyCasesParams(compoundId: compoundId, openOnly: true),
       );
+      final endedFuture = serviceLocator<GetEmergencyCases>()(
+        GetEmergencyCasesParams(compoundId: compoundId, openOnly: false),
+      );
       final emergencyFuture =
           serviceLocator<GetCompoundEmergency>()(compoundId);
       final cases = await casesFuture;
+      final ended = await endedFuture;
       final emergency = await emergencyFuture;
-      final failure =
-          cases.getLeft().toNullable() ?? emergency.getLeft().toNullable();
+      final failure = cases.getLeft().toNullable() ??
+          ended.getLeft().toNullable() ??
+          emergency.getLeft().toNullable();
       if (failure != null) return Left(failure);
+      final now = DateTime.now();
+      final yesterday = DateTime(now.year, now.month, now.day - 1);
+      final today = DateTime(now.year, now.month, now.day);
+      final yesterdayCount = ended
+          .getOrElse((_) => const [])
+          .where((sos) =>
+              sos.raisedAt != null &&
+              !sos.raisedAt!.isBefore(yesterday) &&
+              sos.raisedAt!.isBefore(today))
+          .length;
       return Right((
         cases.getOrElse((_) => const []),
         emergency.getOrElse((_) => null),
+        yesterdayCount,
       ));
     });
 
-class EmergencyActiveBody extends StatelessWidget {
-  const EmergencyActiveBody({
-    super.key,
-    required this.timeLabel,
-    required this.title,
-    required this.facts,
-    required this.pendingGateName,
-    required this.pendingOfficerName,
-  });
+abstract final class EmergencyRoutes {
+  static const String home = '/emergency/home';
+  static const String cases = '/emergency/cases';
+  static const String sosSegment = 'sos';
+  static const String declareSegment = 'declare';
+  static const String activeSegment = 'active';
+  static const String sos = '$home/$sosSegment';
+  static const String declare = '$home/$declareSegment';
+  static const String active = '$home/$activeSegment';
+  static const String casesSos = '$cases/$sosSegment';
+  static const String casesActive = '$cases/$activeSegment';
 
-  final String timeLabel;
-  final String title;
-  final List<AppInfoLineData> facts;
-  final String pendingGateName;
-  final String pendingOfficerName;
+  static Widget? tabScreen(String segment, GoRouterState state) {
+    switch (segment) {
+      case 'more':
+        return const StaffMoreScreen(role: StaffRole.emergency);
+      case 'home':
+        return AppEnv.hasBackend
+            ? const StaffEmergencyHomeScreen()
+            : const EmergencyHomeScreen();
+      case 'cases':
+        return AppEnv.hasBackend
+            ? const StaffEmergencyCasesScreen()
+            : const EmergencyCasesScreen();
+      case 'log':
+        return AppEnv.hasBackend
+            ? const StaffEmergencyLogScreen()
+            : const EmergencyLogScreen();
+    }
+    return null;
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-          AppSpace.s16, AppSizes.backRowTop, AppSpace.s16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          EmergencyTakeoverHeaderWidget(
-            timeLabel: timeLabel,
-            icon: AppIcons.flame,
-            title: title,
-            line: LocaleKeys.emergencyActiveLockdown.tr(),
-          ),
-          Gap.h24,
-          AppCard(child: AppInfoList(lines: facts)),
-          if (pendingGateName.isNotEmpty) ...[
-            Gap.h12,
-            EmergencyCallRowWidget(
-              icon: AppIcons.doorClosed,
-              title: LocaleKeys.emergencyActiveNotReceived
-                  .tr(namedArgs: {'gate': pendingGateName}),
-              line: pendingOfficerName,
-            ),
-          ],
-        ],
+  static List<RouteBase> subRoutes(
+      String segment, GlobalKey<NavigatorState> rootNavigatorKey) {
+    if (segment != 'home' && segment != 'cases') return const [];
+    return [
+      GoRoute(
+        path: sosSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final sos = state.extra;
+          return sos is SosCaseEntity
+              ? StaffEmergencySosScreen(sos: sos)
+              : const EmergencySosScreen();
+        },
       ),
-    );
-  }
-}
-
-/// Closing an SOS case: the outcome and a short note (`end_sos`).
-class EmergencyEndSosSheetWidget extends StatefulWidget {
-  const EmergencyEndSosSheetWidget({super.key, required this.onConfirmed});
-
-  /// The outcome code and the note.
-  final void Function(String outcome, String note) onConfirmed;
-
-  @override
-  State<EmergencyEndSosSheetWidget> createState() =>
-      _EmergencyEndSosSheetWidgetState();
-}
-
-class _EmergencyEndSosSheetWidgetState
-    extends State<EmergencyEndSosSheetWidget> {
-  static const List<String> _outcomes = [
-    'handled_on_site',
-    'transferred_to_hospital',
-    'false_alarm',
-  ];
-
-  final TextEditingController _noteController = TextEditingController();
-  int _outcomeIndex = 0;
-
-  @override
-  void dispose() {
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppFloatingSheetFrame(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(LocaleKeys.emergencyBackendOutcomeTitle.tr(),
-              style: AppTextStyles.title.tint(context.palette.text)),
-          Gap.h16,
-          AppChoiceList(
-            choices: [
-              AppChoiceData(
-                icon: AppIcons.heartPulse,
-                title: LocaleKeys.emergencyBackendOutcomeHandled.tr(),
-                line: LocaleKeys.emergencyBackendOutcomeHandledLine.tr(),
-              ),
-              AppChoiceData(
-                icon: AppIcons.ambulance,
-                title: LocaleKeys.emergencyBackendOutcomeHospital.tr(),
-                line: LocaleKeys.emergencyBackendOutcomeHospitalLine.tr(),
-              ),
-              AppChoiceData(
-                icon: AppIcons.circleX,
-                title: LocaleKeys.emergencyBackendOutcomeFalseAlarm.tr(),
-                line: LocaleKeys.emergencyBackendOutcomeFalseAlarmLine.tr(),
-              ),
-            ],
-            onChanged: (index) => _outcomeIndex = index,
-          ),
-          Gap.h12,
-          AppNoteField(
-            label: LocaleKeys.emergencyBackendClosingNote.tr(),
-            hint: LocaleKeys.emergencyBackendClosingNoteHint.tr(),
-            controller: _noteController,
-          ),
-          Gap.h16,
-          AppPrimaryButton(
-            label: LocaleKeys.emergencyBackendEndCase.tr(),
-            icon: AppIcons.check,
-            onPressed: () => widget.onConfirmed(
-                _outcomes[_outcomeIndex], _noteController.text),
-          ),
-        ],
+      GoRoute(
+        path: activeSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => AppEnv.hasBackend
+            ? const StaffEmergencyActiveScreen()
+            : const EmergencyActiveScreen(),
       ),
-    );
-  }
-}
-
-class EmergencyCasesBody extends StatelessWidget {
-  const EmergencyCasesBody(
-      {super.key, required this.cases, this.onCasePressed});
-
-  final List<EmergencyCaseEntity> cases;
-  final ValueChanged<int>? onCasePressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(
-            title: LocaleKeys.emergencyCasesTitle.tr(),
-            subtitle: LocaleKeys.emergencyCasesSubtitle.tr()),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: AppSpacedColumn(
-            children: [
-              for (var i = 0; i < cases.length; i++)
-                AppListRowCard(
-                  icon: cases[i].icon,
-                  title: cases[i].title,
-                  subtitle: cases[i].line,
-                  trailing: AppRowTimeTrailing(time: cases[i].time),
-                  onTap: onCasePressed == null ? null : () => onCasePressed!(i),
-                ),
-            ],
-          ),
+      if (segment == 'home')
+        GoRoute(
+          path: declareSegment,
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (context, state) => AppEnv.hasBackend
+              ? const StaffEmergencyDeclareScreen()
+              : const EmergencyDeclareScreen(),
         ),
-      ],
-    );
-  }
-}
-
-class EmergencyDeclareBody extends StatelessWidget {
-  const EmergencyDeclareBody({
-    super.key,
-    required this.types,
-    required this.initialPlace,
-    required this.initialMessage,
-    this.onTypeChanged,
-    this.placeController,
-    this.messageController,
-    this.onStopPassesChanged,
-  });
-
-  final List<AppChoiceData> types;
-  final String initialPlace;
-  final String initialMessage;
-  final ValueChanged<int>? onTypeChanged;
-  final TextEditingController? placeController;
-  final TextEditingController? messageController;
-  final ValueChanged<bool>? onStopPassesChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(LocaleKeys.emergencyDeclareType.tr(),
-              style: AppTextStyles.section.tint(context.palette.text)),
-          Gap.h12,
-          AppChoiceList(choices: types, onChanged: onTypeChanged),
-          Gap.h12,
-          EmergencyDeclareDetailsCardWidget(
-              initialPlace: initialPlace,
-              initialMessage: initialMessage,
-              placeController: placeController,
-              messageController: messageController,
-              onStopPassesChanged: onStopPassesChanged),
-        ],
-      ),
-    );
-  }
-}
-
-class EmergencyDeclareDetailsCardWidget extends StatelessWidget {
-  const EmergencyDeclareDetailsCardWidget(
-      {super.key,
-      required this.initialPlace,
-      required this.initialMessage,
-      this.placeController,
-      this.messageController,
-      this.onStopPassesChanged});
-
-  final String initialPlace;
-  final String initialMessage;
-
-  /// Given by the screen when it sends the declaration.
-  final TextEditingController? placeController;
-  final TextEditingController? messageController;
-  final ValueChanged<bool>? onStopPassesChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppTextField(
-              label: LocaleKeys.emergencyDeclarePlace.tr(),
-              icon: AppIcons.mapPin,
-              controller: placeController,
-              initialValue: initialPlace),
-          Gap.h16,
-          AppNoteField(
-              label: LocaleKeys.emergencyDeclareMessage.tr(),
-              controller: messageController,
-              initialValue: initialMessage,
-              isOnCard: true),
-          Gap.h8,
-          AppSelectableToggleRow(
-            title: LocaleKeys.emergencyDeclareStopPasses.tr(),
-            line: LocaleKeys.emergencyDeclareStopPassesLine.tr(),
-            initialValue: true,
-            onChanged: onStopPassesChanged,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class EmergencyHomeBody extends StatelessWidget {
-  const EmergencyHomeBody({
-    super.key,
-    required this.staffName,
-    required this.roleName,
-    required this.postName,
-    required this.openCasesCount,
-    required this.yesterdayCasesCount,
-    required this.caseTitle,
-    required this.caseLine,
-    required this.caseSince,
-    this.onOpenCasesPressed,
-    this.onCasePressed,
-    this.onDeclarePressed,
-    this.hasOpenCase = true,
-  });
-
-  final String staffName;
-  final String roleName;
-  final String postName;
-  final int openCasesCount;
-  final int yesterdayCasesCount;
-  final String caseTitle;
-  final String caseLine;
-  final String caseSince;
-  final VoidCallback? onOpenCasesPressed;
-  final VoidCallback? onCasePressed;
-  final VoidCallback? onDeclarePressed;
-
-  /// False hides the «يحتاج قرارك» card (no open case).
-  final bool hasOpenCase;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        EmergencyHomeTopSheetWidget(
-          staffName: staffName,
-          roleName: roleName,
-          postName: postName,
-          openCasesCount: openCasesCount,
-          yesterdayCasesCount: yesterdayCasesCount,
-          onOpenCasesPressed: onOpenCasesPressed,
-        ),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (hasOpenCase) ...[
-                AppSectionHeader(
-                    title: LocaleKeys.securityHomeNeedsDecision.tr()),
-                AppActionCard(
-                  chipIcon: AppIcons.clock,
-                  chipLabel: caseSince,
-                  title: caseTitle,
-                  line: caseLine,
-                  buttonLabel: LocaleKeys.emergencyHomeOpenCaseButton.tr(),
-                  onPressed: onCasePressed,
-                ),
-                Gap.h12,
-              ] else
-                Gap.h24,
-              AppListRowCard(
-                icon: AppIcons.siren,
-                title: LocaleKeys.emergencyHomeDeclare.tr(),
-                subtitle: LocaleKeys.emergencyHomeDeclareLine.tr(),
-                onTap: onDeclarePressed,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class EmergencyHomeTopSheetWidget extends StatelessWidget {
-  const EmergencyHomeTopSheetWidget({
-    super.key,
-    required this.staffName,
-    required this.roleName,
-    required this.postName,
-    required this.openCasesCount,
-    required this.yesterdayCasesCount,
-    this.onOpenCasesPressed,
-  });
-
-  final String staffName;
-  final String roleName;
-  final String postName;
-  final int openCasesCount;
-  final int yesterdayCasesCount;
-  final VoidCallback? onOpenCasesPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppTopSheet(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppHomeHeader(
-            letter: firstLetter(staffName),
-            greeting: LocaleKeys.commonGoodMorning
-                .tr(namedArgs: {'name': staffName.split(' ').first}),
-            line: LocaleKeys.commonRoleLine
-                .tr(namedArgs: {'role': roleName, 'post': postName}),
-            hasUnreadNotifications: true,
-            onNotificationsPressed: () {},
-          ),
-          Gap.h24,
-          AppLimeTilePair(
-            startTile: AppLimeTile(
-              number: '$openCasesCount',
-              label: LocaleKeys.emergencyHomeOpenCase.tr(),
-              onTap: onOpenCasesPressed,
-            ),
-            endTile: AppLimeTile(
-                number: '$yesterdayCasesCount',
-                label: LocaleKeys.emergencyHomeYesterdayCase.tr()),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class EmergencyLogBody extends StatelessWidget {
-  const EmergencyLogBody({super.key, required this.cases});
-
-  final List<EmergencyCaseEntity> cases;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(
-            title: LocaleKeys.emergencyLogTitle.tr(),
-            subtitle: LocaleKeys.emergencyLogSubtitle.tr()),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: AppSpacedColumn(
-            children: [
-              for (final item in cases)
-                AppListRowCard(
-                  icon: item.icon,
-                  title: item.title,
-                  subtitle: item.line,
-                  trailing: AppRowTimeTrailing(time: item.time),
-                  onTap: () {},
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class EmergencyCallRowWidget extends StatelessWidget {
-  const EmergencyCallRowWidget({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.line,
-    this.onCallPressed,
-  });
-
-  final IconData icon;
-  final String title;
-  final String line;
-  final VoidCallback? onCallPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppListRowCard(
-      icon: icon,
-      title: title,
-      subtitle: line,
-      trailing: AppSmallPillButton(
-        label: LocaleKeys.commonCall.tr(),
-        icon: AppIcons.phone,
-        onPressed: onCallPressed ?? () {},
-      ),
-    );
-  }
-}
-
-class EmergencyTakeoverHeaderWidget extends StatelessWidget {
-  const EmergencyTakeoverHeaderWidget({
-    super.key,
-    required this.timeLabel,
-    required this.icon,
-    required this.title,
-    required this.line,
-  });
-
-  final String timeLabel;
-  final IconData icon;
-  final String title;
-  final String line;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        AppStatusChip(icon: AppIcons.clock, label: timeLabel),
-        Gap.h24,
-        AppTakeoverHero(icon: icon, title: title, line: line),
-      ],
-    );
-  }
-}
-
-class EmergencySosBody extends StatelessWidget {
-  const EmergencySosBody({
-    super.key,
-    required this.timeLabel,
-    required this.title,
-    required this.line,
-    required this.facts,
-    required this.contacts,
-  });
-
-  final String timeLabel;
-  final String title;
-  final String line;
-  final List<AppInfoLineData> facts;
-  final List<EmergencyContactEntity> contacts;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-          AppSpace.s16, AppSizes.backRowTop, AppSpace.s16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          EmergencyTakeoverHeaderWidget(
-              timeLabel: timeLabel,
-              icon: AppIcons.heartPulse,
-              title: title,
-              line: line),
-          Gap.h24,
-          AppCard(child: AppInfoList(lines: facts)),
-          for (final contact in contacts) ...[
-            Gap.h8,
-            EmergencyCallRowWidget(
-                icon: contact.icon, title: contact.title, line: contact.number),
-          ],
-        ],
-      ),
-    );
+    ];
   }
 }
 
@@ -1578,7 +1101,9 @@ class StaffEmergencyActiveScreen extends StatelessWidget {
               pendingGateName: emergency.missingGateNames.isEmpty
                   ? ''
                   : emergency.missingGateNames.join('، '),
-              pendingOfficerName: '',
+              pendingOfficerName: emergency.missingOfficerName ?? '',
+              onPendingCallPressed: () =>
+                  callContact(context, emergency.missingOfficerPhone),
             ),
             pinned: AppPinnedActions(
               explanation: LocaleKeys.emergencyActiveHint.tr(),
@@ -1619,7 +1144,7 @@ class StaffEmergencyCasesScreen extends StatelessWidget {
       hasTabBar: true,
       refreshEvery: const Duration(seconds: 10),
       builder: (context, board, reload) {
-        final (cases, emergency) = board;
+        final (cases, emergency, _) = board;
         final declaredAt = emergency?.declaredAt;
         final rows = [
           for (final sos in cases) EmergencyBackendTexts.openCaseRow(sos),
@@ -1718,6 +1243,8 @@ class _StaffEmergencyDeclareScreenState
           initialMessage: _messageController.text,
           onTypeChanged: (index) => _kindIndex = index,
           placeController: _placeController,
+          onPlacePressed: () =>
+              chooseLocationInto(context, _placeController),
           messageController: _messageController,
           onStopPassesChanged: (value) => _pausePasses = value,
         ),
@@ -1783,7 +1310,7 @@ class StaffEmergencyHomeScreen extends StatelessWidget {
       hasTabBar: true,
       refreshEvery: const Duration(seconds: 10),
       builder: (context, board, reload) {
-        final (cases, emergency) = board;
+        final (cases, emergency, yesterdayCount) = board;
         final firstCase = cases.isEmpty ? null : cases.first;
         return AppScaffold(
           surface: AppSurface.dark,
@@ -1797,7 +1324,7 @@ class StaffEmergencyHomeScreen extends StatelessWidget {
             roleName: LocaleKeys.rolesEmergencyTitle.tr(),
             postName: LocaleKeys.rolesEmergencyPost.tr(),
             openCasesCount: cases.length + (emergency == null ? 0 : 1),
-            yesterdayCasesCount: 0,
+            yesterdayCasesCount: yesterdayCount,
             hasOpenCase: firstCase != null,
             caseTitle: firstCase == null
                 ? ''
@@ -1900,6 +1427,8 @@ class StaffEmergencySosScreen extends StatelessWidget {
                 number: ltrIsolate('123'),
               ),
             ],
+            onContactPressed: (contact) =>
+                callContact(context, contact.number),
           ),
           pinned: AppPinnedActions(
             secondary: AppSecondaryButton(
@@ -1970,6 +1499,532 @@ class StaffEmergencySosScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class EmergencyActiveBody extends StatelessWidget {
+  const EmergencyActiveBody({
+    super.key,
+    required this.timeLabel,
+    required this.title,
+    required this.facts,
+    required this.pendingGateName,
+    required this.pendingOfficerName,
+    this.onPendingCallPressed,
+  });
+
+  final String timeLabel;
+  final String title;
+  final List<AppInfoLineData> facts;
+  final String pendingGateName;
+  final String pendingOfficerName;
+  final VoidCallback? onPendingCallPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+          AppSpace.s16, AppSizes.backRowTop, AppSpace.s16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          EmergencyTakeoverHeaderWidget(
+            timeLabel: timeLabel,
+            icon: AppIcons.flame,
+            title: title,
+            line: LocaleKeys.emergencyActiveLockdown.tr(),
+          ),
+          Gap.h24,
+          AppCard(child: AppInfoList(lines: facts)),
+          if (pendingGateName.isNotEmpty) ...[
+            Gap.h12,
+            EmergencyCallRowWidget(
+              icon: AppIcons.doorClosed,
+              title: LocaleKeys.emergencyActiveNotReceived
+                  .tr(namedArgs: {'gate': pendingGateName}),
+              line: pendingOfficerName,
+              onCallPressed: onPendingCallPressed,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Closing an SOS case: the outcome and a short note (`end_sos`).
+class EmergencyEndSosSheetWidget extends StatefulWidget {
+  const EmergencyEndSosSheetWidget({super.key, required this.onConfirmed});
+
+  /// The outcome code and the note.
+  final void Function(String outcome, String note) onConfirmed;
+
+  @override
+  State<EmergencyEndSosSheetWidget> createState() =>
+      _EmergencyEndSosSheetWidgetState();
+}
+
+class _EmergencyEndSosSheetWidgetState
+    extends State<EmergencyEndSosSheetWidget> {
+  static const List<String> _outcomes = [
+    'handled_on_site',
+    'transferred_to_hospital',
+    'false_alarm',
+  ];
+
+  final TextEditingController _noteController = TextEditingController();
+  int _outcomeIndex = 0;
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppFloatingSheetFrame(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(LocaleKeys.emergencyBackendOutcomeTitle.tr(),
+              style: AppTextStyles.title.tint(context.palette.text)),
+          Gap.h16,
+          AppChoiceList(
+            choices: [
+              AppChoiceData(
+                icon: AppIcons.heartPulse,
+                title: LocaleKeys.emergencyBackendOutcomeHandled.tr(),
+                line: LocaleKeys.emergencyBackendOutcomeHandledLine.tr(),
+              ),
+              AppChoiceData(
+                icon: AppIcons.ambulance,
+                title: LocaleKeys.emergencyBackendOutcomeHospital.tr(),
+                line: LocaleKeys.emergencyBackendOutcomeHospitalLine.tr(),
+              ),
+              AppChoiceData(
+                icon: AppIcons.circleX,
+                title: LocaleKeys.emergencyBackendOutcomeFalseAlarm.tr(),
+                line: LocaleKeys.emergencyBackendOutcomeFalseAlarmLine.tr(),
+              ),
+            ],
+            onChanged: (index) => _outcomeIndex = index,
+          ),
+          Gap.h12,
+          AppNoteField(
+            label: LocaleKeys.emergencyBackendClosingNote.tr(),
+            hint: LocaleKeys.emergencyBackendClosingNoteHint.tr(),
+            controller: _noteController,
+          ),
+          Gap.h16,
+          AppPrimaryButton(
+            label: LocaleKeys.emergencyBackendEndCase.tr(),
+            icon: AppIcons.check,
+            onPressed: () => widget.onConfirmed(
+                _outcomes[_outcomeIndex], _noteController.text),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class EmergencyCasesBody extends StatelessWidget {
+  const EmergencyCasesBody(
+      {super.key, required this.cases, this.onCasePressed});
+
+  final List<EmergencyCaseEntity> cases;
+  final ValueChanged<int>? onCasePressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(
+            title: LocaleKeys.emergencyCasesTitle.tr(),
+            subtitle: LocaleKeys.emergencyCasesSubtitle.tr()),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: AppSpacedColumn(
+            children: [
+              for (var i = 0; i < cases.length; i++)
+                AppListRowCard(
+                  icon: cases[i].icon,
+                  title: cases[i].title,
+                  subtitle: cases[i].line,
+                  trailing: AppRowTimeTrailing(time: cases[i].time),
+                  onTap: onCasePressed == null ? null : () => onCasePressed!(i),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class EmergencyDeclareBody extends StatelessWidget {
+  const EmergencyDeclareBody({
+    super.key,
+    required this.types,
+    required this.initialPlace,
+    required this.initialMessage,
+    this.onTypeChanged,
+    this.placeController,
+    this.onPlacePressed,
+    this.messageController,
+    this.onStopPassesChanged,
+  });
+
+  final List<AppChoiceData> types;
+  final String initialPlace;
+  final String initialMessage;
+  final ValueChanged<int>? onTypeChanged;
+  final TextEditingController? placeController;
+  final VoidCallback? onPlacePressed;
+  final TextEditingController? messageController;
+  final ValueChanged<bool>? onStopPassesChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(LocaleKeys.emergencyDeclareType.tr(),
+              style: AppTextStyles.section.tint(context.palette.text)),
+          Gap.h12,
+          AppChoiceList(choices: types, onChanged: onTypeChanged),
+          Gap.h12,
+          EmergencyDeclareDetailsCardWidget(
+              initialPlace: initialPlace,
+              initialMessage: initialMessage,
+              placeController: placeController,
+              onPlacePressed: onPlacePressed,
+              messageController: messageController,
+              onStopPassesChanged: onStopPassesChanged),
+        ],
+      ),
+    );
+  }
+}
+
+class EmergencyDeclareDetailsCardWidget extends StatelessWidget {
+  const EmergencyDeclareDetailsCardWidget(
+      {super.key,
+      required this.initialPlace,
+      required this.initialMessage,
+      this.placeController,
+      this.onPlacePressed,
+      this.messageController,
+      this.onStopPassesChanged});
+
+  final String initialPlace;
+  final String initialMessage;
+
+  /// Given by the screen when it sends the declaration.
+  final TextEditingController? placeController;
+  final VoidCallback? onPlacePressed;
+  final TextEditingController? messageController;
+  final ValueChanged<bool>? onStopPassesChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppTextField(
+              label: LocaleKeys.emergencyDeclarePlace.tr(),
+              icon: AppIcons.mapPin,
+              controller: placeController,
+              initialValue: initialPlace,
+              isReadOnly: onPlacePressed != null,
+              onTap: onPlacePressed),
+          Gap.h16,
+          AppNoteField(
+              label: LocaleKeys.emergencyDeclareMessage.tr(),
+              controller: messageController,
+              initialValue: initialMessage,
+              isOnCard: true),
+          Gap.h8,
+          AppSelectableToggleRow(
+            title: LocaleKeys.emergencyDeclareStopPasses.tr(),
+            line: LocaleKeys.emergencyDeclareStopPassesLine.tr(),
+            initialValue: true,
+            onChanged: onStopPassesChanged,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class EmergencyHomeBody extends StatelessWidget {
+  const EmergencyHomeBody({
+    super.key,
+    required this.staffName,
+    required this.roleName,
+    required this.postName,
+    required this.openCasesCount,
+    required this.yesterdayCasesCount,
+    required this.caseTitle,
+    required this.caseLine,
+    required this.caseSince,
+    this.onOpenCasesPressed,
+    this.onCasePressed,
+    this.onDeclarePressed,
+    this.hasOpenCase = true,
+  });
+
+  final String staffName;
+  final String roleName;
+  final String postName;
+  final int openCasesCount;
+  final int yesterdayCasesCount;
+  final String caseTitle;
+  final String caseLine;
+  final String caseSince;
+  final VoidCallback? onOpenCasesPressed;
+  final VoidCallback? onCasePressed;
+  final VoidCallback? onDeclarePressed;
+
+  /// False hides the «يحتاج قرارك» card (no open case).
+  final bool hasOpenCase;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        EmergencyHomeTopSheetWidget(
+          staffName: staffName,
+          roleName: roleName,
+          postName: postName,
+          openCasesCount: openCasesCount,
+          yesterdayCasesCount: yesterdayCasesCount,
+          onOpenCasesPressed: onOpenCasesPressed,
+        ),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (hasOpenCase) ...[
+                AppSectionHeader(
+                    title: LocaleKeys.securityHomeNeedsDecision.tr()),
+                AppActionCard(
+                  chipIcon: AppIcons.clock,
+                  chipLabel: caseSince,
+                  title: caseTitle,
+                  line: caseLine,
+                  buttonLabel: LocaleKeys.emergencyHomeOpenCaseButton.tr(),
+                  onPressed: onCasePressed,
+                ),
+                Gap.h12,
+              ] else
+                Gap.h24,
+              AppListRowCard(
+                icon: AppIcons.siren,
+                title: LocaleKeys.emergencyHomeDeclare.tr(),
+                subtitle: LocaleKeys.emergencyHomeDeclareLine.tr(),
+                onTap: onDeclarePressed,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class EmergencyHomeTopSheetWidget extends StatelessWidget {
+  const EmergencyHomeTopSheetWidget({
+    super.key,
+    required this.staffName,
+    required this.roleName,
+    required this.postName,
+    required this.openCasesCount,
+    required this.yesterdayCasesCount,
+    this.onOpenCasesPressed,
+  });
+
+  final String staffName;
+  final String roleName;
+  final String postName;
+  final int openCasesCount;
+  final int yesterdayCasesCount;
+  final VoidCallback? onOpenCasesPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppTopSheet(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppHomeHeader(
+            letter: firstLetter(staffName),
+            greeting: LocaleKeys.commonGoodMorning
+                .tr(namedArgs: {'name': staffName.split(' ').first}),
+            line: LocaleKeys.commonRoleLine
+                .tr(namedArgs: {'role': roleName, 'post': postName}),
+            hasUnreadNotifications: true,
+            onNotificationsPressed: () {},
+          ),
+          Gap.h24,
+          AppLimeTilePair(
+            startTile: AppLimeTile(
+              number: '$openCasesCount',
+              label: LocaleKeys.emergencyHomeOpenCase.tr(),
+              onTap: onOpenCasesPressed,
+            ),
+            endTile: AppLimeTile(
+                number: '$yesterdayCasesCount',
+                label: LocaleKeys.emergencyHomeYesterdayCase.tr()),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class EmergencyLogBody extends StatelessWidget {
+  const EmergencyLogBody({super.key, required this.cases});
+
+  final List<EmergencyCaseEntity> cases;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(
+            title: LocaleKeys.emergencyLogTitle.tr(),
+            subtitle: LocaleKeys.emergencyLogSubtitle.tr()),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: AppSpacedColumn(
+            children: [
+              for (final item in cases)
+                AppListRowCard(
+                  icon: item.icon,
+                  title: item.title,
+                  subtitle: item.line,
+                  trailing: AppRowTimeTrailing(time: item.time),
+                  onTap: () {},
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class EmergencyCallRowWidget extends StatelessWidget {
+  const EmergencyCallRowWidget({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.line,
+    this.onCallPressed,
+  });
+
+  final IconData icon;
+  final String title;
+  final String line;
+  final VoidCallback? onCallPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppListRowCard(
+      icon: icon,
+      title: title,
+      subtitle: line,
+      trailing: AppSmallPillButton(
+        label: LocaleKeys.commonCall.tr(),
+        icon: AppIcons.phone,
+        onPressed: onCallPressed ?? () {},
+      ),
+    );
+  }
+}
+
+class EmergencyTakeoverHeaderWidget extends StatelessWidget {
+  const EmergencyTakeoverHeaderWidget({
+    super.key,
+    required this.timeLabel,
+    required this.icon,
+    required this.title,
+    required this.line,
+  });
+
+  final String timeLabel;
+  final IconData icon;
+  final String title;
+  final String line;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        AppStatusChip(icon: AppIcons.clock, label: timeLabel),
+        Gap.h24,
+        AppTakeoverHero(icon: icon, title: title, line: line),
+      ],
+    );
+  }
+}
+
+class EmergencySosBody extends StatelessWidget {
+  const EmergencySosBody({
+    super.key,
+    required this.timeLabel,
+    required this.title,
+    required this.line,
+    required this.facts,
+    required this.contacts,
+    this.onContactPressed,
+  });
+
+  final String timeLabel;
+  final String title;
+  final String line;
+  final List<AppInfoLineData> facts;
+  final List<EmergencyContactEntity> contacts;
+  final ValueChanged<EmergencyContactEntity>? onContactPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+          AppSpace.s16, AppSizes.backRowTop, AppSpace.s16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          EmergencyTakeoverHeaderWidget(
+              timeLabel: timeLabel,
+              icon: AppIcons.heartPulse,
+              title: title,
+              line: line),
+          Gap.h24,
+          AppCard(child: AppInfoList(lines: facts)),
+          for (final contact in contacts) ...[
+            Gap.h8,
+            EmergencyCallRowWidget(
+              icon: contact.icon,
+              title: contact.title,
+              line: contact.number,
+              onCallPressed: onContactPressed == null
+                  ? null
+                  : () => onContactPressed!(contact),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

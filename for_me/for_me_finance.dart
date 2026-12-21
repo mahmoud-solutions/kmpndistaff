@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
@@ -10,8 +11,10 @@ import 'package:kmpndi_staff/core/config/app_env.dart';
 import 'package:kmpndi_staff/core/di/service_locator.dart';
 import 'package:kmpndi_staff/core/extensions/context_extensions.dart';
 import 'package:kmpndi_staff/core/helpers/helper_functions.dart';
+import 'package:kmpndi_staff/core/helpers/load_all.dart';
 import 'package:kmpndi_staff/core/localization/locale_keys.dart';
 import 'package:kmpndi_staff/core/network/rpc_client.dart';
+import 'package:kmpndi_staff/core/presentation/selection_cubit.dart';
 import 'package:kmpndi_staff/core/result/result.dart';
 import 'package:kmpndi_staff/core/theme/app_dimensions.dart';
 import 'package:kmpndi_staff/core/theme/app_icons.dart';
@@ -150,11 +153,19 @@ class FinanceRowEntity extends Equatable {
     required this.line,
     required this.amountPiastres,
     this.status,
+    this.purpose,
+    this.method,
+    this.reason,
+    this.happenedAt,
   });
 
   final String id;
   final String title;
   final String line;
+  final String? purpose;
+  final String? method;
+  final String? reason;
+  final DateTime? happenedAt;
 
   /// 100 piastres = 1 EGP.
   final int amountPiastres;
@@ -1027,15 +1038,14 @@ class FinanceRemoteDataSourceImpl implements FinanceRemoteDataSource {
                 row.readStringOrNull('payer_name'),
                 row.readStringOrNull('unit_name')
               ].whereType<String>().join('، '),
-              line: [
-                row.readStringOrNull('purpose'),
-                row.readStringOrNull('method'),
-                row.readStringOrNull('status')
-              ].whereType<String>().join('، '),
+              line: row.readStringOrNull('receipt_number') ?? '',
               amountPiastres: row.readIntOrNull('total_piastres') ??
                   row.readIntOrNull('amount_piastres') ??
                   0,
               status: row.readStringOrNull('status'),
+              purpose: row.readStringOrNull('purpose'),
+              method: row.readStringOrNull('method'),
+              happenedAt: row.readLocalDateTimeOrNull('created_at'),
             ),
           FinanceListKind.refunds => FinanceRowEntity(
               id: row.readStringOrDefault('refund_id'),
@@ -1043,12 +1053,13 @@ class FinanceRemoteDataSourceImpl implements FinanceRemoteDataSource {
                 row.readStringOrNull('payer_name'),
                 row.readStringOrNull('unit_name')
               ].whereType<String>().join('، '),
-              line: [
-                row.readStringOrNull('reason'),
-                row.readStringOrNull('status')
-              ].whereType<String>().join('، '),
+              line: row.readStringOrNull('request_reason') ??
+                  row.readStringOrNull('reject_reason') ??
+                  '',
               amountPiastres: row.readIntOrNull('amount_piastres') ?? 0,
               status: row.readStringOrNull('status'),
+              reason: row.readStringOrNull('reason'),
+              happenedAt: row.readLocalDateTimeOrNull('created_at'),
             ),
         },
     ];
@@ -1615,579 +1626,6 @@ abstract final class FinanceRoutes {
             ? StaffFinanceDisputeScreen(disputeId: _id(state))
             : FinanceDisputeScreen(disputeId: _id(state)),
       );
-}
-
-class FinanceDisputeBody extends StatelessWidget {
-  const FinanceDisputeBody({
-    super.key,
-    required this.title,
-    required this.residentName,
-    required this.residentText,
-    required this.decisions,
-    this.initialDecisionIndex = 0,
-    this.onDecisionSelected,
-    this.newAmountController,
-    this.newAmountLabel,
-    this.noteController,
-    this.noteLabel,
-  });
-
-  final String title;
-  final String residentName;
-  final String residentText;
-  final List<AppChoiceData> decisions;
-  final int initialDecisionIndex;
-  final ValueChanged<int>? onDecisionSelected;
-  final TextEditingController? newAmountController;
-  final String? newAmountLabel;
-  final TextEditingController? noteController;
-  final String? noteLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FinanceDisputeCardWidget(
-              title: title,
-              residentName: residentName,
-              residentText: residentText),
-          Gap.h24,
-          Text(LocaleKeys.financeDisputeDecision.tr(),
-              style: AppTextStyles.label.tint(context.palette.textSecondary)),
-          Gap.h8,
-          AppSelectableSelectionCardList(
-            options: decisions,
-            initialIndex: initialDecisionIndex,
-            onSelected: onDecisionSelected,
-          ),
-          if (newAmountController != null) ...[
-            Gap.h12,
-            AppTextField(
-              label: newAmountLabel ?? LocaleKeys.financeDisputeReduce.tr(),
-              icon: AppIcons.percent,
-              controller: newAmountController,
-              keyboardType: TextInputType.number,
-            ),
-          ],
-          if (noteController != null) ...[
-            Gap.h12,
-            AppTextField(
-              label: noteLabel ?? LocaleKeys.financeDisputeDecision.tr(),
-              icon: AppIcons.messageSquare,
-              controller: noteController,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class FinanceDisputeCardWidget extends StatelessWidget {
-  const FinanceDisputeCardWidget({
-    super.key,
-    required this.title,
-    required this.residentName,
-    required this.residentText,
-    this.onReceiptPressed,
-  });
-
-  final String title;
-  final String residentName;
-  final String residentText;
-  final VoidCallback? onReceiptPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppStatusChip(
-              icon: AppIcons.messageSquareWarning,
-              label: LocaleKeys.financeDisputeNewDispute.tr()),
-          Gap.h8,
-          Text(title, style: AppTextStyles.navTitle.tint(palette.text)),
-          Gap.h16,
-          Text(
-            LocaleKeys.financeDisputeWrote
-                .tr(namedArgs: {'name': residentName}),
-            style: AppTextStyles.label.tint(palette.textSecondary),
-          ),
-          Gap.h8,
-          Text(residentText, style: AppTextStyles.body.tint(palette.text)),
-          Gap.h12,
-          AppDocumentRow(
-            icon: AppIcons.receipt,
-            name: LocaleKeys.financeDisputeReceipt.tr(),
-            status: LocaleKeys.financeDisputeAttachedByResident.tr(),
-            isAttached: true,
-            viewLabel: LocaleKeys.commonView.tr(),
-            captureLabel: LocaleKeys.commonCapture.tr(),
-            onView: onReceiptPressed ?? () {},
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class FinanceHomeBody extends StatelessWidget {
-  const FinanceHomeBody({
-    super.key,
-    required this.staffName,
-    required this.roleLine,
-    required this.collectionRate,
-    required this.overdueUnits,
-    required this.decisions,
-    this.onOverduePressed,
-    this.onDecisionPressed,
-    this.onIssuePressed,
-  });
-
-  final String staffName;
-  final String roleLine;
-  final String collectionRate;
-  final int overdueUnits;
-  final List<FinanceDecisionEntity> decisions;
-  final VoidCallback? onOverduePressed;
-  final ValueChanged<FinanceDecisionEntity>? onDecisionPressed;
-  final VoidCallback? onIssuePressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppTopSheet(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppHomeHeader(
-                letter: firstLetter(staffName),
-                greeting: LocaleKeys.commonGoodMorning
-                    .tr(namedArgs: {'name': staffName.split(' ').first}),
-                line: roleLine,
-                onNotificationsPressed: () {},
-              ),
-              Gap.h24,
-              AppLimeTilePair(
-                startTile: AppLimeTile(
-                    number: collectionRate,
-                    label: LocaleKeys.financeHomeCollection.tr()),
-                endTile: AppLimeTile(
-                  number: '$overdueUnits',
-                  label: LocaleKeys.financeHomeOverdueUnits.tr(),
-                  onTap: onOverduePressed,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSectionHeader(title: LocaleKeys.financeHomeNeedsDecision.tr()),
-              AppSpacedColumn(
-                children: [
-                  for (final decision in decisions)
-                    AppListRowCard(
-                      icon: decision.icon,
-                      title: decision.title,
-                      subtitle: decision.line,
-                      onTap: onDecisionPressed == null
-                          ? null
-                          : () => onDecisionPressed!(decision),
-                    ),
-                ],
-              ),
-              Gap.h12,
-              AppSecondaryButton(
-                label: LocaleKeys.financeHomeIssueInvoices.tr(),
-                icon: AppIcons.filePlus,
-                onPressed: onIssuePressed,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class FinanceIssueBody extends StatelessWidget {
-  const FinanceIssueBody({
-    super.key,
-    required this.periods,
-    required this.feeType,
-    required this.units,
-    required this.dueDate,
-    required this.facts,
-    this.initialPeriodIndex = 0,
-    this.onPeriodSelected,
-    this.feeTypeController,
-    this.dueDateController,
-  });
-
-  final List<String> periods;
-  final String feeType;
-  final String units;
-  final String dueDate;
-  final List<AppFactData> facts;
-  final int initialPeriodIndex;
-  final ValueChanged<int>? onPeriodSelected;
-  final TextEditingController? feeTypeController;
-  final TextEditingController? dueDateController;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppSelectableSegmentedControl(
-                  labels: periods,
-                  initialIndex: initialPeriodIndex,
-                  onSelected: onPeriodSelected,
-                  isOnCard: true,
-                ),
-                Gap.h16,
-                AppTextField(
-                  label: LocaleKeys.financeIssueFeeType.tr(),
-                  icon: AppIcons.receipt,
-                  controller: feeTypeController,
-                  initialValue: feeTypeController == null ? feeType : null,
-                ),
-                Gap.h16,
-                AppTextField(
-                  label: LocaleKeys.financeIssueUnits.tr(),
-                  icon: AppIcons.building,
-                  initialValue: units,
-                  isReadOnly: feeTypeController != null,
-                ),
-                Gap.h16,
-                AppTextField(
-                  label: LocaleKeys.financeIssueDueDate.tr(),
-                  icon: AppIcons.calendar,
-                  controller: dueDateController,
-                  initialValue: dueDateController == null ? dueDate : null,
-                ),
-              ],
-            ),
-          ),
-          Gap.h12,
-          AppCard(child: AppFactList(facts: facts)),
-        ],
-      ),
-    );
-  }
-}
-
-class FinanceMoreBody extends StatelessWidget {
-  const FinanceMoreBody({
-    super.key,
-    required this.newDisputes,
-    required this.overdueUnits,
-    this.onDisputesPressed,
-    this.onOverduePressed,
-    this.onReportsPressed,
-    this.onSignOutPressed,
-  });
-
-  final int newDisputes;
-  final int overdueUnits;
-  final VoidCallback? onDisputesPressed;
-  final VoidCallback? onOverduePressed;
-  final VoidCallback? onReportsPressed;
-  final VoidCallback? onSignOutPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(title: LocaleKeys.commonMore.tr()),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSpacedColumn(
-                children: [
-                  AppListRowCard(
-                    icon: AppIcons.messageSquareWarning,
-                    title: LocaleKeys.financeMoreDisputes.tr(),
-                    subtitle: LocaleKeys.financeMoreDisputesLine
-                        .tr(namedArgs: {'count': '$newDisputes'}),
-                    onTap: onDisputesPressed,
-                  ),
-                  AppListRowCard(
-                    icon: AppIcons.clockAlert,
-                    title: LocaleKeys.financeMoreOverdue.tr(),
-                    subtitle: LocaleKeys.financeMoreOverdueLine
-                        .tr(namedArgs: {'count': '$overdueUnits'}),
-                    onTap: onOverduePressed,
-                  ),
-                  AppListRowCard(
-                    icon: AppIcons.chartColumn,
-                    title: LocaleKeys.financeMoreReports.tr(),
-                    subtitle: LocaleKeys.financeMoreReportsLine.tr(),
-                    onTap: onReportsPressed,
-                  ),
-                ],
-              ),
-              Gap.h24,
-              AppSecondaryButton(
-                label: LocaleKeys.commonSignOut.tr(),
-                icon: AppIcons.logOut,
-                onPressed: onSignOutPressed,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class FinanceOverdueBody extends StatelessWidget {
-  const FinanceOverdueBody({
-    super.key,
-    required this.ranges,
-    required this.facts,
-    required this.owners,
-    this.initialRangeIndex = 1,
-    this.onRangeSelected,
-    this.actionLabel,
-    this.actionIcon,
-    this.onRemindPressed,
-  });
-
-  final List<String> ranges;
-  final List<AppFactData> facts;
-  final List<FinanceOverdueOwnerEntity> owners;
-  final int initialRangeIndex;
-  final ValueChanged<int>? onRangeSelected;
-  final String? actionLabel;
-  final IconData? actionIcon;
-  final ValueChanged<FinanceOverdueOwnerEntity>? onRemindPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppSelectableFilterChipRow(
-          labels: ranges,
-          initialIndex: initialRangeIndex,
-          onSelected: onRangeSelected,
-        ),
-        Gap.h20,
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppCard(child: AppFactList(facts: facts)),
-              Gap.h12,
-              AppSpacedColumn(
-                children: [
-                  for (final owner in owners)
-                    AppListRowCard(
-                      letter: owner.letter,
-                      title: owner.title,
-                      subtitle: owner.line,
-                      trailing: AppSmallPillButton(
-                        label:
-                            actionLabel ?? LocaleKeys.financeOverdueRemind.tr(),
-                        icon: actionIcon ?? AppIcons.bell,
-                        isFilled: true,
-                        onPressed: () => onRemindPressed?.call(owner),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class FinanceRegistrationBody extends StatelessWidget {
-  const FinanceRegistrationBody({
-    super.key,
-    required this.letter,
-    required this.name,
-    required this.line,
-    required this.facts,
-  });
-
-  final String letter;
-  final String name;
-  final String line;
-  final List<AppInfoLineData> facts;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppListRowCard(
-              letter: letter, title: name, subtitle: line, showsChevron: false),
-          Gap.h12,
-          AppCard(child: AppInfoList(lines: facts)),
-        ],
-      ),
-    );
-  }
-}
-
-class FinanceReportsBody extends StatelessWidget {
-  const FinanceReportsBody({
-    super.key,
-    required this.periods,
-    required this.bars,
-    required this.facts,
-    this.initialPeriodIndex = 0,
-    this.onPeriodSelected,
-  });
-
-  final List<String> periods;
-  final List<AppBarChartBarData> bars;
-  final List<AppFactData> facts;
-  final int initialPeriodIndex;
-  final ValueChanged<int>? onPeriodSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppSelectableFilterChipRow(
-          labels: periods,
-          initialIndex: initialPeriodIndex,
-          onSelected: onPeriodSelected,
-        ),
-        Gap.h20,
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppBarChart(
-                  title: LocaleKeys.financeReportsMonthly.tr(),
-                  bars: bars,
-                  followsTextDirection: true),
-              Gap.h12,
-              AppCard(child: AppFactList(facts: facts)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class FinanceAmountListBodyWidget extends StatelessWidget {
-  const FinanceAmountListBodyWidget({
-    super.key,
-    required this.filters,
-    required this.rows,
-    this.title,
-    this.subtitle,
-    this.initialFilterIndex = 0,
-    this.onRowPressed,
-    this.onFilterSelected,
-  });
-
-  final String? title;
-  final String? subtitle;
-  final List<String> filters;
-  final int initialFilterIndex;
-  final List<FinanceAmountRowEntity> rows;
-  final ValueChanged<FinanceAmountRowEntity>? onRowPressed;
-  final ValueChanged<int>? onFilterSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (title != null) AppPageHeader(title: title!, subtitle: subtitle),
-        AppSelectableFilterChipRow(
-            labels: filters,
-            initialIndex: initialFilterIndex,
-            onSelected: onFilterSelected),
-        Gap.h20,
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: AppSpacedColumn(
-            children: [
-              for (final row in rows)
-                AppListRowCard(
-                  icon: row.icon,
-                  title: row.title,
-                  subtitle: row.line,
-                  trailing: AppAmountTrailing(amount: row.amount),
-                  onTap: onRowPressed == null ? null : () => onRowPressed!(row),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class FinanceSummaryBodyWidget extends StatelessWidget {
-  const FinanceSummaryBodyWidget({
-    super.key,
-    required this.statusIcon,
-    required this.statusLabel,
-    required this.amount,
-    required this.line,
-    required this.facts,
-  });
-
-  final IconData statusIcon;
-  final String statusLabel;
-  final String amount;
-  final String line;
-  final List<AppInfoLineData> facts;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppSummaryCard(
-            chip: AppStatusChip(icon: statusIcon, label: statusLabel),
-            title: amount,
-            line: line,
-          ),
-          Gap.h12,
-          AppCard(child: AppInfoList(lines: facts)),
-        ],
-      ),
-    );
-  }
 }
 
 class FinanceDisputeScreen extends StatelessWidget {
@@ -2920,69 +2358,83 @@ class FinanceReportsScreen extends StatelessWidget {
   }
 }
 
-class StaffFinanceDisputesScreen extends StatefulWidget {
+class StaffFinanceDisputesScreen extends StatelessWidget {
   const StaffFinanceDisputesScreen({super.key});
 
-  @override
-  State<StaffFinanceDisputesScreen> createState() =>
-      _StaffFinanceDisputesScreenState();
-}
-
-class _StaffFinanceDisputesScreenState
-    extends State<StaffFinanceDisputesScreen> {
   static const List<String> _statuses = ['new', 'answered'];
-  int _filterIndex = 0;
+
+  static String _reasonLabel(String? code) => switch (code) {
+        'amount_wrong' => LocaleKeys.financeBackendReasonAmountWrong.tr(),
+        'already_paid' => LocaleKeys.financeBackendReasonAlreadyPaid.tr(),
+        'not_my_unit' => LocaleKeys.financeBackendReasonNotMyUnit.tr(),
+        'service_not_provided' =>
+          LocaleKeys.financeBackendReasonServiceNotProvided.tr(),
+        _ => LocaleKeys.financeBackendReasonOther.tr(),
+      };
 
   @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.financeMoreDisputes.tr());
-    final status = _statuses[_filterIndex];
-    return AppLoadView<List<FinanceDisputeRowEntity>>(
-      key: ValueKey(status),
+    return AppLoadView<List<List<FinanceDisputeRowEntity>>>(
       load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetFinanceDisputes>()(
-          GetFinanceDisputesParams(compoundId: compoundId, status: status),
-        ),
+        (compoundId) => loadAll([
+          for (final status in _statuses)
+            serviceLocator<GetFinanceDisputes>()(
+              GetFinanceDisputesParams(compoundId: compoundId, status: status),
+            ),
+        ]),
       ),
       backRow: backRow,
-      builder: (context, rows, reload) => AppScaffold(
-        backRow: backRow,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FinanceAmountListBodyWidget(
-              filters: [
-                LocaleKeys.financeDisputesNew.tr(),
-                LocaleKeys.financeDisputesAnswered.tr(),
-              ],
-              initialFilterIndex: _filterIndex,
-              onFilterSelected: (index) => setState(() => _filterIndex = index),
-              onRowPressed: (row) async {
-                await context.push(FinanceRoutes.dispute(row.id));
-                reload();
-              },
-              rows: [
-                for (final row in rows)
-                  FinanceAmountRowEntity(
-                    id: row.disputeId,
-                    icon: AppIcons.messageSquareWarning,
-                    title: [row.unitName, row.submitterName]
-                        .whereType<String>()
-                        .join(' · '),
-                    line: [row.billNumber, row.reason]
-                        .whereType<String>()
-                        .join(' · '),
-                    amount: formatMoney(row.balancePiastres / 100),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final rows = lists[filterIndex];
+            final labels = [
+              LocaleKeys.financeDisputesNew.tr(),
+              LocaleKeys.financeDisputesAnswered.tr(),
+            ];
+            return AppScaffold(
+              backRow: backRow,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FinanceAmountListBodyWidget(
+                    filters: [
+                      for (var i = 0; i < labels.length; i++)
+                        '${labels[i]} ${ltrIsolate('${lists[i].length}')}',
+                    ],
+                    initialFilterIndex: filterIndex,
+                    onFilterSelected: context.read<SelectionCubit>().select,
+                    onRowPressed: (row) async {
+                      await context.push(FinanceRoutes.dispute(row.id));
+                      await reload();
+                    },
+                    rows: [
+                      for (final row in rows)
+                        FinanceAmountRowEntity(
+                          id: row.disputeId,
+                          icon: AppIcons.messageSquareWarning,
+                          title: [row.unitName, row.submitterName]
+                              .whereType<String>()
+                              .join(' · '),
+                          line: [row.billNumber, _reasonLabel(row.reason)]
+                              .whereType<String>()
+                              .join(' · '),
+                          amount: formatMoney(row.balancePiastres / 100),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-            if (rows.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.messageSquareWarning,
-                title: LocaleKeys.financeBackendNone.tr(),
-                line: '',
+                  if (rows.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.messageSquareWarning,
+                      title: LocaleKeys.financeBackendNone.tr(),
+                      line: '',
+                    ),
+                ],
               ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -3037,7 +2489,10 @@ class _StaffFinanceDisputeScreenState extends State<StaffFinanceDisputeScreen> {
         final headerTitle =
             [billTitle, amountText].whereType<String>().join(' · ');
         final residentText =
-            [detail.reason, detail.details].whereType<String>().join('\n');
+            [
+          StaffFinanceDisputesScreen._reasonLabel(detail.reason),
+          detail.details,
+        ].whereType<String>().join('\n');
         final isAnswered = detail.decision != null ||
             detail.status == 'answered' ||
             detail.status == 'decided';
@@ -3122,31 +2577,29 @@ class _StaffFinanceDisputeScreenState extends State<StaffFinanceDisputeScreen> {
   }
 }
 
-class StaffFinanceOverdueScreen extends StatefulWidget {
+class StaffFinanceOverdueScreen extends StatelessWidget {
   const StaffFinanceOverdueScreen({super.key});
 
-  @override
-  State<StaffFinanceOverdueScreen> createState() =>
-      _StaffFinanceOverdueScreenState();
-}
-
-class _StaffFinanceOverdueScreenState extends State<StaffFinanceOverdueScreen> {
   static const List<String> _ages = ['lt30', '30to90', 'gt90'];
-  int _rangeIndex = 1;
 
   @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.financeMoreOverdue.tr());
-    final age = _ages[_rangeIndex];
-    return AppLoadView<List<FinanceOverdueUnitRowEntity>>(
-      key: ValueKey(age),
+    return AppLoadView<List<List<FinanceOverdueUnitRowEntity>>>(
       load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetFinanceOverdueUnits>()(
-          GetFinanceOverdueUnitsParams(compoundId: compoundId, age: age),
-        ),
+        (compoundId) => loadAll([
+          for (final age in _ages)
+            serviceLocator<GetFinanceOverdueUnits>()(
+              GetFinanceOverdueUnitsParams(compoundId: compoundId, age: age),
+            ),
+        ]),
       ),
       backRow: backRow,
-      builder: (context, rows, reload) {
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(1),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, rangeIndex) {
+        final rows = lists[rangeIndex];
         final unitCount = rows.isNotEmpty && rows.first.unitCount > 0
             ? rows.first.unitCount
             : rows.length;
@@ -3161,13 +2614,12 @@ class _StaffFinanceOverdueScreenState extends State<StaffFinanceOverdueScreen> {
               children: [
                 FinanceOverdueBody(
                   ranges: [
-                    LocaleKeys.financeOverdueUnder30.tr(),
-                    LocaleKeys.financeOverdueFrom30to90.tr(),
-                    LocaleKeys.financeOverdueOver90.tr(),
+                    '${LocaleKeys.financeOverdueUnder30.tr()} ${ltrIsolate('${lists[0].length}')}',
+                    '${LocaleKeys.financeOverdueFrom30to90.tr()} ${ltrIsolate('${lists[1].length}')}',
+                    '${LocaleKeys.financeOverdueOver90.tr()} ${ltrIsolate('${lists[2].length}')}',
                   ],
-                  initialRangeIndex: _rangeIndex,
-                  onRangeSelected: (index) =>
-                      setState(() => _rangeIndex = index),
+                  initialRangeIndex: rangeIndex,
+                  onRangeSelected: context.read<SelectionCubit>().select,
                   facts: [
                     AppFactData(
                       number: ltrIsolate('$unitCount'),
@@ -3238,36 +2690,36 @@ class _StaffFinanceOverdueScreenState extends State<StaffFinanceOverdueScreen> {
             ),
           ),
         );
-      },
+          },
+        ),
+      ),
     );
   }
 }
 
-class StaffFinanceReportsScreen extends StatefulWidget {
+class StaffFinanceReportsScreen extends StatelessWidget {
   const StaffFinanceReportsScreen({super.key});
 
-  @override
-  State<StaffFinanceReportsScreen> createState() =>
-      _StaffFinanceReportsScreenState();
-}
-
-class _StaffFinanceReportsScreenState extends State<StaffFinanceReportsScreen> {
   static const List<String> _ranges = ['6m', '1y', 'all'];
-  int _periodIndex = 0;
 
   @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.financeMoreReports.tr());
-    final range = _ranges[_periodIndex];
-    return AppLoadView<FinanceReportEntity>(
-      key: ValueKey(range),
+    return AppLoadView<List<FinanceReportEntity>>(
       load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetFinanceReports>()(
-          GetFinanceReportsParams(compoundId: compoundId, range: range),
-        ),
+        (compoundId) => loadAll([
+          for (final range in _ranges)
+            serviceLocator<GetFinanceReports>()(
+              GetFinanceReportsParams(compoundId: compoundId, range: range),
+            ),
+        ]),
       ),
       backRow: backRow,
-      builder: (context, report, reload) {
+      builder: (context, reports, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, periodIndex) {
+        final report = reports[periodIndex];
         final totalCollectedPiastres = report.months.fold<int>(
           0,
           (sum, m) => sum + m.collectedPiastres,
@@ -3285,8 +2737,8 @@ class _StaffFinanceReportsScreenState extends State<StaffFinanceReportsScreen> {
               LocaleKeys.financeReportsYear.tr(),
               LocaleKeys.financeReportsAllTime.tr(),
             ],
-            initialPeriodIndex: _periodIndex,
-            onPeriodSelected: (index) => setState(() => _periodIndex = index),
+            initialPeriodIndex: periodIndex,
+            onPeriodSelected: context.read<SelectionCubit>().select,
             bars: [
               for (final m in report.months)
                 AppBarChartBarData(
@@ -3320,7 +2772,9 @@ class _StaffFinanceReportsScreenState extends State<StaffFinanceReportsScreen> {
             ],
           ),
         );
-      },
+          },
+        ),
+      ),
     );
   }
 }
@@ -3752,25 +3206,63 @@ class StaffFinanceHomeScreen extends StatelessWidget {
 }
 
 /// Invoices, payments or refunds with a backend, with their filters.
-class StaffFinanceListScreen extends StatefulWidget {
+class StaffFinanceListScreen extends StatelessWidget {
   const StaffFinanceListScreen({super.key, required this.kind});
 
   final FinanceListKind kind;
 
-  @override
-  State<StaffFinanceListScreen> createState() => _StaffFinanceListScreenState();
-}
+  static String _methodLabel(String? code) => switch (code) {
+        'card' => LocaleKeys.financeBackendMethodCard.tr(),
+        'wallet' => LocaleKeys.financeBackendMethodWallet.tr(),
+        'apple_pay' => 'Apple Pay',
+        'google_pay' => 'Google Pay',
+        'deposit' => LocaleKeys.financeBackendMethodDeposit.tr(),
+        _ => '',
+      };
 
-class _StaffFinanceListScreenState extends State<StaffFinanceListScreen> {
-  late int _filterIndex = widget.kind == FinanceListKind.invoices ? 1 : 0;
+  static String _purposeLabel(String? code) => switch (code) {
+        'bills' => LocaleKeys.financeBackendPurposeBills.tr(),
+        'booking' => LocaleKeys.financeBackendPurposeBooking.tr(),
+        'deposit_topup' => LocaleKeys.financeBackendPurposeTopup.tr(),
+        _ => '',
+      };
 
-  List<String> get _filterCodes => switch (widget.kind) {
+  static String _refundReasonLabel(String? code) => switch (code) {
+        'booking_free_cancel' =>
+          LocaleKeys.financeBackendRefundFreeCancel.tr(),
+        'facility_closed' => LocaleKeys.financeBackendRefundFacilityClosed.tr(),
+        'booking_expired' => LocaleKeys.financeBackendRefundExpired.tr(),
+        'exception_approved' || 'other' =>
+          LocaleKeys.financeBackendRefundException.tr(),
+        'dispute' => LocaleKeys.financeBackendRefundDispute.tr(),
+        _ => '',
+      };
+
+  String _lineOf(FinanceRowEntity row) {
+    final at = row.happenedAt;
+    final parts = switch (kind) {
+      FinanceListKind.invoices => [row.line],
+      FinanceListKind.payments => [
+          if (row.status == 'failed') LocaleKeys.financeBackendPaymentFailed.tr(),
+          _purposeLabel(row.purpose),
+          _methodLabel(row.method),
+          if (at != null) formatClock(clockOf(at)),
+        ],
+      FinanceListKind.refunds => [
+          _refundReasonLabel(row.reason),
+          row.line,
+        ],
+    };
+    return parts.where((part) => part.isNotEmpty).join(' · ');
+  }
+
+  List<String> get _filterCodes => switch (kind) {
         FinanceListKind.invoices => const ['due', 'overdue', 'paid'],
         FinanceListKind.payments => const ['today', 'week'],
         FinanceListKind.refunds => const ['pending', 'automatic', 'rejected'],
       };
 
-  List<String> get _filterLabels => switch (widget.kind) {
+  List<String> get _filterLabels => switch (kind) {
         FinanceListKind.invoices => [
             LocaleKeys.financeInvoicesDue.tr(),
             LocaleKeys.financeInvoicesOverdue.tr(),
@@ -3789,8 +3281,7 @@ class _StaffFinanceListScreenState extends State<StaffFinanceListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filter = _filterCodes[_filterIndex];
-    final (title, subtitle, icon) = switch (widget.kind) {
+    final (title, subtitle, icon) = switch (kind) {
       FinanceListKind.invoices => (
           LocaleKeys.financeInvoicesTitle.tr(),
           LocaleKeys.financeInvoicesSubtitle.tr(),
@@ -3807,17 +3298,28 @@ class _StaffFinanceListScreenState extends State<StaffFinanceListScreen> {
           AppIcons.undo2,
         ),
     };
-    return AppLoadView<List<FinanceRowEntity>>(
-      key: ValueKey(filter),
+    final codes = _filterCodes;
+    final labels = _filterLabels;
+    return AppLoadView<List<List<FinanceRowEntity>>>(
       load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetFinanceRows>()(GetFinanceRowsParams(
-          compoundId: compoundId,
-          kind: widget.kind,
-          filter: filter,
-        )),
+        (compoundId) => loadAll([
+          for (final filter in codes)
+            serviceLocator<GetFinanceRows>()(GetFinanceRowsParams(
+              compoundId: compoundId,
+              kind: kind,
+              filter: filter,
+            )),
+        ]),
       ),
       hasTabBar: true,
-      builder: (context, rows, reload) => AppScaffold(
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) =>
+            SelectionCubit(kind == FinanceListKind.invoices ? 1 : 0),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+        final rows = lists[filterIndex];
+        return AppScaffold(
         hasTabBar: true,
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3825,11 +3327,17 @@ class _StaffFinanceListScreenState extends State<StaffFinanceListScreen> {
             FinanceAmountListBodyWidget(
               title: title,
               subtitle: subtitle,
-              filters: _filterLabels,
-              initialFilterIndex: _filterIndex,
-              onFilterSelected: (index) => setState(() => _filterIndex = index),
-              onRowPressed: widget.kind == FinanceListKind.refunds
-                  ? (row) => context.push(FinanceRoutes.refund(row.id))
+              filters: [
+                for (var i = 0; i < labels.length; i++)
+                  '${labels[i]} ${ltrIsolate('${lists[i].length}')}',
+              ],
+              initialFilterIndex: filterIndex,
+              onFilterSelected: context.read<SelectionCubit>().select,
+              onRowPressed: kind == FinanceListKind.refunds
+                  ? (row) async {
+                      await context.push(FinanceRoutes.refund(row.id));
+                      await reload();
+                    }
                   : null,
               rows: [
                 for (final row in rows)
@@ -3837,7 +3345,7 @@ class _StaffFinanceListScreenState extends State<StaffFinanceListScreen> {
                     id: row.id,
                     icon: icon,
                     title: row.title,
-                    line: row.line,
+                    line: _lineOf(row),
                     amount: formatMoney(row.amountPiastres / 100),
                   ),
               ],
@@ -3850,6 +3358,582 @@ class _StaffFinanceListScreenState extends State<StaffFinanceListScreen> {
               ),
           ],
         ),
+      );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class FinanceDisputeBody extends StatelessWidget {
+  const FinanceDisputeBody({
+    super.key,
+    required this.title,
+    required this.residentName,
+    required this.residentText,
+    required this.decisions,
+    this.initialDecisionIndex = 0,
+    this.onDecisionSelected,
+    this.newAmountController,
+    this.newAmountLabel,
+    this.noteController,
+    this.noteLabel,
+  });
+
+  final String title;
+  final String residentName;
+  final String residentText;
+  final List<AppChoiceData> decisions;
+  final int initialDecisionIndex;
+  final ValueChanged<int>? onDecisionSelected;
+  final TextEditingController? newAmountController;
+  final String? newAmountLabel;
+  final TextEditingController? noteController;
+  final String? noteLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FinanceDisputeCardWidget(
+              title: title,
+              residentName: residentName,
+              residentText: residentText),
+          Gap.h24,
+          Text(LocaleKeys.financeDisputeDecision.tr(),
+              style: AppTextStyles.label.tint(context.palette.textSecondary)),
+          Gap.h8,
+          AppSelectableSelectionCardList(
+            options: decisions,
+            initialIndex: initialDecisionIndex,
+            onSelected: onDecisionSelected,
+          ),
+          if (newAmountController != null) ...[
+            Gap.h12,
+            AppTextField(
+              label: newAmountLabel ?? LocaleKeys.financeDisputeReduce.tr(),
+              icon: AppIcons.percent,
+              controller: newAmountController,
+              keyboardType: TextInputType.number,
+            ),
+          ],
+          if (noteController != null) ...[
+            Gap.h12,
+            AppTextField(
+              label: noteLabel ?? LocaleKeys.financeDisputeDecision.tr(),
+              icon: AppIcons.messageSquare,
+              controller: noteController,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class FinanceDisputeCardWidget extends StatelessWidget {
+  const FinanceDisputeCardWidget({
+    super.key,
+    required this.title,
+    required this.residentName,
+    required this.residentText,
+    this.onReceiptPressed,
+  });
+
+  final String title;
+  final String residentName;
+  final String residentText;
+  final VoidCallback? onReceiptPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppStatusChip(
+              icon: AppIcons.messageSquareWarning,
+              label: LocaleKeys.financeDisputeNewDispute.tr()),
+          Gap.h8,
+          Text(title, style: AppTextStyles.navTitle.tint(palette.text)),
+          Gap.h16,
+          Text(
+            LocaleKeys.financeDisputeWrote
+                .tr(namedArgs: {'name': residentName}),
+            style: AppTextStyles.label.tint(palette.textSecondary),
+          ),
+          Gap.h8,
+          Text(residentText, style: AppTextStyles.body.tint(palette.text)),
+          Gap.h12,
+          AppDocumentRow(
+            icon: AppIcons.receipt,
+            name: LocaleKeys.financeDisputeReceipt.tr(),
+            status: LocaleKeys.financeDisputeAttachedByResident.tr(),
+            isAttached: true,
+            viewLabel: LocaleKeys.commonView.tr(),
+            captureLabel: LocaleKeys.commonCapture.tr(),
+            onView: onReceiptPressed ?? () {},
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class FinanceHomeBody extends StatelessWidget {
+  const FinanceHomeBody({
+    super.key,
+    required this.staffName,
+    required this.roleLine,
+    required this.collectionRate,
+    required this.overdueUnits,
+    required this.decisions,
+    this.onOverduePressed,
+    this.onDecisionPressed,
+    this.onIssuePressed,
+  });
+
+  final String staffName;
+  final String roleLine;
+  final String collectionRate;
+  final int overdueUnits;
+  final List<FinanceDecisionEntity> decisions;
+  final VoidCallback? onOverduePressed;
+  final ValueChanged<FinanceDecisionEntity>? onDecisionPressed;
+  final VoidCallback? onIssuePressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppTopSheet(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppHomeHeader(
+                letter: firstLetter(staffName),
+                greeting: LocaleKeys.commonGoodMorning
+                    .tr(namedArgs: {'name': staffName.split(' ').first}),
+                line: roleLine,
+                onNotificationsPressed: () {},
+              ),
+              Gap.h24,
+              AppLimeTilePair(
+                startTile: AppLimeTile(
+                    number: collectionRate,
+                    label: LocaleKeys.financeHomeCollection.tr()),
+                endTile: AppLimeTile(
+                  number: '$overdueUnits',
+                  label: LocaleKeys.financeHomeOverdueUnits.tr(),
+                  onTap: onOverduePressed,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSectionHeader(title: LocaleKeys.financeHomeNeedsDecision.tr()),
+              AppSpacedColumn(
+                children: [
+                  for (final decision in decisions)
+                    AppListRowCard(
+                      icon: decision.icon,
+                      title: decision.title,
+                      subtitle: decision.line,
+                      onTap: onDecisionPressed == null
+                          ? null
+                          : () => onDecisionPressed!(decision),
+                    ),
+                ],
+              ),
+              Gap.h12,
+              AppSecondaryButton(
+                label: LocaleKeys.financeHomeIssueInvoices.tr(),
+                icon: AppIcons.filePlus,
+                onPressed: onIssuePressed,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class FinanceIssueBody extends StatelessWidget {
+  const FinanceIssueBody({
+    super.key,
+    required this.periods,
+    required this.feeType,
+    required this.units,
+    required this.dueDate,
+    required this.facts,
+    this.initialPeriodIndex = 0,
+    this.onPeriodSelected,
+    this.feeTypeController,
+    this.dueDateController,
+  });
+
+  final List<String> periods;
+  final String feeType;
+  final String units;
+  final String dueDate;
+  final List<AppFactData> facts;
+  final int initialPeriodIndex;
+  final ValueChanged<int>? onPeriodSelected;
+  final TextEditingController? feeTypeController;
+  final TextEditingController? dueDateController;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppSelectableSegmentedControl(
+                  labels: periods,
+                  initialIndex: initialPeriodIndex,
+                  onSelected: onPeriodSelected,
+                  isOnCard: true,
+                ),
+                Gap.h16,
+                AppTextField(
+                  label: LocaleKeys.financeIssueFeeType.tr(),
+                  icon: AppIcons.receipt,
+                  controller: feeTypeController,
+                  initialValue: feeTypeController == null ? feeType : null,
+                ),
+                Gap.h16,
+                AppTextField(
+                  label: LocaleKeys.financeIssueUnits.tr(),
+                  icon: AppIcons.building,
+                  initialValue: units,
+                  isReadOnly: feeTypeController != null,
+                ),
+                Gap.h16,
+                AppTextField(
+                  label: LocaleKeys.financeIssueDueDate.tr(),
+                  icon: AppIcons.calendar,
+                  controller: dueDateController,
+                  initialValue: dueDateController == null ? dueDate : null,
+                ),
+              ],
+            ),
+          ),
+          Gap.h12,
+          AppCard(child: AppFactList(facts: facts)),
+        ],
+      ),
+    );
+  }
+}
+
+class FinanceMoreBody extends StatelessWidget {
+  const FinanceMoreBody({
+    super.key,
+    required this.newDisputes,
+    required this.overdueUnits,
+    this.onDisputesPressed,
+    this.onOverduePressed,
+    this.onReportsPressed,
+    this.onSignOutPressed,
+  });
+
+  final int newDisputes;
+  final int overdueUnits;
+  final VoidCallback? onDisputesPressed;
+  final VoidCallback? onOverduePressed;
+  final VoidCallback? onReportsPressed;
+  final VoidCallback? onSignOutPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(title: LocaleKeys.commonMore.tr()),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSpacedColumn(
+                children: [
+                  AppListRowCard(
+                    icon: AppIcons.messageSquareWarning,
+                    title: LocaleKeys.financeMoreDisputes.tr(),
+                    subtitle: LocaleKeys.financeMoreDisputesLine
+                        .tr(namedArgs: {'count': '$newDisputes'}),
+                    onTap: onDisputesPressed,
+                  ),
+                  AppListRowCard(
+                    icon: AppIcons.clockAlert,
+                    title: LocaleKeys.financeMoreOverdue.tr(),
+                    subtitle: LocaleKeys.financeMoreOverdueLine
+                        .tr(namedArgs: {'count': '$overdueUnits'}),
+                    onTap: onOverduePressed,
+                  ),
+                  AppListRowCard(
+                    icon: AppIcons.chartColumn,
+                    title: LocaleKeys.financeMoreReports.tr(),
+                    subtitle: LocaleKeys.financeMoreReportsLine.tr(),
+                    onTap: onReportsPressed,
+                  ),
+                ],
+              ),
+              Gap.h24,
+              AppSecondaryButton(
+                label: LocaleKeys.commonSignOut.tr(),
+                icon: AppIcons.logOut,
+                onPressed: onSignOutPressed,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class FinanceOverdueBody extends StatelessWidget {
+  const FinanceOverdueBody({
+    super.key,
+    required this.ranges,
+    required this.facts,
+    required this.owners,
+    this.initialRangeIndex = 1,
+    this.onRangeSelected,
+    this.actionLabel,
+    this.actionIcon,
+    this.onRemindPressed,
+  });
+
+  final List<String> ranges;
+  final List<AppFactData> facts;
+  final List<FinanceOverdueOwnerEntity> owners;
+  final int initialRangeIndex;
+  final ValueChanged<int>? onRangeSelected;
+  final String? actionLabel;
+  final IconData? actionIcon;
+  final ValueChanged<FinanceOverdueOwnerEntity>? onRemindPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSelectableFilterChipRow(
+          labels: ranges,
+          initialIndex: initialRangeIndex,
+          onSelected: onRangeSelected,
+        ),
+        Gap.h20,
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppCard(child: AppFactList(facts: facts)),
+              Gap.h12,
+              AppSpacedColumn(
+                children: [
+                  for (final owner in owners)
+                    AppListRowCard(
+                      letter: owner.letter,
+                      title: owner.title,
+                      subtitle: owner.line,
+                      trailing: AppSmallPillButton(
+                        label:
+                            actionLabel ?? LocaleKeys.financeOverdueRemind.tr(),
+                        icon: actionIcon ?? AppIcons.bell,
+                        isFilled: true,
+                        onPressed: () => onRemindPressed?.call(owner),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class FinanceRegistrationBody extends StatelessWidget {
+  const FinanceRegistrationBody({
+    super.key,
+    required this.letter,
+    required this.name,
+    required this.line,
+    required this.facts,
+  });
+
+  final String letter;
+  final String name;
+  final String line;
+  final List<AppInfoLineData> facts;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppListRowCard(
+              letter: letter, title: name, subtitle: line, showsChevron: false),
+          Gap.h12,
+          AppCard(child: AppInfoList(lines: facts)),
+        ],
+      ),
+    );
+  }
+}
+
+class FinanceReportsBody extends StatelessWidget {
+  const FinanceReportsBody({
+    super.key,
+    required this.periods,
+    required this.bars,
+    required this.facts,
+    this.initialPeriodIndex = 0,
+    this.onPeriodSelected,
+  });
+
+  final List<String> periods;
+  final List<AppBarChartBarData> bars;
+  final List<AppFactData> facts;
+  final int initialPeriodIndex;
+  final ValueChanged<int>? onPeriodSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSelectableFilterChipRow(
+          labels: periods,
+          initialIndex: initialPeriodIndex,
+          onSelected: onPeriodSelected,
+        ),
+        Gap.h20,
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppBarChart(
+                  title: LocaleKeys.financeReportsMonthly.tr(),
+                  bars: bars,
+                  followsTextDirection: true),
+              Gap.h12,
+              AppCard(child: AppFactList(facts: facts)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class FinanceAmountListBodyWidget extends StatelessWidget {
+  const FinanceAmountListBodyWidget({
+    super.key,
+    required this.filters,
+    required this.rows,
+    this.title,
+    this.subtitle,
+    this.initialFilterIndex = 0,
+    this.onRowPressed,
+    this.onFilterSelected,
+  });
+
+  final String? title;
+  final String? subtitle;
+  final List<String> filters;
+  final int initialFilterIndex;
+  final List<FinanceAmountRowEntity> rows;
+  final ValueChanged<FinanceAmountRowEntity>? onRowPressed;
+  final ValueChanged<int>? onFilterSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null) AppPageHeader(title: title!, subtitle: subtitle),
+        AppSelectableFilterChipRow(
+            labels: filters,
+            initialIndex: initialFilterIndex,
+            onSelected: onFilterSelected),
+        Gap.h20,
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: AppSpacedColumn(
+            children: [
+              for (final row in rows)
+                AppListRowCard(
+                  icon: row.icon,
+                  title: row.title,
+                  subtitle: row.line,
+                  trailing: AppAmountTrailing(amount: row.amount),
+                  onTap: onRowPressed == null ? null : () => onRowPressed!(row),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class FinanceSummaryBodyWidget extends StatelessWidget {
+  const FinanceSummaryBodyWidget({
+    super.key,
+    required this.statusIcon,
+    required this.statusLabel,
+    required this.amount,
+    required this.line,
+    required this.facts,
+  });
+
+  final IconData statusIcon;
+  final String statusLabel;
+  final String amount;
+  final String line;
+  final List<AppInfoLineData> facts;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSummaryCard(
+            chip: AppStatusChip(icon: statusIcon, label: statusLabel),
+            title: amount,
+            line: line,
+          ),
+          Gap.h12,
+          AppCard(child: AppInfoList(lines: facts)),
+        ],
       ),
     );
   }

@@ -1,5 +1,8 @@
+import 'dart:typed_data'; //
+ //
 import '../../../../core/result/result.dart';
 import '../../domain/entities/desk_backend_entities.dart';
+import '../../domain/entities/desk_lost_report_entity.dart'; //
 import '../../domain/repositories/desk_repository.dart';
 import '../datasources/desk_remote_data_source.dart';
 
@@ -39,38 +42,31 @@ class DeskRepositoryImpl implements DeskRepository {
       runAndCatchFailure(() => _remote.getStoredItems(compoundId));
 
   @override
-  ResultVoid registerFoundItem(
+  ResultVoid postFoundItem( //
           {required int compoundId,
           required String what,
           required String description,
           required String foundAtPlace,
-          required String storagePlace}) =>
-      runAndCatchFailure(() => _remote.registerFoundItem(
+          required String storagePlace, //
+          Uint8List? photoBytes}) => //
+      runAndCatchFailure(() => _remote.postFoundItem( //
           compoundId: compoundId,
           what: what,
           description: description,
           foundAtPlace: foundAtPlace,
-          storagePlace: storagePlace));
+          storagePlace: storagePlace, //
+          photoBytes: photoBytes)); //
 
   @override
-  ResultFuture<bool> verifyIdentityHint(
-          {required int profileId,
-          required String last4,
-          required int birthYear}) =>
-      runAndCatchFailure(() => _remote.verifyIdentityHint(
-          profileId: profileId, last4: last4, birthYear: birthYear));
+  ResultFuture<List<DeskLostReportEntity>> getLostReportsForItem( //
+          String foundItemId) => //
+      runAndCatchFailure(() => _remote.getLostReportsForItem(foundItemId)); //
 
   @override
-  ResultVoid handOverFoundItem(
-          {required String foundItemId,
-          required int toProfileId,
-          required String last4,
-          required int birthYear}) =>
-      runAndCatchFailure(() => _remote.handOverFoundItem(
-          foundItemId: foundItemId,
-          toProfileId: toProfileId,
-          last4: last4,
-          birthYear: birthYear));
+  ResultVoid putFoundItemHandedOver( //
+          {required String foundItemId, required String lostReportId}) => //
+      runAndCatchFailure(() => _remote.putFoundItemHandedOver( //
+          foundItemId: foundItemId, lostReportId: lostReportId)); //
 
   @override
   ResultVoid deliverParcel(

@@ -87,6 +87,7 @@ class DeskFoundItemRowEntity extends Equatable {
     this.reportUnitName,
     this.reporterName,
     this.reporterPhone,
+    this.photoPath, //
   });
 
   final String? foundAtPlace;
@@ -94,6 +95,7 @@ class DeskFoundItemRowEntity extends Equatable {
   final String? reportUnitName;
   final String? reporterName;
   final String? reporterPhone;
+  final String? photoPath; //
 
   final String id;
   final String what;

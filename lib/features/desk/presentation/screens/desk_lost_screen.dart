@@ -1,12 +1,10 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../../core/localization/locale_keys.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../domain/entities/desk_lost_item_entity.dart';
-import '../desk_routes.dart';
 import '../widgets/desk_lost/desk_lost_body.dart';
 
 class DeskLostScreen extends StatelessWidget {
@@ -50,7 +48,6 @@ class DeskLostScreen extends StatelessWidget {
         requestLine: LocaleKeys.deskSampleRequestLine.tr(),
         filters: _filters,
         items: _items,
-        onMatchPressed: () => context.push(DeskRoutes.match('hala-blue-bag')),
       ),
     );
   }

@@ -1,6 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 
 import 'package:kmpndi_staff/core/config/app_env.dart';
@@ -9,6 +11,7 @@ import 'package:kmpndi_staff/core/extensions/context_extensions.dart';
 import 'package:kmpndi_staff/core/helpers/helper_functions.dart';
 import 'package:kmpndi_staff/core/localization/locale_keys.dart';
 import 'package:kmpndi_staff/core/network/rpc_client.dart';
+import 'package:kmpndi_staff/core/presentation/selection_cubit.dart';
 import 'package:kmpndi_staff/core/result/result.dart';
 import 'package:kmpndi_staff/core/theme/app_dimensions.dart';
 import 'package:kmpndi_staff/core/theme/app_icons.dart';
@@ -490,6 +493,516 @@ abstract final class FollowupRoutes {
       );
 }
 
+class FollowupByTechnicianScreen extends StatelessWidget {
+  const FollowupByTechnicianScreen({super.key});
+
+  List<String> get _periods => [
+        LocaleKeys.followupByTechnicianThisMonth.tr(),
+        LocaleKeys.followupByTechnicianLast3Months.tr(),
+      ];
+
+  List<FollowupTechnicianScoreEntity> get _technicians => [
+        FollowupTechnicianScoreEntity(
+          letter: LocaleKeys.followupSampleKarimLetter.tr(),
+          name: LocaleKeys.followupSampleKarimName.tr(),
+          line: LocaleKeys.followupSampleKarimLine.tr(),
+          average: '3.9',
+        ),
+        FollowupTechnicianScoreEntity(
+          letter: LocaleKeys.followupSampleTamerLetter.tr(),
+          name: LocaleKeys.followupSampleTamerName.tr(),
+          line: LocaleKeys.followupSampleTamerLine.tr(),
+          average: '4.1',
+        ),
+        FollowupTechnicianScoreEntity(
+          letter: LocaleKeys.followupSampleAhmedLetter.tr(),
+          name: LocaleKeys.followupSampleAhmedName.tr(),
+          line: LocaleKeys.followupSampleAhmedLine.tr(),
+          average: '4.4',
+        ),
+        FollowupTechnicianScoreEntity(
+          letter: LocaleKeys.followupSampleMohamedLetter.tr(),
+          name: LocaleKeys.followupSampleMohamedName.tr(),
+          line: LocaleKeys.followupSampleMohamedLine.tr(),
+          average: '4.7',
+        ),
+        FollowupTechnicianScoreEntity(
+          letter: LocaleKeys.followupSampleHassanLetter.tr(),
+          name: LocaleKeys.followupSampleHassanName.tr(),
+          line: LocaleKeys.followupSampleHassanLine.tr(),
+          average: '4.8',
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.followupByTechnicianTitle.tr()),
+      body: FollowupByTechnicianBody(
+          periods: _periods, technicians: _technicians),
+    );
+  }
+}
+
+class FollowupHomeScreen extends StatelessWidget {
+  const FollowupHomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      surface: AppSurface.dark,
+      hasTabBar: true,
+      extendsBehindStatusBar: true,
+      body: FollowupHomeBody(
+        staffName: LocaleKeys.rolesFollowupStaff.tr(),
+        roleLine: LocaleKeys.commonRoleLine.tr(
+          namedArgs: {
+            'role': LocaleKeys.followupHomeRoleTitle.tr(),
+            'post': LocaleKeys.rolesFollowupPost.tr()
+          },
+        ),
+        averageRating: '3.8',
+        lowRatingCount: 1,
+        reviewScoreLabel: LocaleKeys.followupRatingTwoStars.tr(),
+        reviewTitle: LocaleKeys.followupSampleBathroomLeak.tr(),
+        reviewLine: LocaleKeys.followupSampleLowLine.tr(),
+        onLowRatingsPressed: () => context.go(FollowupRoutes.ratings),
+        onReviewPressed: () =>
+            context.push(FollowupRoutes.homeRating('bathroom-leak')),
+        onByTechnicianPressed: () => context.push(FollowupRoutes.byTechnician),
+      ),
+    );
+  }
+}
+
+class FollowupMoreScreen extends StatelessWidget {
+  const FollowupMoreScreen({super.key});
+
+  Future<void> _signOut(BuildContext context) async {
+    final isConfirmed = await showAppConfirmSheet(
+      context,
+      icon: AppIcons.logOut,
+      title: LocaleKeys.commonSignOutTitle.tr(),
+      message: LocaleKeys.commonSignOutLine.tr(),
+      confirmLabel: LocaleKeys.commonSignOut.tr(),
+      confirmIcon: AppIcons.logOut,
+    );
+    if (isConfirmed && context.mounted) {
+      await StaffEntryNavigation.signOutAndLeave(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      surface: AppSurface.light,
+      hasTabBar: true,
+      body: FollowupMoreBody(
+        onSignOutPressed: () => _signOut(context),
+      ),
+    );
+  }
+}
+
+class FollowupRatingScreen extends StatelessWidget {
+  const FollowupRatingScreen({super.key, required this.ratingId});
+
+  final String ratingId;
+
+  @override
+  Widget build(BuildContext context) {
+    final technicianName = LocaleKeys.followupSampleTamerName.tr();
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.followupRatingTitle.tr()),
+      body: FollowupRatingBody(
+        score: 2,
+        scoreLabel: LocaleKeys.followupRatingTwoStars.tr(),
+        comment: LocaleKeys.followupSampleComment.tr(),
+        facts: [
+          AppInfoLineData(
+              icon: AppIcons.user,
+              label: LocaleKeys.followupRatingTechnician.tr(),
+              value: technicianName),
+          AppInfoLineData(
+            icon: AppIcons.droplets,
+            label: LocaleKeys.followupRatingService.tr(),
+            value: LocaleKeys.followupSampleBathroomLeak.tr(),
+          ),
+          AppInfoLineData(
+            icon: AppIcons.clock,
+            label: LocaleKeys.followupRatingFinished.tr(),
+            value: LocaleKeys.followupRatingTodayAt
+                .tr(namedArgs: {'time': formatClock('09:10')}),
+          ),
+        ],
+      ),
+      pinned: AppPinnedActions(
+        explanation: LocaleKeys.followupRatingHint
+            .tr(namedArgs: {'name': technicianName}),
+        secondary: AppSecondaryButton(
+          label: LocaleKeys.followupRatingCloseNoReopen.tr(),
+          icon: AppIcons.check,
+          onPressed: () => context.pop(),
+        ),
+        primary: AppPrimaryButton(
+          label: LocaleKeys.followupRatingReopen.tr(),
+          icon: AppIcons.rotateCcw,
+          onPressed: () => context.pop(),
+        ),
+      ),
+    );
+  }
+}
+
+class FollowupRatingsScreen extends StatelessWidget {
+  const FollowupRatingsScreen({super.key});
+
+  List<String> get _filters => [
+        LocaleKeys.commonAll.tr(),
+        LocaleKeys.followupRatingsFilterLow.tr(),
+        LocaleKeys.followupRatingsFilterHigh.tr(),
+        LocaleKeys.followupRatingsFilterReviewed.tr(),
+      ];
+
+  List<FollowupRatingEntity> get _ratings => [
+        FollowupRatingEntity(
+          id: 'bathroom-leak',
+          icon: AppIcons.droplets,
+          title: LocaleKeys.followupSampleBathroomLeak.tr(),
+          technicianName: LocaleKeys.followupSampleTamerName.tr(),
+          score: 2,
+        ),
+        FollowupRatingEntity(
+          id: 'entrance-bulb',
+          icon: AppIcons.lightbulb,
+          title: LocaleKeys.followupSampleBulb.tr(),
+          technicianName: LocaleKeys.followupSampleHassanName.tr(),
+          score: 5,
+        ),
+        FollowupRatingEntity(
+          id: 'living-ac',
+          icon: AppIcons.snowflake,
+          title: LocaleKeys.followupSampleAcService.tr(),
+          technicianName: LocaleKeys.followupSampleKarimName.tr(),
+          score: 4,
+        ),
+        FollowupRatingEntity(
+          id: 'kitchen-sink',
+          icon: AppIcons.wrench,
+          title: LocaleKeys.followupSampleSinkUnclog.tr(),
+          technicianName: LocaleKeys.followupSampleAhmedName.tr(),
+          score: 3,
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      hasTabBar: true,
+      body: FollowupRatingsBody(
+        filters: _filters,
+        ratings: _ratings,
+        onRatingPressed: (rating) =>
+            context.push(FollowupRoutes.rating(rating.id)),
+      ),
+    );
+  }
+}
+
+String _starsLabel(int stars) => LocaleKeys.followupBackendStars
+    .tr(namedArgs: {'count': ltrIsolate('$stars')});
+
+String _ratingTitle(RatingRowEntity rating) => [
+      TechBackendTexts.trade(rating.trade),
+      rating.unitName,
+    ].whereType<String>().join('، ');
+
+/// The follow-up home with a backend (`followup_home`).
+class StaffFollowupHomeScreen extends StatelessWidget {
+  const StaffFollowupHomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AppLoadView<FollowupHomeEntity>(
+      load: () => StaffCompound.run(
+          (compoundId) => serviceLocator<GetFollowupHome>()(compoundId)),
+      surface: AppSurface.dark,
+      hasTabBar: true,
+      builder: (context, home, reload) {
+        final low = home.lowToReview;
+        return AppScaffold(
+          surface: AppSurface.dark,
+          hasTabBar: true,
+          extendsBehindStatusBar: true,
+          body: FollowupHomeBody(
+            staffName: StaffCompound.nameOr(
+              LocaleKeys.followupHomeRoleTitle.tr(),
+              languageCode: context.locale.languageCode,
+            ),
+            roleLine: LocaleKeys.commonRoleLine.tr(namedArgs: {
+              'role': LocaleKeys.followupHomeRoleTitle.tr(),
+              'post': LocaleKeys.rolesFollowupPost.tr(),
+            }),
+            averageRating: home.averageStars.toStringAsFixed(1),
+            lowRatingCount: home.lowCount,
+            reviewScoreLabel: low == null ? '' : _starsLabel(low.stars),
+            reviewTitle: low == null
+                ? LocaleKeys.followupBackendNoLow.tr()
+                : _ratingTitle(low),
+            reviewLine: low?.comment ?? low?.technicianName ?? '',
+            onLowRatingsPressed: () => context.go(FollowupRoutes.ratings),
+            onReviewPressed: low == null
+                ? null
+                : () => context.push(FollowupRoutes.homeRating(low.id)),
+            onByTechnicianPressed: () =>
+                context.push(FollowupRoutes.byTechnician),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class StaffFollowupRatingsScreen extends StatelessWidget {
+  const StaffFollowupRatingsScreen({super.key});
+
+  static const List<String> _filterCodes = ['all', 'low', 'high', 'reviewed'];
+
+  static ResultFuture<Map<String, List<RatingRowEntity>>> _loadAll() =>
+      StaffCompound.run((compoundId) async {
+        final results = await Future.wait([
+          for (final code in _filterCodes)
+            serviceLocator<GetRatings>()(
+                GetRatingsParams(compoundId: compoundId, filter: code)),
+        ]);
+        final lists = <String, List<RatingRowEntity>>{};
+        for (var i = 0; i < results.length; i++) {
+          final failure = results[i].getLeft().toNullable();
+          if (failure != null) return Left(failure);
+          lists[_filterCodes[i]] = results[i].getOrElse((_) => const []);
+        }
+        return Right(lists);
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    return AppLoadView<Map<String, List<RatingRowEntity>>>(
+      load: _loadAll,
+      hasTabBar: true,
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final ratings =
+                lists[_filterCodes[filterIndex]] ?? const <RatingRowEntity>[];
+            String labelOf(String text, String code) =>
+                '$text ${ltrIsolate('${(lists[code] ?? const []).length}')}';
+            return AppScaffold(
+              hasTabBar: true,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FollowupRatingsBody(
+                    filters: [
+                      labelOf(LocaleKeys.commonAll.tr(), 'all'),
+                      labelOf(LocaleKeys.followupRatingsFilterLow.tr(), 'low'),
+                      labelOf(
+                          LocaleKeys.followupRatingsFilterHigh.tr(), 'high'),
+                      labelOf(LocaleKeys.followupRatingsFilterReviewed.tr(),
+                          'reviewed'),
+                    ],
+                    initialFilterIndex: filterIndex,
+                    onFilterSelected: context.read<SelectionCubit>().select,
+                    ratings: [
+                      for (final rating in ratings)
+                        FollowupRatingEntity(
+                          id: rating.id,
+                          icon: rating.trade == 'electricity'
+                              ? AppIcons.lightbulb
+                              : AppIcons.wrench,
+                          title: _ratingTitle(rating),
+                          technicianName: rating.technicianName ?? '',
+                          score: rating.stars,
+                        ),
+                    ],
+                    onRatingPressed: (rating) async {
+                      await context.push(FollowupRoutes.rating(rating.id));
+                      await reload();
+                    },
+                  ),
+                  if (ratings.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.star,
+                      title: LocaleKeys.followupBackendNone.tr(),
+                      line: LocaleKeys.followupBackendNoneLine.tr(),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// One rating with a backend: reopen the order (`reopen_from_rating`) or
+/// close the rating (`close_rating`).
+class StaffFollowupRatingScreen extends StatelessWidget {
+  const StaffFollowupRatingScreen({super.key, required this.ratingId});
+
+  final String ratingId;
+
+  @override
+  Widget build(BuildContext context) {
+    final backRow = AppBackRow(title: LocaleKeys.followupRatingTitle.tr());
+    return AppLoadView<RatingRowEntity>(
+      load: () => serviceLocator<GetRating>()(ratingId),
+      backRow: backRow,
+      builder: (context, rating, reload) {
+        final technicianName = rating.technicianName ?? '';
+        final createdAt = rating.createdAt;
+        return AppBackendAction(
+          builder: (context, isBusy, send) => AppScaffold(
+            backRow: backRow,
+            body: FollowupRatingBody(
+              score: rating.stars,
+              scoreLabel: _starsLabel(rating.stars),
+              comment: rating.comment ?? '',
+              facts: [
+                AppInfoLineData(
+                  icon: AppIcons.user,
+                  label: LocaleKeys.followupRatingTechnician.tr(),
+                  value: technicianName,
+                ),
+                AppInfoLineData(
+                  icon: AppIcons.wrench,
+                  label: LocaleKeys.followupRatingService.tr(),
+                  value: _ratingTitle(rating),
+                ),
+                if (createdAt != null)
+                  AppInfoLineData(
+                    icon: AppIcons.clock,
+                    label: LocaleKeys.followupRatingFinished.tr(),
+                    value: formatClock(clockOf(createdAt)),
+                  ),
+              ],
+            ),
+            pinned: rating.isPending
+                ? AppPinnedActions(
+                    explanation: LocaleKeys.followupRatingHint
+                        .tr(namedArgs: {'name': technicianName}),
+                    secondary: AppSecondaryButton(
+                      label: LocaleKeys.followupRatingCloseNoReopen.tr(),
+                      icon: AppIcons.check,
+                      onPressed: () => send(
+                        () => serviceLocator<CloseRating>()(rating.id),
+                        onSuccess: (_) {
+                          context.showAppMessage(
+                              LocaleKeys.followupBackendClosed.tr());
+                          context.pop();
+                        },
+                      ),
+                    ),
+                    primary: AppPrimaryButton(
+                      label: LocaleKeys.followupRatingReopen.tr(),
+                      icon: AppIcons.rotateCcw,
+                      isLoading: isBusy,
+                      onPressed: () => send(
+                        () => serviceLocator<ReopenFromRating>()(rating.id),
+                        onSuccess: (_) {
+                          context.showAppMessage(
+                              LocaleKeys.followupBackendReopened.tr());
+                          context.pop();
+                        },
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class StaffFollowupByTechnicianScreen extends StatelessWidget {
+  const StaffFollowupByTechnicianScreen({super.key});
+
+  static const List<String> _periods = ['month', 'three_months'];
+
+  static ResultFuture<Map<String, List<TechnicianScoreEntity>>> _loadAll() =>
+      StaffCompound.run((compoundId) async {
+        final results = await Future.wait([
+          for (final period in _periods)
+            serviceLocator<GetRatingsByTechnician>()(
+                GetRatingsByTechnicianParams(
+                    compoundId: compoundId, period: period)),
+        ]);
+        final lists = <String, List<TechnicianScoreEntity>>{};
+        for (var i = 0; i < results.length; i++) {
+          final failure = results[i].getLeft().toNullable();
+          if (failure != null) return Left(failure);
+          lists[_periods[i]] = results[i].getOrElse((_) => const []);
+        }
+        return Right(lists);
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final backRow =
+        AppBackRow(title: LocaleKeys.followupByTechnicianTitle.tr());
+    return AppLoadView<Map<String, List<TechnicianScoreEntity>>>(
+      load: _loadAll,
+      backRow: backRow,
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, periodIndex) {
+            final technicians = lists[_periods[periodIndex]] ??
+                const <TechnicianScoreEntity>[];
+            return AppScaffold(
+              backRow: backRow,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FollowupByTechnicianBody(
+                    periods: [
+                      LocaleKeys.followupByTechnicianThisMonth.tr(),
+                      LocaleKeys.followupByTechnicianLast3Months.tr(),
+                    ],
+                    initialPeriodIndex: periodIndex,
+                    onPeriodSelected: context.read<SelectionCubit>().select,
+                    technicians: [
+                      for (final technician in technicians)
+                        FollowupTechnicianScoreEntity(
+                          letter: firstLetter(technician.name),
+                          name: technician.name,
+                          line: LocaleKeys.followupBackendRatingsCount
+                              .tr(namedArgs: {
+                            'count': ltrIsolate('${technician.ratingCount}'),
+                          }),
+                          average: technician.averageStars.toStringAsFixed(1),
+                        ),
+                    ],
+                  ),
+                  if (technicians.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.star,
+                      title: LocaleKeys.followupBackendNone.tr(),
+                      line: LocaleKeys.followupBackendNoneLine.tr(),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 class FollowupAverageWidget extends StatelessWidget {
   const FollowupAverageWidget({super.key, required this.average});
 
@@ -789,476 +1302,6 @@ class FollowupRatingsBody extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class FollowupByTechnicianScreen extends StatelessWidget {
-  const FollowupByTechnicianScreen({super.key});
-
-  List<String> get _periods => [
-        LocaleKeys.followupByTechnicianThisMonth.tr(),
-        LocaleKeys.followupByTechnicianLast3Months.tr(),
-      ];
-
-  List<FollowupTechnicianScoreEntity> get _technicians => [
-        FollowupTechnicianScoreEntity(
-          letter: LocaleKeys.followupSampleKarimLetter.tr(),
-          name: LocaleKeys.followupSampleKarimName.tr(),
-          line: LocaleKeys.followupSampleKarimLine.tr(),
-          average: '3.9',
-        ),
-        FollowupTechnicianScoreEntity(
-          letter: LocaleKeys.followupSampleTamerLetter.tr(),
-          name: LocaleKeys.followupSampleTamerName.tr(),
-          line: LocaleKeys.followupSampleTamerLine.tr(),
-          average: '4.1',
-        ),
-        FollowupTechnicianScoreEntity(
-          letter: LocaleKeys.followupSampleAhmedLetter.tr(),
-          name: LocaleKeys.followupSampleAhmedName.tr(),
-          line: LocaleKeys.followupSampleAhmedLine.tr(),
-          average: '4.4',
-        ),
-        FollowupTechnicianScoreEntity(
-          letter: LocaleKeys.followupSampleMohamedLetter.tr(),
-          name: LocaleKeys.followupSampleMohamedName.tr(),
-          line: LocaleKeys.followupSampleMohamedLine.tr(),
-          average: '4.7',
-        ),
-        FollowupTechnicianScoreEntity(
-          letter: LocaleKeys.followupSampleHassanLetter.tr(),
-          name: LocaleKeys.followupSampleHassanName.tr(),
-          line: LocaleKeys.followupSampleHassanLine.tr(),
-          average: '4.8',
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.followupByTechnicianTitle.tr()),
-      body: FollowupByTechnicianBody(
-          periods: _periods, technicians: _technicians),
-    );
-  }
-}
-
-class FollowupHomeScreen extends StatelessWidget {
-  const FollowupHomeScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      surface: AppSurface.dark,
-      hasTabBar: true,
-      extendsBehindStatusBar: true,
-      body: FollowupHomeBody(
-        staffName: LocaleKeys.rolesFollowupStaff.tr(),
-        roleLine: LocaleKeys.commonRoleLine.tr(
-          namedArgs: {
-            'role': LocaleKeys.followupHomeRoleTitle.tr(),
-            'post': LocaleKeys.rolesFollowupPost.tr()
-          },
-        ),
-        averageRating: '3.8',
-        lowRatingCount: 1,
-        reviewScoreLabel: LocaleKeys.followupRatingTwoStars.tr(),
-        reviewTitle: LocaleKeys.followupSampleBathroomLeak.tr(),
-        reviewLine: LocaleKeys.followupSampleLowLine.tr(),
-        onLowRatingsPressed: () => context.go(FollowupRoutes.ratings),
-        onReviewPressed: () =>
-            context.push(FollowupRoutes.homeRating('bathroom-leak')),
-        onByTechnicianPressed: () => context.push(FollowupRoutes.byTechnician),
-      ),
-    );
-  }
-}
-
-class FollowupMoreScreen extends StatelessWidget {
-  const FollowupMoreScreen({super.key});
-
-  Future<void> _signOut(BuildContext context) async {
-    final isConfirmed = await showAppConfirmSheet(
-      context,
-      icon: AppIcons.logOut,
-      title: LocaleKeys.commonSignOutTitle.tr(),
-      message: LocaleKeys.commonSignOutLine.tr(),
-      confirmLabel: LocaleKeys.commonSignOut.tr(),
-      confirmIcon: AppIcons.logOut,
-    );
-    if (isConfirmed && context.mounted) {
-      await StaffEntryNavigation.signOutAndLeave(context);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      surface: AppSurface.dark,
-      hasTabBar: true,
-      body: FollowupMoreBody(
-        onSignOutPressed: () => _signOut(context),
-      ),
-    );
-  }
-}
-
-class FollowupRatingScreen extends StatelessWidget {
-  const FollowupRatingScreen({super.key, required this.ratingId});
-
-  final String ratingId;
-
-  @override
-  Widget build(BuildContext context) {
-    final technicianName = LocaleKeys.followupSampleTamerName.tr();
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.followupRatingTitle.tr()),
-      body: FollowupRatingBody(
-        score: 2,
-        scoreLabel: LocaleKeys.followupRatingTwoStars.tr(),
-        comment: LocaleKeys.followupSampleComment.tr(),
-        facts: [
-          AppInfoLineData(
-              icon: AppIcons.user,
-              label: LocaleKeys.followupRatingTechnician.tr(),
-              value: technicianName),
-          AppInfoLineData(
-            icon: AppIcons.droplets,
-            label: LocaleKeys.followupRatingService.tr(),
-            value: LocaleKeys.followupSampleBathroomLeak.tr(),
-          ),
-          AppInfoLineData(
-            icon: AppIcons.clock,
-            label: LocaleKeys.followupRatingFinished.tr(),
-            value: LocaleKeys.followupRatingTodayAt
-                .tr(namedArgs: {'time': formatClock('09:10')}),
-          ),
-        ],
-      ),
-      pinned: AppPinnedActions(
-        explanation: LocaleKeys.followupRatingHint
-            .tr(namedArgs: {'name': technicianName}),
-        secondary: AppSecondaryButton(
-          label: LocaleKeys.followupRatingCloseNoReopen.tr(),
-          icon: AppIcons.check,
-          onPressed: () => context.pop(),
-        ),
-        primary: AppPrimaryButton(
-          label: LocaleKeys.followupRatingReopen.tr(),
-          icon: AppIcons.rotateCcw,
-          onPressed: () => context.pop(),
-        ),
-      ),
-    );
-  }
-}
-
-class FollowupRatingsScreen extends StatelessWidget {
-  const FollowupRatingsScreen({super.key});
-
-  List<String> get _filters => [
-        LocaleKeys.commonAll.tr(),
-        LocaleKeys.followupRatingsFilterLow.tr(),
-        LocaleKeys.followupRatingsFilterHigh.tr(),
-        LocaleKeys.followupRatingsFilterReviewed.tr(),
-      ];
-
-  List<FollowupRatingEntity> get _ratings => [
-        FollowupRatingEntity(
-          id: 'bathroom-leak',
-          icon: AppIcons.droplets,
-          title: LocaleKeys.followupSampleBathroomLeak.tr(),
-          technicianName: LocaleKeys.followupSampleTamerName.tr(),
-          score: 2,
-        ),
-        FollowupRatingEntity(
-          id: 'entrance-bulb',
-          icon: AppIcons.lightbulb,
-          title: LocaleKeys.followupSampleBulb.tr(),
-          technicianName: LocaleKeys.followupSampleHassanName.tr(),
-          score: 5,
-        ),
-        FollowupRatingEntity(
-          id: 'living-ac',
-          icon: AppIcons.snowflake,
-          title: LocaleKeys.followupSampleAcService.tr(),
-          technicianName: LocaleKeys.followupSampleKarimName.tr(),
-          score: 4,
-        ),
-        FollowupRatingEntity(
-          id: 'kitchen-sink',
-          icon: AppIcons.wrench,
-          title: LocaleKeys.followupSampleSinkUnclog.tr(),
-          technicianName: LocaleKeys.followupSampleAhmedName.tr(),
-          score: 3,
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      hasTabBar: true,
-      body: FollowupRatingsBody(
-        filters: _filters,
-        ratings: _ratings,
-        onRatingPressed: (rating) =>
-            context.push(FollowupRoutes.rating(rating.id)),
-      ),
-    );
-  }
-}
-
-String _starsLabel(int stars) => LocaleKeys.followupBackendStars
-    .tr(namedArgs: {'count': ltrIsolate('$stars')});
-
-String _ratingTitle(RatingRowEntity rating) => [
-      TechBackendTexts.trade(rating.trade),
-      rating.unitName,
-    ].whereType<String>().join('، ');
-
-/// The follow-up home with a backend (`followup_home`).
-class StaffFollowupHomeScreen extends StatelessWidget {
-  const StaffFollowupHomeScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppLoadView<FollowupHomeEntity>(
-      load: () => StaffCompound.run(
-          (compoundId) => serviceLocator<GetFollowupHome>()(compoundId)),
-      surface: AppSurface.dark,
-      hasTabBar: true,
-      builder: (context, home, reload) {
-        final low = home.lowToReview;
-        return AppScaffold(
-          surface: AppSurface.dark,
-          hasTabBar: true,
-          extendsBehindStatusBar: true,
-          body: FollowupHomeBody(
-            staffName: StaffCompound.nameOr(
-              LocaleKeys.followupHomeRoleTitle.tr(),
-              languageCode: context.locale.languageCode,
-            ),
-            roleLine: LocaleKeys.commonRoleLine.tr(namedArgs: {
-              'role': LocaleKeys.followupHomeRoleTitle.tr(),
-              'post': LocaleKeys.rolesFollowupPost.tr(),
-            }),
-            averageRating: home.averageStars.toStringAsFixed(1),
-            lowRatingCount: home.lowCount,
-            reviewScoreLabel: low == null ? '' : _starsLabel(low.stars),
-            reviewTitle: low == null
-                ? LocaleKeys.followupBackendNoLow.tr()
-                : _ratingTitle(low),
-            reviewLine: low?.comment ?? low?.technicianName ?? '',
-            onLowRatingsPressed: () => context.go(FollowupRoutes.ratings),
-            onReviewPressed: low == null
-                ? null
-                : () => context.push(FollowupRoutes.homeRating(low.id)),
-            onByTechnicianPressed: () =>
-                context.push(FollowupRoutes.byTechnician),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// «التقييمات» with a backend: all, low, high or reviewed.
-class StaffFollowupRatingsScreen extends StatefulWidget {
-  const StaffFollowupRatingsScreen({super.key});
-
-  @override
-  State<StaffFollowupRatingsScreen> createState() =>
-      _StaffFollowupRatingsScreenState();
-}
-
-class _StaffFollowupRatingsScreenState
-    extends State<StaffFollowupRatingsScreen> {
-  static const List<String> _filterCodes = ['all', 'low', 'high', 'reviewed'];
-  int _filterIndex = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final filter = _filterCodes[_filterIndex];
-    return AppLoadView<List<RatingRowEntity>>(
-      key: ValueKey(filter),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetRatings>()(
-          GetRatingsParams(compoundId: compoundId, filter: filter),
-        ),
-      ),
-      hasTabBar: true,
-      builder: (context, ratings, reload) => AppScaffold(
-        hasTabBar: true,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FollowupRatingsBody(
-              filters: [
-                LocaleKeys.commonAll.tr(),
-                LocaleKeys.followupRatingsFilterLow.tr(),
-                LocaleKeys.followupRatingsFilterHigh.tr(),
-                LocaleKeys.followupRatingsFilterReviewed.tr(),
-              ],
-              initialFilterIndex: _filterIndex,
-              onFilterSelected: (index) => setState(() => _filterIndex = index),
-              ratings: [
-                for (final rating in ratings)
-                  FollowupRatingEntity(
-                    id: rating.id,
-                    icon: rating.trade == 'electricity'
-                        ? AppIcons.lightbulb
-                        : AppIcons.wrench,
-                    title: _ratingTitle(rating),
-                    technicianName: rating.technicianName ?? '',
-                    score: rating.stars,
-                  ),
-              ],
-              onRatingPressed: (rating) =>
-                  context.push(FollowupRoutes.rating(rating.id)),
-            ),
-            if (ratings.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.star,
-                title: LocaleKeys.followupBackendNone.tr(),
-                line: LocaleKeys.followupBackendNoneLine.tr(),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// One rating with a backend: reopen the order (`reopen_from_rating`) or
-/// close the rating (`close_rating`).
-class StaffFollowupRatingScreen extends StatelessWidget {
-  const StaffFollowupRatingScreen({super.key, required this.ratingId});
-
-  final String ratingId;
-
-  @override
-  Widget build(BuildContext context) {
-    final backRow = AppBackRow(title: LocaleKeys.followupRatingTitle.tr());
-    return AppLoadView<RatingRowEntity>(
-      load: () => serviceLocator<GetRating>()(ratingId),
-      backRow: backRow,
-      builder: (context, rating, reload) {
-        final technicianName = rating.technicianName ?? '';
-        final createdAt = rating.createdAt;
-        return AppBackendAction(
-          builder: (context, isBusy, send) => AppScaffold(
-            backRow: backRow,
-            body: FollowupRatingBody(
-              score: rating.stars,
-              scoreLabel: _starsLabel(rating.stars),
-              comment: rating.comment ?? '',
-              facts: [
-                AppInfoLineData(
-                  icon: AppIcons.user,
-                  label: LocaleKeys.followupRatingTechnician.tr(),
-                  value: technicianName,
-                ),
-                AppInfoLineData(
-                  icon: AppIcons.wrench,
-                  label: LocaleKeys.followupRatingService.tr(),
-                  value: _ratingTitle(rating),
-                ),
-                if (createdAt != null)
-                  AppInfoLineData(
-                    icon: AppIcons.clock,
-                    label: LocaleKeys.followupRatingFinished.tr(),
-                    value: formatClock(clockOf(createdAt)),
-                  ),
-              ],
-            ),
-            pinned: rating.isPending
-                ? AppPinnedActions(
-                    explanation: LocaleKeys.followupRatingHint
-                        .tr(namedArgs: {'name': technicianName}),
-                    secondary: AppSecondaryButton(
-                      label: LocaleKeys.followupRatingCloseNoReopen.tr(),
-                      icon: AppIcons.check,
-                      onPressed: () => send(
-                        () => serviceLocator<CloseRating>()(rating.id),
-                        onSuccess: (_) {
-                          context.showAppMessage(
-                              LocaleKeys.followupBackendClosed.tr());
-                          context.pop();
-                        },
-                      ),
-                    ),
-                    primary: AppPrimaryButton(
-                      label: LocaleKeys.followupRatingReopen.tr(),
-                      icon: AppIcons.rotateCcw,
-                      isLoading: isBusy,
-                      onPressed: () => send(
-                        () => serviceLocator<ReopenFromRating>()(rating.id),
-                        onSuccess: (_) {
-                          context.showAppMessage(
-                              LocaleKeys.followupBackendReopened.tr());
-                          context.pop();
-                        },
-                      ),
-                    ),
-                  )
-                : null,
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// «حسب الفني» with a backend (`ratings_by_technician`).
-class StaffFollowupByTechnicianScreen extends StatefulWidget {
-  const StaffFollowupByTechnicianScreen({super.key});
-
-  @override
-  State<StaffFollowupByTechnicianScreen> createState() =>
-      _StaffFollowupByTechnicianScreenState();
-}
-
-class _StaffFollowupByTechnicianScreenState
-    extends State<StaffFollowupByTechnicianScreen> {
-  static const List<String> _periods = ['month', 'three_months'];
-  int _periodIndex = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final period = _periods[_periodIndex];
-    final backRow =
-        AppBackRow(title: LocaleKeys.followupByTechnicianTitle.tr());
-    return AppLoadView<List<TechnicianScoreEntity>>(
-      key: ValueKey(period),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetRatingsByTechnician>()(
-          GetRatingsByTechnicianParams(compoundId: compoundId, period: period),
-        ),
-      ),
-      backRow: backRow,
-      builder: (context, technicians, reload) => AppScaffold(
-        backRow: backRow,
-        body: FollowupByTechnicianBody(
-          periods: [
-            LocaleKeys.followupByTechnicianThisMonth.tr(),
-            LocaleKeys.followupByTechnicianLast3Months.tr(),
-          ],
-          initialPeriodIndex: _periodIndex,
-          onPeriodSelected: (index) => setState(() => _periodIndex = index),
-          technicians: [
-            for (final technician in technicians)
-              FollowupTechnicianScoreEntity(
-                letter: firstLetter(technician.name),
-                name: technician.name,
-                line: LocaleKeys.followupBackendRatingsCount.tr(namedArgs: {
-                  'count': ltrIsolate('${technician.ratingCount}'),
-                }),
-                average: technician.averageStars.toStringAsFixed(1),
-              ),
-          ],
-        ),
-      ),
     );
   }
 }

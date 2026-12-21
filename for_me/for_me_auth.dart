@@ -4,7 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:fpdart/fpdart.dart' hide State;
+import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -865,6 +865,182 @@ String locationToOpenRole(StaffRole role) =>
 String locationAfterStaffAccessLoaded(List<StaffRole> roles) =>
     roles.length == 1 ? locationToOpenRole(roles.first) : AppRoutes.rolePicker;
 
+class LoginScreen extends StatelessWidget {
+  const LoginScreen({super.key, required this.role});
+
+  final StaffRole role;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.authLoginTitle.tr()),
+      body: LoginBody(
+        role: role,
+        onSendCodePressed: () => context.push(AppRoutes.otpFor(role)),
+        onFaceIdPressed: () => context.go(AppRoutes.shiftStartFor(role)),
+      ),
+    );
+  }
+}
+
+class OtpScreen extends StatelessWidget {
+  const OtpScreen({super.key, required this.role});
+
+  final StaffRole role;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.authOtpTitle.tr()),
+      body: OtpBody(
+        phone: '01055128840',
+        resendSeconds: 59,
+        onEditNumberPressed: () => context.pop(),
+        onConfirmPressed: () => context.go(AppRoutes.shiftStartFor(role)),
+      ),
+    );
+  }
+}
+
+/// Passed from the phone screen to the code screen (GoRouter `extra`).
+class StaffSignInCodeArgs {
+  const StaffSignInCodeArgs({
+    required this.phone,
+    required this.resendAfterSeconds,
+  });
+
+  /// `201xxxxxxxxx`.
+  final String phone;
+  final int resendAfterSeconds;
+}
+
+/// `/sign-in/code`: the 6-digit code sent by SMS.
+class StaffSignInCodeScreen extends StatefulWidget {
+  const StaffSignInCodeScreen({super.key, required this.args});
+
+  final StaffSignInCodeArgs args;
+
+  @override
+  State<StaffSignInCodeScreen> createState() => _StaffSignInCodeScreenState();
+}
+
+class _StaffSignInCodeScreenState extends State<StaffSignInCodeScreen> {
+  /// The last complete code typed, for the "Confirm" button.
+  String _enteredCode = '';
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (_) => serviceLocator<OtpVerificationCubit>()
+        ..startVerificationForPhone(
+          phone: widget.args.phone,
+          resendAfterSeconds: widget.args.resendAfterSeconds,
+        ),
+      child: BlocConsumer<OtpVerificationCubit, OtpVerificationState>(
+        listenWhen: (previous, current) => previous.status != current.status,
+        listener: _onStateChanged,
+        builder: (context, state) {
+          final cubit = context.read<OtpVerificationCubit>();
+          return AppScaffold(
+            backRow: AppBackRow(title: LocaleKeys.authOtpTitle.tr()),
+            body: OtpBody(
+              key: ValueKey(state.codeSendCount),
+              phone: widget.args.phone,
+              resendSeconds: state.resendAfterSeconds,
+              codeLength: OtpVerificationCubit.codeLength,
+              isConfirming: state.status == OtpVerificationStatus.verifying,
+              onEditNumberPressed: () => context.pop(),
+              onCodeCompleted: (code) {
+                _enteredCode = code;
+                cubit.verifyEnteredCode(code);
+              },
+              onConfirmPressed: () => cubit.verifyEnteredCode(_enteredCode),
+              onResendPressed: cubit.resendSignInCode,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _onStateChanged(BuildContext context, OtpVerificationState state) {
+    if (state.status == OtpVerificationStatus.verified) {
+      StaffEntryNavigation.continueAfterSignIn(context);
+      return;
+    }
+    final failure = state.failure;
+    if (failure == null) return;
+    final attemptsLeft =
+        failure is ValidationFailure ? failure.attemptsLeft : null;
+    if (attemptsLeft != null) {
+      context.showAppMessage(LocaleKeys.authAttemptsLeft
+          .tr(namedArgs: {'count': '$attemptsLeft'}));
+    } else {
+      context.showFailureMessage(failure);
+    }
+  }
+}
+
+/// `/sign-in`: the staff member types the phone the admin registered.
+class StaffSignInPhoneScreen extends StatefulWidget {
+  const StaffSignInPhoneScreen({super.key});
+
+  @override
+  State<StaffSignInPhoneScreen> createState() => _StaffSignInPhoneScreenState();
+}
+
+class _StaffSignInPhoneScreenState extends State<StaffSignInPhoneScreen> {
+  final TextEditingController _phoneController = TextEditingController();
+
+  @override
+  void dispose() {
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (_) => serviceLocator<PhoneSignInCubit>(),
+      child: BlocConsumer<PhoneSignInCubit, PhoneSignInState>(
+        listenWhen: (previous, current) => previous.status != current.status,
+        listener: _onStateChanged,
+        builder: (context, state) => AppScaffold(
+          backRow: AppBackRow(title: LocaleKeys.authLoginTitle.tr()),
+          body: LoginBody(
+            phoneController: _phoneController,
+            isSendingCode: state.isSending,
+            onSendCodePressed: () => context
+                .read<PhoneSignInCubit>()
+                .sendSignInCodeToTypedPhone(_phoneController.text),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _onStateChanged(BuildContext context, PhoneSignInState state) {
+    final failure = state.failure;
+    if (failure != null) {
+      context.showFailureMessage(failure);
+      return;
+    }
+    final phone = state.phoneTheCodeWasSentTo;
+    if (state.status != PhoneSignInStatus.codeSent || phone == null) return;
+    context.read<PhoneSignInCubit>().markCodeScreenOpened();
+    context.push(
+      AppRoutes.signInCodeFor(
+        phone: phone,
+        resendAfterSeconds: state.resendAfterSeconds,
+      ),
+      extra: StaffSignInCodeArgs(
+        phone: phone,
+        resendAfterSeconds: state.resendAfterSeconds,
+      ),
+    );
+  }
+}
+
 /// The compound of the signed-in staff member, for every feature's calls.
 abstract final class StaffCompound {
   static StaffSessionCubit? get _session =>
@@ -1213,182 +1389,6 @@ class _OtpResendLinkWidgetState extends State<OtpResendLinkWidget> {
           : LocaleKeys.authResendIn
               .tr(namedArgs: {'time': formatCountdown(_secondsLeft)}),
       onPressed: canResend ? _resend : null,
-    );
-  }
-}
-
-class LoginScreen extends StatelessWidget {
-  const LoginScreen({super.key, required this.role});
-
-  final StaffRole role;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.authLoginTitle.tr()),
-      body: LoginBody(
-        role: role,
-        onSendCodePressed: () => context.push(AppRoutes.otpFor(role)),
-        onFaceIdPressed: () => context.go(AppRoutes.shiftStartFor(role)),
-      ),
-    );
-  }
-}
-
-class OtpScreen extends StatelessWidget {
-  const OtpScreen({super.key, required this.role});
-
-  final StaffRole role;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.authOtpTitle.tr()),
-      body: OtpBody(
-        phone: '01055128840',
-        resendSeconds: 59,
-        onEditNumberPressed: () => context.pop(),
-        onConfirmPressed: () => context.go(AppRoutes.shiftStartFor(role)),
-      ),
-    );
-  }
-}
-
-/// Passed from the phone screen to the code screen (GoRouter `extra`).
-class StaffSignInCodeArgs {
-  const StaffSignInCodeArgs({
-    required this.phone,
-    required this.resendAfterSeconds,
-  });
-
-  /// `201xxxxxxxxx`.
-  final String phone;
-  final int resendAfterSeconds;
-}
-
-/// `/sign-in/code`: the 6-digit code sent by SMS.
-class StaffSignInCodeScreen extends StatefulWidget {
-  const StaffSignInCodeScreen({super.key, required this.args});
-
-  final StaffSignInCodeArgs args;
-
-  @override
-  State<StaffSignInCodeScreen> createState() => _StaffSignInCodeScreenState();
-}
-
-class _StaffSignInCodeScreenState extends State<StaffSignInCodeScreen> {
-  /// The last complete code typed, for the "Confirm" button.
-  String _enteredCode = '';
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => serviceLocator<OtpVerificationCubit>()
-        ..startVerificationForPhone(
-          phone: widget.args.phone,
-          resendAfterSeconds: widget.args.resendAfterSeconds,
-        ),
-      child: BlocConsumer<OtpVerificationCubit, OtpVerificationState>(
-        listenWhen: (previous, current) => previous.status != current.status,
-        listener: _onStateChanged,
-        builder: (context, state) {
-          final cubit = context.read<OtpVerificationCubit>();
-          return AppScaffold(
-            backRow: AppBackRow(title: LocaleKeys.authOtpTitle.tr()),
-            body: OtpBody(
-              key: ValueKey(state.codeSendCount),
-              phone: widget.args.phone,
-              resendSeconds: state.resendAfterSeconds,
-              codeLength: OtpVerificationCubit.codeLength,
-              isConfirming: state.status == OtpVerificationStatus.verifying,
-              onEditNumberPressed: () => context.pop(),
-              onCodeCompleted: (code) {
-                _enteredCode = code;
-                cubit.verifyEnteredCode(code);
-              },
-              onConfirmPressed: () => cubit.verifyEnteredCode(_enteredCode),
-              onResendPressed: cubit.resendSignInCode,
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _onStateChanged(BuildContext context, OtpVerificationState state) {
-    if (state.status == OtpVerificationStatus.verified) {
-      StaffEntryNavigation.continueAfterSignIn(context);
-      return;
-    }
-    final failure = state.failure;
-    if (failure == null) return;
-    final attemptsLeft =
-        failure is ValidationFailure ? failure.attemptsLeft : null;
-    if (attemptsLeft != null) {
-      context.showAppMessage(LocaleKeys.authAttemptsLeft
-          .tr(namedArgs: {'count': '$attemptsLeft'}));
-    } else {
-      context.showFailureMessage(failure);
-    }
-  }
-}
-
-/// `/sign-in`: the staff member types the phone the admin registered.
-class StaffSignInPhoneScreen extends StatefulWidget {
-  const StaffSignInPhoneScreen({super.key});
-
-  @override
-  State<StaffSignInPhoneScreen> createState() => _StaffSignInPhoneScreenState();
-}
-
-class _StaffSignInPhoneScreenState extends State<StaffSignInPhoneScreen> {
-  final TextEditingController _phoneController = TextEditingController();
-
-  @override
-  void dispose() {
-    _phoneController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => serviceLocator<PhoneSignInCubit>(),
-      child: BlocConsumer<PhoneSignInCubit, PhoneSignInState>(
-        listenWhen: (previous, current) => previous.status != current.status,
-        listener: _onStateChanged,
-        builder: (context, state) => AppScaffold(
-          backRow: AppBackRow(title: LocaleKeys.authLoginTitle.tr()),
-          body: LoginBody(
-            phoneController: _phoneController,
-            isSendingCode: state.isSending,
-            onSendCodePressed: () => context
-                .read<PhoneSignInCubit>()
-                .sendSignInCodeToTypedPhone(_phoneController.text),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _onStateChanged(BuildContext context, PhoneSignInState state) {
-    final failure = state.failure;
-    if (failure != null) {
-      context.showFailureMessage(failure);
-      return;
-    }
-    final phone = state.phoneTheCodeWasSentTo;
-    if (state.status != PhoneSignInStatus.codeSent || phone == null) return;
-    context.read<PhoneSignInCubit>().markCodeScreenOpened();
-    context.push(
-      AppRoutes.signInCodeFor(
-        phone: phone,
-        resendAfterSeconds: state.resendAfterSeconds,
-      ),
-      extra: StaffSignInCodeArgs(
-        phone: phone,
-        resendAfterSeconds: state.resendAfterSeconds,
-      ),
     );
   }
 }

@@ -10,17 +10,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kmpndi_staff/app.dart';
 import 'package:kmpndi_staff/core/localization/app_locales.dart';
 import 'package:kmpndi_staff/core/router/app_router.dart';
-import 'package:kmpndi_staff/core/widgets/app_card_pill_button.dart';
 import 'package:kmpndi_staff/core/widgets/app_lime_tile.dart';
 import 'package:kmpndi_staff/core/widgets/app_page_header.dart';
 import 'package:kmpndi_staff/core/widgets/app_primary_button.dart';
-import 'package:kmpndi_staff/core/widgets/app_selectable_chip_wrap.dart';
 import 'package:kmpndi_staff/features/desk/presentation/desk_routes.dart';
 import 'package:kmpndi_staff/features/desk/presentation/screens/desk_found_item_screen.dart';
 import 'package:kmpndi_staff/features/desk/presentation/screens/desk_home_screen.dart';
-import 'package:kmpndi_staff/features/desk/presentation/screens/desk_identity_screen.dart';
 import 'package:kmpndi_staff/features/desk/presentation/screens/desk_lost_screen.dart';
-import 'package:kmpndi_staff/features/desk/presentation/screens/desk_match_screen.dart';
 import 'package:kmpndi_staff/features/desk/presentation/screens/desk_more_screen.dart';
 import 'package:kmpndi_staff/features/role_picker/presentation/screens/role_picker_screen.dart';
 
@@ -79,10 +75,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(DeskFoundItemScreen), findsOneWidget);
-      expect(find.byType(AppSelectableChipWrap), findsNWidgets(2));
+      expect(find.text('المزيد'), findsOneWidget); //
       expect(find.text('محفظة'), findsOneWidget);
       expect(find.text('حقيبة'), findsOneWidget);
-      expect(find.text('الدرج 2'), findsOneWidget);
+      expect(find.text('أين ستحفظه؟'), findsOneWidget); //
       expect(find.text('إضافة صورة'), findsOneWidget);
       expect(find.text('حفظ في المفقودات'), findsOneWidget);
 
@@ -100,51 +96,6 @@ void main() {
               of: find.byType(AppPageHeader), matching: find.text('المفقودات')),
           findsOneWidget);
       expect(find.text('هالة يوسف تسأل عن حقيبة زرقاء'), findsOneWidget);
-
-      final matchButton = find.descendant(
-        of: find.byType(DeskLostScreen),
-        matching: find.byType(AppCardPillButton),
-      );
-      expect(matchButton, findsOneWidget);
-      await tester.tap(matchButton);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(DeskMatchScreen), findsOneWidget);
-      expect(find.text('ما وصفته هالة يوسف'), findsOneWidget);
-      expect(find.text('فيلا 33'), findsOneWidget);
-      expect(find.text('حقيبة زرقاء'), findsOneWidget);
-      expect(find.text('ليست هي'), findsOneWidget);
-      expect(find.text('التحقق من الهوية'), findsOneWidget);
-
-      await tester.tap(find.text('ليست هي'));
-      await tester.pumpAndSettle();
-      expect(find.byType(DeskLostScreen), findsOneWidget);
-
-      await tester.tap(matchButton);
-      await tester.pumpAndSettle();
-      expect(find.byType(DeskMatchScreen), findsOneWidget);
-
-      await tester.tap(find.text('التحقق من الهوية'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(DeskIdentityScreen), findsOneWidget);
-      expect(find.text('هالة يوسف'), findsOneWidget);
-      expect(find.text('مالكة، فيلا 33'), findsOneWidget);
-      expect(find.text('هل تطابق بطاقة الهوية هذه البيانات؟'), findsOneWidget);
-      expect(find.text('غير مطابقة'), findsOneWidget);
-      expect(find.text('تسليم الحقيبة'), findsOneWidget);
-
-      await tester.tap(find.text('غير مطابقة'));
-      await tester.pumpAndSettle();
-      expect(find.byType(DeskMatchScreen), findsOneWidget);
-
-      await tester.tap(find.text('التحقق من الهوية'));
-      await tester.pumpAndSettle();
-      expect(find.byType(DeskIdentityScreen), findsOneWidget);
-
-      await tester.tap(find.text('تسليم الحقيبة'));
-      await tester.pumpAndSettle();
-      expect(find.byType(DeskLostScreen), findsOneWidget);
 
       rootNavigatorKey.currentContext!.go('/desk/more');
       await tester.pumpAndSettle();

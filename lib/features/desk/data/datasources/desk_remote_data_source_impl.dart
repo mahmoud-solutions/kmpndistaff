@@ -1,16 +1,22 @@
+import 'dart:typed_data'; //
+ //
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/network/rpc_client.dart';
+import '../../../../core/network/storage_files.dart'; //
 import '../../../../core/utils/json_x.dart';
 import '../../../../core/utils/pg_interval.dart';
 import '../../domain/entities/desk_backend_entities.dart';
+import '../../domain/entities/desk_lost_report_entity.dart'; //
+import '../../helpers/desk_found_item_helpers.dart'; //
 import 'desk_remote_data_source.dart';
 
 /// Section W4-05 of the API guide (the front desk).
 class DeskRemoteDataSourceImpl implements DeskRemoteDataSource {
-  DeskRemoteDataSourceImpl(this._rpc);
+  DeskRemoteDataSourceImpl(this._rpc, this._storage); //
 
   final RpcClient _rpc;
+  final StorageFiles _storage; //
 
   static String _newId() => const Uuid().v7();
 
@@ -97,54 +103,74 @@ class DeskRemoteDataSourceImpl implements DeskRemoteDataSource {
           reportUnitName: row.readStringOrNull('unit_name'),
           reporterName: row.readStringOrNull('reporter_name'),
           reporterPhone: row.readStringOrNull('reporter_phone'),
+          photoPath: row.readStringOrNull('photo_path'), //
         ),
     ];
   }
 
   @override
-  Future<void> registerFoundItem({
+  Future<void> postFoundItem({ //
     required int compoundId,
     required String what,
     required String description,
     required String foundAtPlace,
     required String storagePlace,
-  }) =>
-      _rpc.callRpcFunction('register_found_item', {
-        'p_id': _newId(),
-        'p_compound_id': compoundId,
-        'p_what': what.trim(),
-        'p_description': description.trim(),
-        'p_found_at_place': foundAtPlace.trim(),
-        'p_storage_place': storagePlace.trim(),
-      });
+    Uint8List? photoBytes, //
+  }) async { //
+    final foundItemId = _newId(); //
+    final photoPath = photoBytes == null //
+        ? null //
+        : await _storage.upload( //
+            bucket: StorageFiles.foundItems, //
+            path: getFoundItemPhotoPath( //
+                compoundId: compoundId, //
+                foundItemId: foundItemId, //
+                fileId: const Uuid().v4()), //
+            bytes: photoBytes, //
+            contentType: 'image/jpeg', //
+          ); //
+    await _rpc.callRpcFunctionKeepingNulls('register_found_item', { //
+      'p_id': foundItemId, //
+      'p_compound_id': compoundId, //
+      'p_what': what.trim(), //
+      'p_description': description.trim(), //
+      'p_found_at_place': foundAtPlace.trim(), //
+      'p_storage_place': storagePlace.trim(), //
+      'p_photo_path': photoPath, //
+    }); //
+  } //
 
   @override
-  Future<bool> verifyIdentityHint({
-    required int profileId,
-    required String last4,
-    required int birthYear,
-  }) async {
-    final result = await _rpc.callRpcFunction('verify_identity_hint', {
-      'p_profile_id': profileId,
-      'p_last4': last4.trim(),
-      'p_birth_year': birthYear,
-    });
-    return result == true;
-  }
+  Future<List<DeskLostReportEntity>> getLostReportsForItem( //
+      String foundItemId) async { //
+    final rows = await _rpc.callRpcFunctionReturningList( //
+      'lost_reports_for_item', //
+      {'p_found_item_id': foundItemId}, //
+    ); //
+    return [ //
+      for (final row in rows) //
+        DeskLostReportEntity( //
+          id: row.readStringOrDefault('lost_report_id'), //
+          what: row.readStringOrDefault('what'), //
+          isLikelyMatch: row['is_likely_match'] == true, //
+          description: row.readStringOrNull('description'), //
+          lostOn: row.readLocalDateTimeOrNull('lost_on'), //
+          lostAround: row.readStringOrNull('lost_around'), //
+          reporterProfileId: row.readIntOrNull('reporter_profile_id'), //
+          reporterName: row.readStringOrNull('reporter_name'), //
+          reporterPhone: row.readStringOrNull('reporter_phone'), //
+          unitName: row.readStringOrNull('unit_name'), //
+        ), //
+    ]; //
+  } //
 
   @override
-  Future<void> handOverFoundItem({
-    required String foundItemId,
-    required int toProfileId,
-    required String last4,
-    required int birthYear,
-  }) =>
-      _rpc.callRpcFunction('hand_over_found_item', {
-        'p_found_item_id': foundItemId,
-        'p_to_profile_id': toProfileId,
-        'p_last4': last4.trim(),
-        'p_birth_year': birthYear,
-      });
+  Future<void> putFoundItemHandedOver( //
+          {required String foundItemId, required String lostReportId}) => //
+      _rpc.callRpcFunction('hand_over_found_item', { //
+        'p_found_item_id': foundItemId, //
+        'p_lost_report_id': lostReportId, //
+      }); //
 
   @override
   Future<void> deliverParcel({

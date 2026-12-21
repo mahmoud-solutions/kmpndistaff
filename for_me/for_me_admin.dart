@@ -2,14 +2,17 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:kmpndi_staff/core/config/app_env.dart';
 import 'package:kmpndi_staff/core/di/service_locator.dart';
 import 'package:kmpndi_staff/core/extensions/context_extensions.dart';
 import 'package:kmpndi_staff/core/helpers/helper_functions.dart';
+import 'package:kmpndi_staff/core/helpers/load_all.dart';
 import 'package:kmpndi_staff/core/localization/locale_keys.dart';
 import 'package:kmpndi_staff/core/network/rpc_client.dart';
+import 'package:kmpndi_staff/core/presentation/selection_cubit.dart';
 import 'package:kmpndi_staff/core/result/result.dart';
 import 'package:kmpndi_staff/core/roles/staff_role.dart';
 import 'package:kmpndi_staff/core/theme/app_dimensions.dart';
@@ -1504,6 +1507,46 @@ class AdminRepositoryImpl implements AdminRepository {
           _remote.setStaffStatus(staffMemberId: staffMemberId, status: status));
 }
 
+class AdminAuditState extends Equatable {
+  const AdminAuditState({
+    this.sectionIndex = 0,
+    this.extraEntries = const {},
+    this.finishedSections = const {},
+  });
+
+  final int sectionIndex;
+  final Map<int, List<AdminAuditEntryEntity>> extraEntries;
+  final Set<int> finishedSections;
+
+  List<AdminAuditEntryEntity> extraOf(int index) =>
+      extraEntries[index] ?? const [];
+
+  @override
+  List<Object?> get props => [sectionIndex, extraEntries, finishedSections];
+}
+
+class AdminAuditCubit extends Cubit<AdminAuditState> {
+  AdminAuditCubit() : super(const AdminAuditState());
+
+  void selectSection(int index) => emit(AdminAuditState(
+        sectionIndex: index,
+        extraEntries: state.extraEntries,
+        finishedSections: state.finishedSections,
+      ));
+
+  void addPage(int index, List<AdminAuditEntryEntity> page, int pageSize) =>
+      emit(AdminAuditState(
+        sectionIndex: state.sectionIndex,
+        extraEntries: {
+          ...state.extraEntries,
+          index: [...state.extraOf(index), ...page],
+        },
+        finishedSections: page.length < pageSize
+            ? {...state.finishedSections, index}
+            : state.finishedSections,
+      ));
+}
+
 abstract final class AdminRoutes {
   static const String overview = '/admin/overview';
   static const String staff = '/admin/staff';
@@ -1657,941 +1700,6 @@ abstract final class AdminRoutes {
             ? const StaffAdminAttendanceScreen()
             : const AdminAttendanceScreen(),
       );
-}
-
-class AdminAddStaffBody extends StatelessWidget {
-  const AdminAddStaffBody({
-    super.key,
-    required this.name,
-    required this.phone,
-    required this.nationalId,
-    required this.isFrontCaptured,
-    required this.isBackCaptured,
-    this.onFrontPressed,
-    this.onBackPressed,
-  });
-
-  final String name;
-  final String phone;
-  final String nationalId;
-  final bool isFrontCaptured;
-  final bool isBackCaptured;
-  final VoidCallback? onFrontPressed;
-  final VoidCallback? onBackPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppTextField(
-                    label: LocaleKeys.adminAddStaffName.tr(),
-                    icon: AppIcons.user,
-                    initialValue: name),
-                Gap.h16,
-                AppTextField(
-                  label: LocaleKeys.adminAddStaffPhone.tr(),
-                  icon: AppIcons.phone,
-                  initialValue: phone,
-                  keyboardType: TextInputType.phone,
-                  isLeftToRight: true,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(11)
-                  ],
-                ),
-                Gap.h16,
-                AppTextField(
-                  label: LocaleKeys.adminAddStaffNationalId.tr(),
-                  icon: AppIcons.idCard,
-                  initialValue: nationalId,
-                  keyboardType: TextInputType.number,
-                  isLeftToRight: true,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(14)
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Gap.h12,
-          AdminAddStaffIdPhotoCardWidget(
-            isFrontCaptured: isFrontCaptured,
-            isBackCaptured: isBackCaptured,
-            onFrontPressed: onFrontPressed,
-            onBackPressed: onBackPressed,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AdminAddStaffIdPhotoCardWidget extends StatelessWidget {
-  const AdminAddStaffIdPhotoCardWidget({
-    super.key,
-    required this.isFrontCaptured,
-    required this.isBackCaptured,
-    this.onFrontPressed,
-    this.onBackPressed,
-  });
-
-  final bool isFrontCaptured;
-  final bool isBackCaptured;
-  final VoidCallback? onFrontPressed;
-  final VoidCallback? onBackPressed;
-
-  String _status(bool isCaptured) => isCaptured
-      ? LocaleKeys.adminAddStaffCaptured.tr()
-      : LocaleKeys.adminAddStaffNotCaptured.tr();
-
-  @override
-  Widget build(BuildContext context) {
-    final viewLabel = LocaleKeys.commonView.tr();
-    final captureLabel = LocaleKeys.commonCapture.tr();
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(LocaleKeys.adminAddStaffIdPhoto.tr(),
-              style: AppTextStyles.label.tint(context.palette.textSecondary)),
-          Gap.h8,
-          AppDocumentRow(
-            icon: AppIcons.idCard,
-            name: LocaleKeys.adminAddStaffIdFront.tr(),
-            status: _status(isFrontCaptured),
-            isAttached: isFrontCaptured,
-            viewLabel: viewLabel,
-            captureLabel: captureLabel,
-            onView: onFrontPressed ?? () {},
-            onCapture: onFrontPressed ?? () {},
-          ),
-          Gap.h4,
-          AppDocumentRow(
-            icon: AppIcons.idCard,
-            name: LocaleKeys.adminAddStaffIdBack.tr(),
-            status: _status(isBackCaptured),
-            isAttached: isBackCaptured,
-            viewLabel: viewLabel,
-            captureLabel: captureLabel,
-            onView: onBackPressed ?? () {},
-            onCapture: onBackPressed ?? () {},
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AdminAddStaffRoleBody extends StatelessWidget {
-  const AdminAddStaffRoleBody(
-      {super.key,
-      required this.name,
-      required this.role,
-      required this.placeShift});
-
-  final String name;
-  final String role;
-  final String placeShift;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppSummaryCard(
-              title: name, line: LocaleKeys.adminAddStaffRegistered.tr()),
-          Gap.h12,
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppTextField(
-                    label: LocaleKeys.adminAddStaffRole.tr(),
-                    icon: AppIcons.briefcase,
-                    initialValue: role),
-                Gap.h16,
-                AppTextField(
-                  label: LocaleKeys.adminAddStaffPlaceShift.tr(),
-                  icon: AppIcons.mapPin,
-                  initialValue: placeShift,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AdminAttendanceBody extends StatelessWidget {
-  const AdminAttendanceBody({
-    super.key,
-    required this.filters,
-    required this.facts,
-    required this.people,
-    this.initialFilterIndex = 0,
-    this.onFilterSelected,
-  });
-
-  final List<String> filters;
-  final List<AppFactData> facts;
-  final List<AdminAttendanceEntity> people;
-  final int initialFilterIndex;
-  final ValueChanged<int>? onFilterSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppSelectableFilterChipRow(
-          labels: filters,
-          initialIndex: initialFilterIndex,
-          onSelected: onFilterSelected,
-        ),
-        Gap.h20,
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppCard(child: AppFactList(facts: facts)),
-              Gap.h12,
-              AppSpacedColumn(
-                children: [
-                  for (final person in people)
-                    AppListRowCard(
-                      letter: person.letter,
-                      title: person.name,
-                      subtitle: person.line,
-                      trailing: AppStatusChip(
-                        icon: person.isLate
-                            ? AppIcons.clockAlert
-                            : AppIcons.circleCheck,
-                        label: person.isLate
-                            ? LocaleKeys.adminAttendanceLate.tr()
-                            : LocaleKeys.adminAttendanceOnTimeChip.tr(),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class AdminAuditBody extends StatelessWidget {
-  const AdminAuditBody({
-    super.key,
-    required this.filters,
-    required this.entries,
-    this.initialFilterIndex = 0,
-    this.onFilterSelected,
-  });
-
-  final List<String> filters;
-  final List<AdminLogEntryEntity> entries;
-  final int initialFilterIndex;
-  final ValueChanged<int>? onFilterSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppSelectableFilterChipRow(
-          labels: filters,
-          initialIndex: initialFilterIndex,
-          onSelected: onFilterSelected,
-        ),
-        Gap.h20,
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: AppSpacedColumn(
-            children: [
-              for (final entry in entries)
-                AppListRowCard(
-                  icon: entry.icon,
-                  title: entry.sentence,
-                  subtitle: entry.area,
-                  trailing: AdminLogTimeWidget(time: entry.time),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class AdminLogTimeWidget extends StatelessWidget {
-  const AdminLogTimeWidget({super.key, required this.time});
-
-  final String time;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: AppSizes.logTimeColumn,
-      child: Text(
-        time,
-        textAlign: TextAlign.end,
-        maxLines: 1,
-        softWrap: false,
-        style: AppTextStyles.secondary.tint(context.palette.textSecondary),
-      ),
-    );
-  }
-}
-
-class AdminCoverBody extends StatelessWidget {
-  const AdminCoverBody({
-    super.key,
-    required this.gateName,
-    required this.when,
-    required this.people,
-    this.initialPersonIndex = 0,
-    this.onPersonSelected,
-  });
-
-  final String gateName;
-  final String when;
-  final List<AppChoiceData> people;
-  final int initialPersonIndex;
-  final ValueChanged<int>? onPersonSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppSummaryCard(
-            chip: AppStatusChip(
-                icon: AppIcons.shieldAlert,
-                label: LocaleKeys.adminShiftsUnguarded.tr()),
-            title: gateName,
-            line: when,
-          ),
-          Gap.h24,
-          Text(LocaleKeys.adminCoverAvailable.tr(),
-              style: AppTextStyles.label.tint(context.palette.textSecondary)),
-          Gap.h8,
-          AppSelectableSelectionCardList(
-            options: people,
-            initialIndex: initialPersonIndex,
-            onSelected: onPersonSelected,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AdminMoreBody extends StatelessWidget {
-  const AdminMoreBody({
-    super.key,
-    required this.rolesCount,
-    this.onShiftsPressed,
-    this.onAttendancePressed,
-    this.onRolesPressed,
-    this.onAuditPressed,
-    this.onSignOutPressed,
-  });
-
-  final int rolesCount;
-  final VoidCallback? onShiftsPressed;
-  final VoidCallback? onAttendancePressed;
-  final VoidCallback? onRolesPressed;
-  final VoidCallback? onAuditPressed;
-  final VoidCallback? onSignOutPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(title: LocaleKeys.commonMore.tr()),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSpacedColumn(
-                children: [
-                  AppListRowCard(
-                    icon: AppIcons.calendarClock,
-                    title: LocaleKeys.adminMoreShifts.tr(),
-                    subtitle: LocaleKeys.adminMoreShiftsLine.tr(),
-                    onTap: onShiftsPressed,
-                  ),
-                  AppListRowCard(
-                    icon: AppIcons.userCheck,
-                    title: LocaleKeys.adminMoreAttendance.tr(),
-                    subtitle: LocaleKeys.adminMoreAttendanceLine.tr(),
-                    onTap: onAttendancePressed,
-                  ),
-                  AppListRowCard(
-                    icon: AppIcons.shield,
-                    title: LocaleKeys.adminMoreRoles.tr(),
-                    subtitle: LocaleKeys.adminMoreRolesLine
-                        .tr(namedArgs: {'count': '$rolesCount'}),
-                    onTap: onRolesPressed,
-                  ),
-                  AppListRowCard(
-                    icon: AppIcons.scrollText,
-                    title: LocaleKeys.adminMoreAudit.tr(),
-                    subtitle: LocaleKeys.adminMoreAuditLine.tr(),
-                    onTap: onAuditPressed,
-                  ),
-                ],
-              ),
-              Gap.h24,
-              AppSecondaryButton(
-                label: LocaleKeys.commonSignOut.tr(),
-                icon: AppIcons.logOut,
-                onPressed: onSignOutPressed,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class AdminOverviewBody extends StatelessWidget {
-  const AdminOverviewBody({
-    super.key,
-    required this.staffName,
-    required this.roleLine,
-    required this.entriesToday,
-    required this.openTasks,
-    required this.decisions,
-    required this.facts,
-    this.onDecisionPressed,
-  });
-
-  final String staffName;
-  final String roleLine;
-  final int entriesToday;
-  final int openTasks;
-  final List<AdminDecisionEntity> decisions;
-  final List<AppFactData> facts;
-  final ValueChanged<AdminDecisionEntity>? onDecisionPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppTopSheet(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppHomeHeader(
-                letter: firstLetter(staffName),
-                greeting: LocaleKeys.commonGoodMorning
-                    .tr(namedArgs: {'name': staffName.split(' ').first}),
-                line: roleLine,
-                onNotificationsPressed: () {},
-              ),
-              Gap.h24,
-              AppLimeTilePair(
-                startTile: AppLimeTile(
-                    number: '$entriesToday',
-                    label: LocaleKeys.adminOverviewEntriesToday.tr()),
-                endTile: AppLimeTile(
-                    number: '$openTasks',
-                    label: LocaleKeys.adminOverviewOpenTasks.tr()),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSectionHeader(
-                  title: LocaleKeys.adminOverviewNeedsDecision.tr()),
-              AppSpacedColumn(
-                children: [
-                  for (final decision in decisions)
-                    AppListRowCard(
-                      icon: decision.icon,
-                      title: decision.title,
-                      subtitle: decision.line,
-                      onTap: onDecisionPressed == null
-                          ? null
-                          : () => onDecisionPressed!(decision),
-                    ),
-                ],
-              ),
-              AppSectionHeader(title: LocaleKeys.adminOverviewToday.tr()),
-              AppCard(child: AppFactList(facts: facts)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class AdminPolicyBody extends StatelessWidget {
-  const AdminPolicyBody({
-    super.key,
-    required this.limits,
-    required this.initialLimitIndex,
-    required this.impactLine,
-  });
-
-  final List<String> limits;
-  final int initialLimitIndex;
-  final String impactLine;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(LocaleKeys.adminPolicyFullRefund.tr(),
-                    style: AppTextStyles.label
-                        .tint(context.palette.textSecondary)),
-                Gap.h8,
-                AppSelectableSegmentedControl(
-                    labels: limits,
-                    initialIndex: initialLimitIndex,
-                    isOnCard: true),
-                Gap.h16,
-                AppSelectableToggleRow(
-                  title: LocaleKeys.adminPolicyAllowException.tr(),
-                  line: LocaleKeys.adminPolicyAllowExceptionLine.tr(),
-                  initialValue: true,
-                ),
-              ],
-            ),
-          ),
-          Gap.h12,
-          AppDarkInfoCard(
-              icon: AppIcons.info,
-              title: LocaleKeys.adminPolicyImpact.tr(),
-              line: impactLine),
-        ],
-      ),
-    );
-  }
-}
-
-class AdminProfileBody extends StatelessWidget {
-  const AdminProfileBody({
-    super.key,
-    required this.letter,
-    required this.name,
-    required this.role,
-    required this.isOnShift,
-    required this.facts,
-  });
-
-  final String letter;
-  final String name;
-  final String role;
-  final bool isOnShift;
-  final List<AppInfoLineData> facts;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppPersonHeroCard(
-            letter: letter,
-            name: name,
-            line: role,
-            chip: AdminShiftChipWidget(isOnShift: isOnShift),
-          ),
-          Gap.h12,
-          AppCard(child: AppInfoList(lines: facts)),
-        ],
-      ),
-    );
-  }
-}
-
-class AdminRoleBody extends StatelessWidget {
-  const AdminRoleBody({super.key, required this.permissions});
-
-  final List<String> permissions;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(LocaleKeys.adminRolesCanDo.tr(),
-                style: AppTextStyles.label.tint(context.palette.textSecondary)),
-            for (final permission in permissions) ...[
-              Gap.h8,
-              AppSelectableToggleRow(title: permission, initialValue: true),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class AdminRolesBody extends StatelessWidget {
-  const AdminRolesBody(
-      {super.key,
-      required this.countLine,
-      required this.roles,
-      this.onRolePressed});
-
-  final String countLine;
-  final List<AdminRoleEntity> roles;
-  final ValueChanged<AdminRoleEntity>? onRolePressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(countLine,
-              style:
-                  AppTextStyles.secondary.tint(context.palette.textSecondary)),
-          Gap.h12,
-          AppSpacedColumn(
-            children: [
-              for (final role in roles)
-                AppListRowCard(
-                  icon: role.icon,
-                  title: role.name,
-                  subtitle: role.people,
-                  onTap:
-                      onRolePressed == null ? null : () => onRolePressed!(role),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AdminSettingsBody extends StatelessWidget {
-  const AdminSettingsBody(
-      {super.key,
-      required this.subtitle,
-      required this.settings,
-      this.onSettingPressed});
-
-  final String subtitle;
-  final List<AdminSettingEntity> settings;
-  final ValueChanged<AdminSettingEntity>? onSettingPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(
-            title: LocaleKeys.adminSettingsTitle.tr(), subtitle: subtitle),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: AppSpacedColumn(
-            children: [
-              for (final setting in settings)
-                AppListRowCard(
-                  icon: setting.icon,
-                  title: setting.title,
-                  subtitle: setting.line,
-                  onTap: onSettingPressed == null
-                      ? null
-                      : () => onSettingPressed!(setting),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class AdminGateShiftsCardWidget extends StatelessWidget {
-  const AdminGateShiftsCardWidget(
-      {super.key, required this.gate, this.onCoverPressed});
-
-  final AdminGateShiftsEntity gate;
-  final VoidCallback? onCoverPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final unguarded = LocaleKeys.adminShiftsUnguarded.tr();
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(AppIcons.doorOpen,
-                  size: AppSizes.iconInCircle, color: palette.iconPlain),
-              Gap.w8,
-              Expanded(
-                  child: Text(gate.gateName,
-                      style: AppTextStyles.rowTitle.tint(palette.text))),
-            ],
-          ),
-          Gap.h8,
-          AppInfoList(
-            lines: [
-              AppInfoLineData(
-                  icon: AppIcons.sun,
-                  label: LocaleKeys.adminShiftsMorning.tr(),
-                  value: gate.morning),
-              AppInfoLineData(
-                  icon: AppIcons.sunset,
-                  label: LocaleKeys.adminShiftsEvening.tr(),
-                  value: gate.evening),
-              AppInfoLineData(
-                icon: AppIcons.moon,
-                label: LocaleKeys.adminShiftsNight.tr(),
-                value: gate.night ?? unguarded,
-                trailing: gate.night == null
-                    ? AdminUncoveredShiftWidget(onCoverPressed: onCoverPressed)
-                    : null,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AdminShiftsBody extends StatelessWidget {
-  const AdminShiftsBody({
-    super.key,
-    required this.days,
-    required this.gates,
-    this.initialDayIndex = 0,
-    this.onDaySelected,
-    this.onCoverPressed,
-  });
-
-  final List<String> days;
-  final List<AdminGateShiftsEntity> gates;
-  final int initialDayIndex;
-  final ValueChanged<int>? onDaySelected;
-  final ValueChanged<AdminGateShiftsEntity>? onCoverPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppSelectableFilterChipRow(
-          labels: days,
-          initialIndex: initialDayIndex,
-          onSelected: onDaySelected,
-        ),
-        Gap.h20,
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < gates.length; i++) ...[
-                if (i > 0) Gap.h12,
-                AdminGateShiftsCardWidget(
-                  gate: gates[i],
-                  onCoverPressed: onCoverPressed == null
-                      ? null
-                      : () => onCoverPressed!(gates[i]),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class AdminUncoveredShiftWidget extends StatelessWidget {
-  const AdminUncoveredShiftWidget({super.key, this.onCoverPressed});
-
-  final VoidCallback? onCoverPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(LocaleKeys.adminShiftsUnguarded.tr(),
-            style: AppTextStyles.secondary.tint(context.palette.textSecondary)),
-        Gap.w8,
-        AppSmallPillButton(
-          label: LocaleKeys.adminShiftsCover.tr(),
-          icon: AppIcons.userPlus,
-          isFilled: true,
-          height: AppSizes.documentPill,
-          onPressed: onCoverPressed ?? () {},
-        ),
-      ],
-    );
-  }
-}
-
-class AdminShiftChipWidget extends StatelessWidget {
-  const AdminShiftChipWidget({super.key, required this.isOnShift});
-
-  final bool isOnShift;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppStatusChip(
-      icon: isOnShift ? AppIcons.circleCheck : AppIcons.moon,
-      label: isOnShift
-          ? LocaleKeys.adminStaffOnShift.tr()
-          : LocaleKeys.adminStaffOffShift.tr(),
-    );
-  }
-}
-
-class AdminStaffBody extends StatelessWidget {
-  const AdminStaffBody({
-    super.key,
-    required this.subtitle,
-    required this.filters,
-    required this.members,
-    this.onMemberPressed,
-    this.onAddPressed,
-    this.initialFilterIndex = 0,
-    this.onFilterSelected,
-  });
-
-  final String subtitle;
-  final List<String> filters;
-  final List<AdminStaffMemberEntity> members;
-  final ValueChanged<AdminStaffMemberEntity>? onMemberPressed;
-  final VoidCallback? onAddPressed;
-  final int initialFilterIndex;
-  final ValueChanged<int>? onFilterSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(
-            title: LocaleKeys.adminStaffTitle.tr(), subtitle: subtitle),
-        AppSelectableFilterChipRow(
-            labels: filters,
-            initialIndex: initialFilterIndex,
-            onSelected: onFilterSelected),
-        Gap.h20,
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSpacedColumn(
-                children: [
-                  for (final member in members)
-                    AppListRowCard(
-                      letter: member.letter,
-                      title: member.name,
-                      subtitle: member.role,
-                      trailing:
-                          AdminShiftChipWidget(isOnShift: member.isOnShift),
-                      onTap: onMemberPressed == null
-                          ? null
-                          : () => onMemberPressed!(member),
-                    ),
-                ],
-              ),
-              Gap.h12,
-              AppSecondaryButton(
-                  label: LocaleKeys.adminStaffAdd.tr(),
-                  icon: AppIcons.userPlus,
-                  onPressed: onAddPressed),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class AdminSubscriptionBody extends StatelessWidget {
-  const AdminSubscriptionBody({
-    super.key,
-    required this.units,
-    required this.ofPlan,
-    required this.facts,
-    required this.limitLine,
-  });
-
-  final String units;
-  final String ofPlan;
-  final List<AppInfoLineData> facts;
-  final String limitLine;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppSummaryCard(
-            chip: AppStatusChip(
-                icon: AppIcons.badgeCheck,
-                label: LocaleKeys.adminSubscriptionActive.tr()),
-            title: units,
-            line: ofPlan,
-          ),
-          Gap.h12,
-          AppCard(child: AppInfoList(lines: facts)),
-          Gap.h12,
-          AppDarkInfoCard(
-              icon: AppIcons.info,
-              title: LocaleKeys.adminSubscriptionNearLimit.tr(),
-              line: limitLine),
-        ],
-      ),
-    );
-  }
 }
 
 class AdminAddStaffRoleScreen extends StatelessWidget {
@@ -3691,14 +2799,9 @@ class _StaffAdminAttendanceScreenState
   }
 }
 
-class StaffAdminAuditScreen extends StatefulWidget {
+class StaffAdminAuditScreen extends StatelessWidget {
   const StaffAdminAuditScreen({super.key});
 
-  @override
-  State<StaffAdminAuditScreen> createState() => _StaffAdminAuditScreenState();
-}
-
-class _StaffAdminAuditScreenState extends State<StaffAdminAuditScreen> {
   static const int _pageSize = 30;
   static const List<String?> _sections = [
     null,
@@ -3716,11 +2819,7 @@ class _StaffAdminAuditScreenState extends State<StaffAdminAuditScreen> {
     'account',
   ];
 
-  int _filterIndex = 0;
-  final List<AdminAuditEntryEntity> _extraEntries = [];
-  bool _hasMore = true;
-
-  List<String> _sectionLabels() => [
+  static List<String> _sectionLabels() => [
         LocaleKeys.commonAll.tr(),
         LocaleKeys.adminAuditGates.tr(),
         LocaleKeys.adminBackendSecuritySection.tr(),
@@ -3752,99 +2851,113 @@ class _StaffAdminAuditScreenState extends State<StaffAdminAuditScreen> {
   @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.adminMoreAudit.tr());
-    final section = _sections[_filterIndex];
     final isArabic = context.locale.languageCode == 'ar';
-    return AppLoadView<List<AdminAuditEntryEntity>>(
-      key: ValueKey(section),
+    final labels = _sectionLabels();
+    return AppLoadView<List<List<AdminAuditEntryEntity>>>(
       load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetAdminAuditLog>()(
-          GetAdminAuditLogParams(
-            compoundId: compoundId,
-            section: section,
-            limit: _pageSize,
-          ),
-        ),
+        (compoundId) => loadAll([
+          for (final section in _sections)
+            serviceLocator<GetAdminAuditLog>()(
+              GetAdminAuditLogParams(
+                compoundId: compoundId,
+                section: section,
+                limit: _pageSize,
+              ),
+            ),
+        ]),
       ),
       backRow: backRow,
-      builder: (context, firstPage, reload) {
-        final entries = [...firstPage, ..._extraEntries];
-        final canLoadMore =
-            _hasMore && entries.isNotEmpty && entries.length >= _pageSize;
-        return AppBackendAction(
-          builder: (context, isBusy, send) => AppScaffold(
-            backRow: backRow,
-            body: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AdminAuditBody(
-                  filters: _sectionLabels(),
-                  initialFilterIndex: _filterIndex,
-                  onFilterSelected: (index) => setState(() {
-                    _filterIndex = index;
-                    _extraEntries.clear();
-                    _hasMore = true;
-                  }),
-                  entries: [
-                    for (final e in entries)
-                      () {
-                        final actor = isArabic
-                            ? (e.actorName ?? e.actorNameEn)
-                            : (e.actorNameEn ?? e.actorName);
-                        final subject = isArabic
-                            ? (e.subjectName ?? e.subjectNameEn)
-                            : (e.subjectNameEn ?? e.subjectName);
-                        final sentence = [actor, e.action, subject]
-                            .whereType<String>()
-                            .where((s) => s.isNotEmpty)
-                            .join(' · ');
-                        return AdminLogEntryEntity(
-                          icon: _iconForSection(e.section),
-                          sentence: sentence,
-                          area: e.section,
-                          time: e.createdAt != null
-                              ? formatClock(clockOf(e.createdAt!))
-                              : '',
-                        );
-                      }(),
+      builder: (context, firstPages, reload) => BlocProvider(
+        create: (_) => AdminAuditCubit(),
+        child: BlocBuilder<AdminAuditCubit, AdminAuditState>(
+          builder: (context, audit) {
+            final index = audit.sectionIndex;
+            final entries = [...firstPages[index], ...audit.extraOf(index)];
+            final canLoadMore = !audit.finishedSections.contains(index) &&
+                entries.length >= _pageSize;
+            return AppBackendAction(
+              builder: (context, isBusy, send) => AppScaffold(
+                backRow: backRow,
+                body: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AdminAuditBody(
+                      filters: [
+                        for (var i = 0; i < labels.length; i++)
+                          firstPages[i].length >= _pageSize
+                              ? '${labels[i]} ${ltrIsolate('$_pageSize+')}'
+                              : '${labels[i]} ${ltrIsolate('${firstPages[i].length}')}',
+                      ],
+                      initialFilterIndex: index,
+                      onFilterSelected:
+                          context.read<AdminAuditCubit>().selectSection,
+                      entries: [
+                        for (final e in entries)
+                          AdminLogEntryEntity(
+                            icon: _iconForSection(e.section),
+                            sentence: [
+                              isArabic
+                                  ? (e.actorName ?? e.actorNameEn)
+                                  : (e.actorNameEn ?? e.actorName),
+                              e.action,
+                              isArabic
+                                  ? (e.subjectName ?? e.subjectNameEn)
+                                  : (e.subjectNameEn ?? e.subjectName),
+                            ]
+                                .whereType<String>()
+                                .where((part) => part.isNotEmpty)
+                                .join(' · '),
+                            area: _sectionLabelOf(e.section),
+                            time: e.createdAt != null
+                                ? formatClock(clockOf(e.createdAt!))
+                                : '',
+                          ),
+                      ],
+                    ),
+                    if (entries.isEmpty)
+                      AppStatusBody.message(
+                        icon: AppIcons.fileText,
+                        title: LocaleKeys.adminBackendNoAudit.tr(),
+                        line: '',
+                      ),
                   ],
                 ),
-                if (entries.isEmpty)
-                  AppStatusBody.message(
-                    icon: AppIcons.fileText,
-                    title: LocaleKeys.adminBackendNoAudit.tr(),
-                    line: '',
-                  ),
-              ],
-            ),
-            pinned: canLoadMore
-                ? AppPinnedActions(
-                    primary: AppPrimaryButton(
-                      label: LocaleKeys.adminBackendLoadMore.tr(),
-                      icon: AppIcons.chevronDown,
-                      isLoading: isBusy,
-                      onPressed: () => send<List<AdminAuditEntryEntity>>(
-                        () => StaffCompound.run(
-                          (compoundId) => serviceLocator<GetAdminAuditLog>()(
-                            GetAdminAuditLogParams(
-                              compoundId: compoundId,
-                              section: section,
-                              before: entries.last.id,
-                              limit: _pageSize,
+                pinned: canLoadMore
+                    ? AppPinnedActions(
+                        primary: AppPrimaryButton(
+                          label: LocaleKeys.adminBackendLoadMore.tr(),
+                          icon: AppIcons.chevronDown,
+                          isLoading: isBusy,
+                          onPressed: () => send<List<AdminAuditEntryEntity>>(
+                            () => StaffCompound.run(
+                              (compoundId) =>
+                                  serviceLocator<GetAdminAuditLog>()(
+                                GetAdminAuditLogParams(
+                                  compoundId: compoundId,
+                                  section: _sections[index],
+                                  before: entries.last.id,
+                                  limit: _pageSize,
+                                ),
+                              ),
                             ),
+                            onSuccess: (nextPage) => context
+                                .read<AdminAuditCubit>()
+                                .addPage(index, nextPage, _pageSize),
                           ),
                         ),
-                        onSuccess: (nextPage) => setState(() {
-                          _extraEntries.addAll(nextPage);
-                          if (nextPage.length < _pageSize) _hasMore = false;
-                        }),
-                      ),
-                    ),
-                  )
-                : null,
-          ),
-        );
-      },
+                      )
+                    : null,
+              ),
+            );
+          },
+        ),
+      ),
     );
+  }
+
+  static String _sectionLabelOf(String section) {
+    final index = _sections.indexOf(section);
+    return index <= 0 ? section : _sectionLabels()[index];
   }
 }
 
@@ -4301,22 +3414,15 @@ class StaffAdminSettingsScreen extends StatelessWidget {
 }
 
 /// «الموظفون» with a backend (`staff_list`), by group.
-class StaffAdminStaffScreen extends StatefulWidget {
+class StaffAdminStaffScreen extends StatelessWidget {
   const StaffAdminStaffScreen({super.key});
 
-  @override
-  State<StaffAdminStaffScreen> createState() => _StaffAdminStaffScreenState();
-}
-
-class _StaffAdminStaffScreenState extends State<StaffAdminStaffScreen> {
   static const List<String?> _groups = [
     null,
     'security',
     'maintenance',
     'offices',
   ];
-  int _filterIndex = 0;
-
   static String _rolesOf(StaffDirectoryEntity member) => [
         for (final key in member.roles)
           for (final role in StaffRole.values)
@@ -4325,55 +3431,1008 @@ class _StaffAdminStaffScreenState extends State<StaffAdminStaffScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final group = _groups[_filterIndex];
-    return AppLoadView<List<StaffDirectoryEntity>>(
-      key: ValueKey(group),
+    return AppLoadView<List<List<StaffDirectoryEntity>>>(
       load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetStaffDirectory>()(
-          GetStaffDirectoryParams(compoundId: compoundId, group: group),
-        ),
+        (compoundId) => loadAll([
+          for (final group in _groups)
+            serviceLocator<GetStaffDirectory>()(
+              GetStaffDirectoryParams(compoundId: compoundId, group: group),
+            ),
+        ]),
       ),
       hasTabBar: true,
-      builder: (context, staff, reload) => AppScaffold(
-        hasTabBar: true,
-        body: Column(
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final staff = lists[filterIndex];
+            final labels = [
+              LocaleKeys.commonAll.tr(),
+              LocaleKeys.adminStaffSecurity.tr(),
+              LocaleKeys.adminStaffMaintenance.tr(),
+              LocaleKeys.adminStaffOffices.tr(),
+            ];
+            return AppScaffold(
+              hasTabBar: true,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AdminStaffBody(
+                    subtitle: LocaleKeys.adminStaffSubtitle.tr(namedArgs: {
+                      'count': ltrIsolate('${lists.first.length}'),
+                      'compound': LocaleKeys.rolesAdminPost.tr(),
+                    }),
+                    filters: [
+                      for (var i = 0; i < labels.length; i++)
+                        '${labels[i]} ${ltrIsolate('${lists[i].length}')}',
+                    ],
+                    initialFilterIndex: filterIndex,
+                    onFilterSelected: context.read<SelectionCubit>().select,
+                    members: [
+                      for (final member in staff)
+                        AdminStaffMemberEntity(
+                          id: member.staffMemberId,
+                          letter: firstLetter(member.name),
+                          name: member.name,
+                          role: _rolesOf(member),
+                          isOnShift: member.isOnDuty,
+                        ),
+                    ],
+                    onMemberPressed: (member) async {
+                      await context.push(AdminRoutes.profile(member.id));
+                      await reload();
+                    },
+                    onAddPressed: () async {
+                      await context.push(AdminRoutes.add);
+                      await reload();
+                    },
+                  ),
+                  if (staff.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.users,
+                      title: LocaleKeys.adminBackendNoStaff.tr(),
+                      line: '',
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class AdminAddStaffBody extends StatelessWidget {
+  const AdminAddStaffBody({
+    super.key,
+    required this.name,
+    required this.phone,
+    required this.nationalId,
+    required this.isFrontCaptured,
+    required this.isBackCaptured,
+    this.onFrontPressed,
+    this.onBackPressed,
+  });
+
+  final String name;
+  final String phone;
+  final String nationalId;
+  final bool isFrontCaptured;
+  final bool isBackCaptured;
+  final VoidCallback? onFrontPressed;
+  final VoidCallback? onBackPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppTextField(
+                    label: LocaleKeys.adminAddStaffName.tr(),
+                    icon: AppIcons.user,
+                    initialValue: name),
+                Gap.h16,
+                AppTextField(
+                  label: LocaleKeys.adminAddStaffPhone.tr(),
+                  icon: AppIcons.phone,
+                  initialValue: phone,
+                  keyboardType: TextInputType.phone,
+                  isLeftToRight: true,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(11)
+                  ],
+                ),
+                Gap.h16,
+                AppTextField(
+                  label: LocaleKeys.adminAddStaffNationalId.tr(),
+                  icon: AppIcons.idCard,
+                  initialValue: nationalId,
+                  keyboardType: TextInputType.number,
+                  isLeftToRight: true,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(14)
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Gap.h12,
+          AdminAddStaffIdPhotoCardWidget(
+            isFrontCaptured: isFrontCaptured,
+            isBackCaptured: isBackCaptured,
+            onFrontPressed: onFrontPressed,
+            onBackPressed: onBackPressed,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AdminAddStaffIdPhotoCardWidget extends StatelessWidget {
+  const AdminAddStaffIdPhotoCardWidget({
+    super.key,
+    required this.isFrontCaptured,
+    required this.isBackCaptured,
+    this.onFrontPressed,
+    this.onBackPressed,
+  });
+
+  final bool isFrontCaptured;
+  final bool isBackCaptured;
+  final VoidCallback? onFrontPressed;
+  final VoidCallback? onBackPressed;
+
+  String _status(bool isCaptured) => isCaptured
+      ? LocaleKeys.adminAddStaffCaptured.tr()
+      : LocaleKeys.adminAddStaffNotCaptured.tr();
+
+  @override
+  Widget build(BuildContext context) {
+    final viewLabel = LocaleKeys.commonView.tr();
+    final captureLabel = LocaleKeys.commonCapture.tr();
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(LocaleKeys.adminAddStaffIdPhoto.tr(),
+              style: AppTextStyles.label.tint(context.palette.textSecondary)),
+          Gap.h8,
+          AppDocumentRow(
+            icon: AppIcons.idCard,
+            name: LocaleKeys.adminAddStaffIdFront.tr(),
+            status: _status(isFrontCaptured),
+            isAttached: isFrontCaptured,
+            viewLabel: viewLabel,
+            captureLabel: captureLabel,
+            onView: onFrontPressed ?? () {},
+            onCapture: onFrontPressed ?? () {},
+          ),
+          Gap.h4,
+          AppDocumentRow(
+            icon: AppIcons.idCard,
+            name: LocaleKeys.adminAddStaffIdBack.tr(),
+            status: _status(isBackCaptured),
+            isAttached: isBackCaptured,
+            viewLabel: viewLabel,
+            captureLabel: captureLabel,
+            onView: onBackPressed ?? () {},
+            onCapture: onBackPressed ?? () {},
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AdminAddStaffRoleBody extends StatelessWidget {
+  const AdminAddStaffRoleBody(
+      {super.key,
+      required this.name,
+      required this.role,
+      required this.placeShift});
+
+  final String name;
+  final String role;
+  final String placeShift;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSummaryCard(
+              title: name, line: LocaleKeys.adminAddStaffRegistered.tr()),
+          Gap.h12,
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppTextField(
+                    label: LocaleKeys.adminAddStaffRole.tr(),
+                    icon: AppIcons.briefcase,
+                    initialValue: role),
+                Gap.h16,
+                AppTextField(
+                  label: LocaleKeys.adminAddStaffPlaceShift.tr(),
+                  icon: AppIcons.mapPin,
+                  initialValue: placeShift,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AdminAttendanceBody extends StatelessWidget {
+  const AdminAttendanceBody({
+    super.key,
+    required this.filters,
+    required this.facts,
+    required this.people,
+    this.initialFilterIndex = 0,
+    this.onFilterSelected,
+  });
+
+  final List<String> filters;
+  final List<AppFactData> facts;
+  final List<AdminAttendanceEntity> people;
+  final int initialFilterIndex;
+  final ValueChanged<int>? onFilterSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSelectableFilterChipRow(
+          labels: filters,
+          initialIndex: initialFilterIndex,
+          onSelected: onFilterSelected,
+        ),
+        Gap.h20,
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppCard(child: AppFactList(facts: facts)),
+              Gap.h12,
+              AppSpacedColumn(
+                children: [
+                  for (final person in people)
+                    AppListRowCard(
+                      letter: person.letter,
+                      title: person.name,
+                      subtitle: person.line,
+                      trailing: AppStatusChip(
+                        icon: person.isLate
+                            ? AppIcons.clockAlert
+                            : AppIcons.circleCheck,
+                        label: person.isLate
+                            ? LocaleKeys.adminAttendanceLate.tr()
+                            : LocaleKeys.adminAttendanceOnTimeChip.tr(),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class AdminAuditBody extends StatelessWidget {
+  const AdminAuditBody({
+    super.key,
+    required this.filters,
+    required this.entries,
+    this.initialFilterIndex = 0,
+    this.onFilterSelected,
+  });
+
+  final List<String> filters;
+  final List<AdminLogEntryEntity> entries;
+  final int initialFilterIndex;
+  final ValueChanged<int>? onFilterSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSelectableFilterChipRow(
+          labels: filters,
+          initialIndex: initialFilterIndex,
+          onSelected: onFilterSelected,
+        ),
+        Gap.h20,
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: AppSpacedColumn(
+            children: [
+              for (final entry in entries)
+                AppListRowCard(
+                  icon: entry.icon,
+                  title: entry.sentence,
+                  subtitle: entry.area,
+                  trailing: AdminLogTimeWidget(time: entry.time),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class AdminLogTimeWidget extends StatelessWidget {
+  const AdminLogTimeWidget({super.key, required this.time});
+
+  final String time;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: AppSizes.logTimeColumn,
+      child: Text(
+        time,
+        textAlign: TextAlign.end,
+        maxLines: 1,
+        softWrap: false,
+        style: AppTextStyles.secondary.tint(context.palette.textSecondary),
+      ),
+    );
+  }
+}
+
+class AdminCoverBody extends StatelessWidget {
+  const AdminCoverBody({
+    super.key,
+    required this.gateName,
+    required this.when,
+    required this.people,
+    this.initialPersonIndex = 0,
+    this.onPersonSelected,
+  });
+
+  final String gateName;
+  final String when;
+  final List<AppChoiceData> people;
+  final int initialPersonIndex;
+  final ValueChanged<int>? onPersonSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSummaryCard(
+            chip: AppStatusChip(
+                icon: AppIcons.shieldAlert,
+                label: LocaleKeys.adminShiftsUnguarded.tr()),
+            title: gateName,
+            line: when,
+          ),
+          Gap.h24,
+          Text(LocaleKeys.adminCoverAvailable.tr(),
+              style: AppTextStyles.label.tint(context.palette.textSecondary)),
+          Gap.h8,
+          AppSelectableSelectionCardList(
+            options: people,
+            initialIndex: initialPersonIndex,
+            onSelected: onPersonSelected,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AdminMoreBody extends StatelessWidget {
+  const AdminMoreBody({
+    super.key,
+    required this.rolesCount,
+    this.onShiftsPressed,
+    this.onAttendancePressed,
+    this.onRolesPressed,
+    this.onAuditPressed,
+    this.onSignOutPressed,
+  });
+
+  final int rolesCount;
+  final VoidCallback? onShiftsPressed;
+  final VoidCallback? onAttendancePressed;
+  final VoidCallback? onRolesPressed;
+  final VoidCallback? onAuditPressed;
+  final VoidCallback? onSignOutPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(title: LocaleKeys.commonMore.tr()),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSpacedColumn(
+                children: [
+                  AppListRowCard(
+                    icon: AppIcons.calendarClock,
+                    title: LocaleKeys.adminMoreShifts.tr(),
+                    subtitle: LocaleKeys.adminMoreShiftsLine.tr(),
+                    onTap: onShiftsPressed,
+                  ),
+                  AppListRowCard(
+                    icon: AppIcons.userCheck,
+                    title: LocaleKeys.adminMoreAttendance.tr(),
+                    subtitle: LocaleKeys.adminMoreAttendanceLine.tr(),
+                    onTap: onAttendancePressed,
+                  ),
+                  AppListRowCard(
+                    icon: AppIcons.shield,
+                    title: LocaleKeys.adminMoreRoles.tr(),
+                    subtitle: LocaleKeys.adminMoreRolesLine
+                        .tr(namedArgs: {'count': '$rolesCount'}),
+                    onTap: onRolesPressed,
+                  ),
+                  AppListRowCard(
+                    icon: AppIcons.scrollText,
+                    title: LocaleKeys.adminMoreAudit.tr(),
+                    subtitle: LocaleKeys.adminMoreAuditLine.tr(),
+                    onTap: onAuditPressed,
+                  ),
+                ],
+              ),
+              Gap.h24,
+              AppSecondaryButton(
+                label: LocaleKeys.commonSignOut.tr(),
+                icon: AppIcons.logOut,
+                onPressed: onSignOutPressed,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class AdminOverviewBody extends StatelessWidget {
+  const AdminOverviewBody({
+    super.key,
+    required this.staffName,
+    required this.roleLine,
+    required this.entriesToday,
+    required this.openTasks,
+    required this.decisions,
+    required this.facts,
+    this.onDecisionPressed,
+  });
+
+  final String staffName;
+  final String roleLine;
+  final int entriesToday;
+  final int openTasks;
+  final List<AdminDecisionEntity> decisions;
+  final List<AppFactData> facts;
+  final ValueChanged<AdminDecisionEntity>? onDecisionPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppTopSheet(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppHomeHeader(
+                letter: firstLetter(staffName),
+                greeting: LocaleKeys.commonGoodMorning
+                    .tr(namedArgs: {'name': staffName.split(' ').first}),
+                line: roleLine,
+                onNotificationsPressed: () {},
+              ),
+              Gap.h24,
+              AppLimeTilePair(
+                startTile: AppLimeTile(
+                    number: '$entriesToday',
+                    label: LocaleKeys.adminOverviewEntriesToday.tr()),
+                endTile: AppLimeTile(
+                    number: '$openTasks',
+                    label: LocaleKeys.adminOverviewOpenTasks.tr()),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSectionHeader(
+                  title: LocaleKeys.adminOverviewNeedsDecision.tr()),
+              AppSpacedColumn(
+                children: [
+                  for (final decision in decisions)
+                    AppListRowCard(
+                      icon: decision.icon,
+                      title: decision.title,
+                      subtitle: decision.line,
+                      onTap: onDecisionPressed == null
+                          ? null
+                          : () => onDecisionPressed!(decision),
+                    ),
+                ],
+              ),
+              AppSectionHeader(title: LocaleKeys.adminOverviewToday.tr()),
+              AppCard(child: AppFactList(facts: facts)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class AdminPolicyBody extends StatelessWidget {
+  const AdminPolicyBody({
+    super.key,
+    required this.limits,
+    required this.initialLimitIndex,
+    required this.impactLine,
+  });
+
+  final List<String> limits;
+  final int initialLimitIndex;
+  final String impactLine;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(LocaleKeys.adminPolicyFullRefund.tr(),
+                    style: AppTextStyles.label
+                        .tint(context.palette.textSecondary)),
+                Gap.h8,
+                AppSelectableSegmentedControl(
+                    labels: limits,
+                    initialIndex: initialLimitIndex,
+                    isOnCard: true),
+                Gap.h16,
+                AppSelectableToggleRow(
+                  title: LocaleKeys.adminPolicyAllowException.tr(),
+                  line: LocaleKeys.adminPolicyAllowExceptionLine.tr(),
+                  initialValue: true,
+                ),
+              ],
+            ),
+          ),
+          Gap.h12,
+          AppDarkInfoCard(
+              icon: AppIcons.info,
+              title: LocaleKeys.adminPolicyImpact.tr(),
+              line: impactLine),
+        ],
+      ),
+    );
+  }
+}
+
+class AdminProfileBody extends StatelessWidget {
+  const AdminProfileBody({
+    super.key,
+    required this.letter,
+    required this.name,
+    required this.role,
+    required this.isOnShift,
+    required this.facts,
+  });
+
+  final String letter;
+  final String name;
+  final String role;
+  final bool isOnShift;
+  final List<AppInfoLineData> facts;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppPersonHeroCard(
+            letter: letter,
+            name: name,
+            line: role,
+            chip: AdminShiftChipWidget(isOnShift: isOnShift),
+          ),
+          Gap.h12,
+          AppCard(child: AppInfoList(lines: facts)),
+        ],
+      ),
+    );
+  }
+}
+
+class AdminRoleBody extends StatelessWidget {
+  const AdminRoleBody({super.key, required this.permissions});
+
+  final List<String> permissions;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: AppCard(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AdminStaffBody(
-              subtitle: LocaleKeys.adminStaffSubtitle.tr(namedArgs: {
-                'count': ltrIsolate('${staff.length}'),
-                'compound': LocaleKeys.rolesAdminPost.tr(),
-              }),
-              filters: [
-                LocaleKeys.commonAll.tr(),
-                LocaleKeys.adminStaffSecurity.tr(),
-                LocaleKeys.adminStaffMaintenance.tr(),
-                LocaleKeys.adminStaffOffices.tr(),
-              ],
-              initialFilterIndex: _filterIndex,
-              onFilterSelected: (index) => setState(() => _filterIndex = index),
-              members: [
-                for (final member in staff)
-                  AdminStaffMemberEntity(
-                    id: member.staffMemberId,
-                    letter: firstLetter(member.name),
-                    name: member.name,
-                    role: _rolesOf(member),
-                    isOnShift: member.isOnDuty,
-                  ),
-              ],
-              onMemberPressed: (member) =>
-                  context.push(AdminRoutes.profile(member.id)),
-              onAddPressed: () => context.push(AdminRoutes.add),
-            ),
-            if (staff.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.users,
-                title: LocaleKeys.adminBackendNoStaff.tr(),
-                line: '',
-              ),
+            Text(LocaleKeys.adminRolesCanDo.tr(),
+                style: AppTextStyles.label.tint(context.palette.textSecondary)),
+            for (final permission in permissions) ...[
+              Gap.h8,
+              AppSelectableToggleRow(title: permission, initialValue: true),
+            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class AdminRolesBody extends StatelessWidget {
+  const AdminRolesBody(
+      {super.key,
+      required this.countLine,
+      required this.roles,
+      this.onRolePressed});
+
+  final String countLine;
+  final List<AdminRoleEntity> roles;
+  final ValueChanged<AdminRoleEntity>? onRolePressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(countLine,
+              style:
+                  AppTextStyles.secondary.tint(context.palette.textSecondary)),
+          Gap.h12,
+          AppSpacedColumn(
+            children: [
+              for (final role in roles)
+                AppListRowCard(
+                  icon: role.icon,
+                  title: role.name,
+                  subtitle: role.people,
+                  onTap:
+                      onRolePressed == null ? null : () => onRolePressed!(role),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AdminSettingsBody extends StatelessWidget {
+  const AdminSettingsBody(
+      {super.key,
+      required this.subtitle,
+      required this.settings,
+      this.onSettingPressed});
+
+  final String subtitle;
+  final List<AdminSettingEntity> settings;
+  final ValueChanged<AdminSettingEntity>? onSettingPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(
+            title: LocaleKeys.adminSettingsTitle.tr(), subtitle: subtitle),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: AppSpacedColumn(
+            children: [
+              for (final setting in settings)
+                AppListRowCard(
+                  icon: setting.icon,
+                  title: setting.title,
+                  subtitle: setting.line,
+                  onTap: onSettingPressed == null
+                      ? null
+                      : () => onSettingPressed!(setting),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class AdminGateShiftsCardWidget extends StatelessWidget {
+  const AdminGateShiftsCardWidget(
+      {super.key, required this.gate, this.onCoverPressed});
+
+  final AdminGateShiftsEntity gate;
+  final VoidCallback? onCoverPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final unguarded = LocaleKeys.adminShiftsUnguarded.tr();
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(AppIcons.doorOpen,
+                  size: AppSizes.iconInCircle, color: palette.iconPlain),
+              Gap.w8,
+              Expanded(
+                  child: Text(gate.gateName,
+                      style: AppTextStyles.rowTitle.tint(palette.text))),
+            ],
+          ),
+          Gap.h8,
+          AppInfoList(
+            lines: [
+              AppInfoLineData(
+                  icon: AppIcons.sun,
+                  label: LocaleKeys.adminShiftsMorning.tr(),
+                  value: gate.morning),
+              AppInfoLineData(
+                  icon: AppIcons.sunset,
+                  label: LocaleKeys.adminShiftsEvening.tr(),
+                  value: gate.evening),
+              AppInfoLineData(
+                icon: AppIcons.moon,
+                label: LocaleKeys.adminShiftsNight.tr(),
+                value: gate.night ?? unguarded,
+                trailing: gate.night == null
+                    ? AdminUncoveredShiftWidget(onCoverPressed: onCoverPressed)
+                    : null,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AdminShiftsBody extends StatelessWidget {
+  const AdminShiftsBody({
+    super.key,
+    required this.days,
+    required this.gates,
+    this.initialDayIndex = 0,
+    this.onDaySelected,
+    this.onCoverPressed,
+  });
+
+  final List<String> days;
+  final List<AdminGateShiftsEntity> gates;
+  final int initialDayIndex;
+  final ValueChanged<int>? onDaySelected;
+  final ValueChanged<AdminGateShiftsEntity>? onCoverPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSelectableFilterChipRow(
+          labels: days,
+          initialIndex: initialDayIndex,
+          onSelected: onDaySelected,
+        ),
+        Gap.h20,
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < gates.length; i++) ...[
+                if (i > 0) Gap.h12,
+                AdminGateShiftsCardWidget(
+                  gate: gates[i],
+                  onCoverPressed: onCoverPressed == null
+                      ? null
+                      : () => onCoverPressed!(gates[i]),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class AdminUncoveredShiftWidget extends StatelessWidget {
+  const AdminUncoveredShiftWidget({super.key, this.onCoverPressed});
+
+  final VoidCallback? onCoverPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(LocaleKeys.adminShiftsUnguarded.tr(),
+            style: AppTextStyles.secondary.tint(context.palette.textSecondary)),
+        Gap.w8,
+        AppSmallPillButton(
+          label: LocaleKeys.adminShiftsCover.tr(),
+          icon: AppIcons.userPlus,
+          isFilled: true,
+          height: AppSizes.documentPill,
+          onPressed: onCoverPressed ?? () {},
+        ),
+      ],
+    );
+  }
+}
+
+class AdminShiftChipWidget extends StatelessWidget {
+  const AdminShiftChipWidget({super.key, required this.isOnShift});
+
+  final bool isOnShift;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppStatusChip(
+      icon: isOnShift ? AppIcons.circleCheck : AppIcons.moon,
+      label: isOnShift
+          ? LocaleKeys.adminStaffOnShift.tr()
+          : LocaleKeys.adminStaffOffShift.tr(),
+    );
+  }
+}
+
+class AdminStaffBody extends StatelessWidget {
+  const AdminStaffBody({
+    super.key,
+    required this.subtitle,
+    required this.filters,
+    required this.members,
+    this.onMemberPressed,
+    this.onAddPressed,
+    this.initialFilterIndex = 0,
+    this.onFilterSelected,
+  });
+
+  final String subtitle;
+  final List<String> filters;
+  final List<AdminStaffMemberEntity> members;
+  final ValueChanged<AdminStaffMemberEntity>? onMemberPressed;
+  final VoidCallback? onAddPressed;
+  final int initialFilterIndex;
+  final ValueChanged<int>? onFilterSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(
+            title: LocaleKeys.adminStaffTitle.tr(), subtitle: subtitle),
+        AppSelectableFilterChipRow(
+            labels: filters,
+            initialIndex: initialFilterIndex,
+            onSelected: onFilterSelected),
+        Gap.h20,
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSpacedColumn(
+                children: [
+                  for (final member in members)
+                    AppListRowCard(
+                      letter: member.letter,
+                      title: member.name,
+                      subtitle: member.role,
+                      trailing:
+                          AdminShiftChipWidget(isOnShift: member.isOnShift),
+                      onTap: onMemberPressed == null
+                          ? null
+                          : () => onMemberPressed!(member),
+                    ),
+                ],
+              ),
+              Gap.h12,
+              AppSecondaryButton(
+                  label: LocaleKeys.adminStaffAdd.tr(),
+                  icon: AppIcons.userPlus,
+                  onPressed: onAddPressed),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class AdminSubscriptionBody extends StatelessWidget {
+  const AdminSubscriptionBody({
+    super.key,
+    required this.units,
+    required this.ofPlan,
+    required this.facts,
+    required this.limitLine,
+  });
+
+  final String units;
+  final String ofPlan;
+  final List<AppInfoLineData> facts;
+  final String limitLine;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSummaryCard(
+            chip: AppStatusChip(
+                icon: AppIcons.badgeCheck,
+                label: LocaleKeys.adminSubscriptionActive.tr()),
+            title: units,
+            line: ofPlan,
+          ),
+          Gap.h12,
+          AppCard(child: AppInfoList(lines: facts)),
+          Gap.h12,
+          AppDarkInfoCard(
+              icon: AppIcons.info,
+              title: LocaleKeys.adminSubscriptionNearLimit.tr(),
+              line: limitLine),
+        ],
       ),
     );
   }

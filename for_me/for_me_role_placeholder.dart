@@ -16,6 +16,25 @@ import 'package:kmpndi_staff/core/widgets/app_secondary_button.dart';
 import 'package:kmpndi_staff/core/widgets/app_surface_scope.dart';
 import 'package:kmpndi_staff/core/widgets/app_top_sheet.dart';
 
+class RolePlaceholderScreen extends StatelessWidget {
+  const RolePlaceholderScreen(
+      {super.key, required this.role, required this.tabIndex});
+
+  final StaffRole role;
+  final int tabIndex;
+
+  bool get _isDarkTab => tabIndex == 0 || tabIndex == role.tabs.length - 1;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      surface: _isDarkTab ? AppSurface.dark : AppSurface.light,
+      hasTabBar: true,
+      body: RolePlaceholderBody(role: role, tabIndex: tabIndex),
+    );
+  }
+}
+
 class RolePlaceholderBody extends StatelessWidget {
   const RolePlaceholderBody(
       {super.key, required this.role, required this.tabIndex});
@@ -81,25 +100,6 @@ class RolePlaceholderBody extends StatelessWidget {
               line: LocaleKeys.commonComingSoon.tr()),
         ),
       ],
-    );
-  }
-}
-
-class RolePlaceholderScreen extends StatelessWidget {
-  const RolePlaceholderScreen(
-      {super.key, required this.role, required this.tabIndex});
-
-  final StaffRole role;
-  final int tabIndex;
-
-  bool get _isDarkTab => tabIndex == 0 || tabIndex == role.tabs.length - 1;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      surface: _isDarkTab ? AppSurface.dark : AppSurface.light,
-      hasTabBar: true,
-      body: RolePlaceholderBody(role: role, tabIndex: tabIndex),
     );
   }
 }

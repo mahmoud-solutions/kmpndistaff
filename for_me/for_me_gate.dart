@@ -5,9 +5,9 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:fpdart/fpdart.dart' hide State;
+import 'package:fpdart/fpdart.dart';
+import 'package:fpdart/fpdart.dart' show Left, Right;
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
 
@@ -19,12 +19,14 @@ import 'package:kmpndi_staff/core/errors/failures.dart';
 import 'package:kmpndi_staff/core/extensions/context_extensions.dart';
 import 'package:kmpndi_staff/core/helpers/helper_functions.dart';
 import 'package:kmpndi_staff/core/helpers/phone_call.dart';
+import 'package:kmpndi_staff/core/helpers/pick_photo.dart';
 import 'package:kmpndi_staff/core/localization/locale_keys.dart';
 import 'package:kmpndi_staff/core/network/edge_function_client.dart';
 import 'package:kmpndi_staff/core/network/rpc_client.dart';
 import 'package:kmpndi_staff/core/network/storage_files.dart';
 import 'package:kmpndi_staff/core/presentation/load_cubit.dart';
 import 'package:kmpndi_staff/core/presentation/load_state.dart';
+import 'package:kmpndi_staff/core/presentation/selection_cubit.dart';
 import 'package:kmpndi_staff/core/result/result.dart';
 import 'package:kmpndi_staff/core/roles/staff_role.dart';
 import 'package:kmpndi_staff/core/router/app_routes.dart';
@@ -108,8 +110,10 @@ import 'package:kmpndi_staff/features/shift/presentation/helpers/shift_time_form
 void registerGateFeature() {
   serviceLocator
     ..registerLazySingleton<GateRemoteDataSource>(
-      () => GateRemoteDataSourceImpl(serviceLocator<RpcClient>(),
-          serviceLocator<EdgeFunctionClient>(), serviceLocator<StorageFiles>()),
+      () => GateRemoteDataSourceImpl(
+          serviceLocator<RpcClient>(),
+          serviceLocator<EdgeFunctionClient>(),
+          serviceLocator<StorageFiles>()),
     )
     ..registerLazySingleton<GateRepository>(
       () => GateRepositoryImpl(serviceLocator<GateRemoteDataSource>()),
@@ -2398,256 +2402,6 @@ class GateRepositoryImpl implements GateRepository {
           _remote.recordCourierExit(gateId: gateId, courierId: courierId));
 }
 
-abstract final class GateRoutes {
-  static const String home = '/gate/home';
-  static const String inside = '/gate/inside';
-  static const String expected = '/gate/expected';
-  static const String filterQuery = 'filter';
-
-  /// «توصيل» on the home: the expected screen showing deliveries only.
-  static const String expectedDeliveries = '$expected?$filterQuery=deliveries';
-  static const String shiftLog = '/gate/log';
-  static const String more = '/gate/more';
-  static const String scannerSegment = 'scanner';
-  static const String scanner = '$home/$scannerSegment';
-  static const String modeQuery = 'mode';
-  static const String statusParam = 'status';
-  static const String resultSegment = 'result/:$statusParam';
-  static const String walkInSegment = 'walk-in';
-  static const String walkIn = '$home/$walkInSegment';
-  static const String refuseReasonSegment = 'refuse-reason';
-  static const String refuseReason = '$home/$refuseReasonSegment';
-  static const String waitingSegment = 'waiting';
-  static const String waiting = '$home/$waitingSegment';
-  static const String answerParam = 'answer';
-  static const String residentAnswerSegment = 'resident-answer/:$answerParam';
-
-  static const String searchSegment = 'search';
-  static const String search = '$home/$searchSegment';
-  static const String plateSegment = 'plate';
-  static const String plate = '$home/$plateSegment';
-  static const String plateResultParam = 'result';
-  static const String plateResultSegment = 'plate-result/:$plateResultParam';
-
-  static String plateResult(GatePlateResult result) =>
-      '$home/plate-result/${result.pathValue}';
-
-  static const String kindParam = 'kind';
-  static const String arrivalSegment = 'arrival/:$kindParam';
-
-  static String arrival(GateArrivalKind kind) =>
-      '$expected/arrival/${kind.pathValue}';
-
-  static const String patrolSegment = 'patrol';
-  static const String patrol = '$more/$patrolSegment';
-  static const String patrolRecordedSegment = 'patrol-recorded';
-  static const String patrolRecorded = '$more/$patrolRecordedSegment';
-  static const String reportIssueSegment = 'report';
-  static const String reportIssue = '$more/$reportIssueSegment';
-  static const String helpSegment = 'help';
-  static const String help = '$more/$helpSegment';
-  static const String alertSegment = 'alert/:$kindParam';
-
-  static String alert(GateAlertKind kind) => '$home/alert/${kind.pathValue}';
-
-  static const String notificationsSegment = 'notifications';
-  static const String notifications = '$home/$notificationsSegment';
-  static const String emergencyAccessSegment = 'emergency-access';
-  static const String emergencyAccess = '$home/$emergencyAccessSegment';
-
-  static String residentAnswer(GateResidentAnswer answer) =>
-      '$home/resident-answer/${answer.pathValue}';
-
-  static String result(GateScanStatus status) =>
-      '$home/result/${status.pathValue}';
-
-  static String homeWithMode(GateHomeMode mode) => mode == GateHomeMode.normal
-      ? home
-      : '$home?$modeQuery=${mode.queryValue}';
-
-  static Widget? tabScreen(String segment, GoRouterState state) {
-    switch (segment) {
-      case 'home':
-        return GateHomeScreen(
-            mode: GateHomeMode.fromQuery(state.uri.queryParameters[modeQuery]));
-      case 'inside':
-        return AppEnv.hasBackend
-            ? const StaffGateInsideScreen()
-            : const GateInsideScreen();
-      case 'expected':
-        return AppEnv.hasBackend
-            ? StaffGateExpectedScreen(
-                initialFilter: state.uri.queryParameters[filterQuery])
-            : const GateExpectedScreen();
-      case 'log':
-        return AppEnv.hasBackend
-            ? const StaffGateShiftLogScreen()
-            : const GateShiftLogScreen();
-      case 'more':
-        return const GateMoreScreen();
-    }
-    return null;
-  }
-
-  static List<RouteBase> subRoutes(
-      String segment, GlobalKey<NavigatorState> rootNavigatorKey) {
-    if (segment == 'expected') {
-      return [
-        GoRoute(
-          path: arrivalSegment,
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) {
-            final kind =
-                GateArrivalKind.fromPath(state.pathParameters[kindParam]);
-            if (AppEnv.hasBackend && kind == GateArrivalKind.delivery) {
-              return const StaffGateArrivalScreen();
-            }
-            return GateArrivalScreen(kind: kind);
-          },
-        ),
-      ];
-    }
-    if (segment == 'more') {
-      return [
-        GoRoute(
-          path: patrolSegment,
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) => AppEnv.hasBackend
-              ? const StaffGatePatrolScreen()
-              : const GatePatrolScreen(),
-        ),
-        GoRoute(
-          path: patrolRecordedSegment,
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) {
-            final args = state.extra;
-            if (AppEnv.hasBackend && args is StaffGatePatrolRecordedArgs) {
-              return StaffGatePatrolRecordedScreen(args: args);
-            }
-            return const GatePatrolRecordedScreen();
-          },
-        ),
-        GoRoute(
-            path: helpSegment, builder: (context, state) => const HelpScreen()),
-        GoRoute(
-          path: reportIssueSegment,
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (context, state) => AppEnv.hasBackend
-              ? const StaffGateReportIssueScreen()
-              : const GateReportIssueScreen(),
-        ),
-      ];
-    }
-    if (segment != 'home') return const [];
-    return [
-      GoRoute(
-        path: scannerSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => AppEnv.hasBackend
-            ? const StaffGateScannerScreen()
-            : const GateScannerScreen(),
-      ),
-      GoRoute(
-        path: resultSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) {
-          final outcome = state.extra;
-          if (outcome is GateScanOutcomeEntity) {
-            return StaffGateScanResultScreen(outcome: outcome);
-          }
-          return GateScanResultScreen(
-              status:
-                  GateScanStatus.fromPath(state.pathParameters[statusParam]));
-        },
-      ),
-      GoRoute(
-        path: refuseReasonSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) {
-          final outcome = state.extra;
-          return outcome is GateScanOutcomeEntity
-              ? StaffGateRefuseReasonScreen(outcome: outcome)
-              : const GateRefuseReasonScreen();
-        },
-      ),
-      GoRoute(
-        path: waitingSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) {
-          final session = state.extra;
-          return session is GateWalkinSession
-              ? StaffGateWaitingScreen(session: session)
-              : const GateWaitingScreen();
-        },
-      ),
-      GoRoute(
-        path: residentAnswerSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) {
-          final answer =
-              GateResidentAnswer.fromPath(state.pathParameters[answerParam]);
-          final session = state.extra;
-          return session is GateWalkinSession
-              ? StaffGateResidentAnswerScreen(answer: answer, session: session)
-              : GateResidentAnswerScreen(answer: answer);
-        },
-      ),
-      GoRoute(
-          path: searchSegment,
-          builder: (context, state) => AppEnv.hasBackend
-              ? const StaffGateSearchScreen()
-              : const GateSearchScreen()),
-      GoRoute(
-        path: plateSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => AppEnv.hasBackend
-            ? const StaffGatePlateScreen()
-            : const GatePlateScreen(),
-      ),
-      GoRoute(
-        path: plateResultSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) {
-          final args = state.extra;
-          if (AppEnv.hasBackend && args is StaffGatePlateResultArgs) {
-            return StaffGatePlateResultScreen(args: args);
-          }
-          return GatePlateResultScreen(
-              result: GatePlateResult.fromPath(
-                  state.pathParameters[plateResultParam]));
-        },
-      ),
-      GoRoute(
-        path: alertSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) {
-          final kind = GateAlertKind.fromPath(state.pathParameters[kindParam]);
-          return AppEnv.hasBackend && kind == GateAlertKind.lockdown
-              ? const StaffGateLockdownAlertScreen()
-              : GateAlertScreen(kind: kind);
-        },
-      ),
-      GoRoute(
-          path: notificationsSegment,
-          builder: (context, state) => AppEnv.hasBackend
-              ? const StaffGateNotificationsScreen()
-              : const GateNotificationsScreen()),
-      GoRoute(
-        path: emergencyAccessSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const GateEmergencyAccessScreen(),
-      ),
-      GoRoute(
-        path: walkInSegment,
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => AppEnv.hasBackend
-            ? const StaffGateWalkInScreen()
-            : const GateWalkInScreen(),
-      ),
-    ];
-  }
-}
-
 /// Where the gate officer works: the compound of the session and the gate
 /// of the running shift's post.
 abstract final class GateBackendContext {
@@ -2918,6 +2672,3619 @@ class GateWalkinSession {
   final String visitorName;
   final GateResidentMatchEntity resident;
   final String? note;
+}
+
+abstract final class GateRoutes {
+  static const String home = '/gate/home';
+  static const String inside = '/gate/inside';
+  static const String expected = '/gate/expected';
+  static const String filterQuery = 'filter';
+
+  /// «توصيل» on the home: the expected screen showing deliveries only.
+  static const String expectedDeliveries = '$expected?$filterQuery=deliveries';
+  static const String shiftLog = '/gate/log';
+  static const String more = '/gate/more';
+  static const String scannerSegment = 'scanner';
+  static const String scanner = '$home/$scannerSegment';
+  static const String modeQuery = 'mode';
+  static const String statusParam = 'status';
+  static const String resultSegment = 'result/:$statusParam';
+  static const String walkInSegment = 'walk-in';
+  static const String walkIn = '$home/$walkInSegment';
+  static const String refuseReasonSegment = 'refuse-reason';
+  static const String refuseReason = '$home/$refuseReasonSegment';
+  static const String waitingSegment = 'waiting';
+  static const String waiting = '$home/$waitingSegment';
+  static const String answerParam = 'answer';
+  static const String residentAnswerSegment = 'resident-answer/:$answerParam';
+
+  static const String searchSegment = 'search';
+  static const String search = '$home/$searchSegment';
+  static const String plateSegment = 'plate';
+  static const String plate = '$home/$plateSegment';
+  static const String plateResultParam = 'result';
+  static const String plateResultSegment = 'plate-result/:$plateResultParam';
+
+  static String plateResult(GatePlateResult result) =>
+      '$home/plate-result/${result.pathValue}';
+
+  static const String kindParam = 'kind';
+  static const String arrivalSegment = 'arrival/:$kindParam';
+
+  static String arrival(GateArrivalKind kind) =>
+      '$expected/arrival/${kind.pathValue}';
+
+  static const String patrolSegment = 'patrol';
+  static const String patrol = '$more/$patrolSegment';
+  static const String patrolRecordedSegment = 'patrol-recorded';
+  static const String patrolRecorded = '$more/$patrolRecordedSegment';
+  static const String reportIssueSegment = 'report';
+  static const String reportIssue = '$more/$reportIssueSegment';
+  static const String helpSegment = 'help';
+  static const String help = '$more/$helpSegment';
+  static const String alertSegment = 'alert/:$kindParam';
+
+  static String alert(GateAlertKind kind) => '$home/alert/${kind.pathValue}';
+
+  static const String notificationsSegment = 'notifications';
+  static const String notifications = '$home/$notificationsSegment';
+  static const String emergencyAccessSegment = 'emergency-access';
+  static const String emergencyAccess = '$home/$emergencyAccessSegment';
+
+  static String residentAnswer(GateResidentAnswer answer) =>
+      '$home/resident-answer/${answer.pathValue}';
+
+  static String result(GateScanStatus status) =>
+      '$home/result/${status.pathValue}';
+
+  static String homeWithMode(GateHomeMode mode) => mode == GateHomeMode.normal
+      ? home
+      : '$home?$modeQuery=${mode.queryValue}';
+
+  static Widget? tabScreen(String segment, GoRouterState state) {
+    switch (segment) {
+      case 'home':
+        return GateHomeScreen(
+            mode: GateHomeMode.fromQuery(state.uri.queryParameters[modeQuery]));
+      case 'inside':
+        return AppEnv.hasBackend
+            ? const StaffGateInsideScreen()
+            : const GateInsideScreen();
+      case 'expected':
+        return AppEnv.hasBackend
+            ? StaffGateExpectedScreen(
+                initialFilter: state.uri.queryParameters[filterQuery])
+            : const GateExpectedScreen();
+      case 'log':
+        return AppEnv.hasBackend
+            ? const StaffGateShiftLogScreen()
+            : const GateShiftLogScreen();
+      case 'more':
+        return const GateMoreScreen();
+    }
+    return null;
+  }
+
+  static List<RouteBase> subRoutes(
+      String segment, GlobalKey<NavigatorState> rootNavigatorKey) {
+    if (segment == 'expected') {
+      return [
+        GoRoute(
+          path: arrivalSegment,
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (context, state) {
+            final kind =
+                GateArrivalKind.fromPath(state.pathParameters[kindParam]);
+            if (AppEnv.hasBackend && kind == GateArrivalKind.delivery) {
+              return const StaffGateArrivalScreen();
+            }
+            return GateArrivalScreen(kind: kind);
+          },
+        ),
+      ];
+    }
+    if (segment == 'more') {
+      return [
+        GoRoute(
+          path: patrolSegment,
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (context, state) => AppEnv.hasBackend
+              ? const StaffGatePatrolScreen()
+              : const GatePatrolScreen(),
+        ),
+        GoRoute(
+          path: patrolRecordedSegment,
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (context, state) {
+            final args = state.extra;
+            if (AppEnv.hasBackend && args is StaffGatePatrolRecordedArgs) {
+              return StaffGatePatrolRecordedScreen(args: args);
+            }
+            return const GatePatrolRecordedScreen();
+          },
+        ),
+        GoRoute(
+            path: helpSegment, builder: (context, state) => const HelpScreen()),
+        GoRoute(
+          path: reportIssueSegment,
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (context, state) => AppEnv.hasBackend
+              ? const StaffGateReportIssueScreen()
+              : const GateReportIssueScreen(),
+        ),
+      ];
+    }
+    if (segment != 'home') return const [];
+    return [
+      GoRoute(
+        path: scannerSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => AppEnv.hasBackend
+            ? const StaffGateScannerScreen()
+            : const GateScannerScreen(),
+      ),
+      GoRoute(
+        path: resultSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final outcome = state.extra;
+          if (outcome is GateScanOutcomeEntity) {
+            return StaffGateScanResultScreen(outcome: outcome);
+          }
+          return GateScanResultScreen(
+              status:
+                  GateScanStatus.fromPath(state.pathParameters[statusParam]));
+        },
+      ),
+      GoRoute(
+        path: refuseReasonSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final outcome = state.extra;
+          return outcome is GateScanOutcomeEntity
+              ? StaffGateRefuseReasonScreen(outcome: outcome)
+              : const GateRefuseReasonScreen();
+        },
+      ),
+      GoRoute(
+        path: waitingSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final session = state.extra;
+          return session is GateWalkinSession
+              ? StaffGateWaitingScreen(session: session)
+              : const GateWaitingScreen();
+        },
+      ),
+      GoRoute(
+        path: residentAnswerSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final answer =
+              GateResidentAnswer.fromPath(state.pathParameters[answerParam]);
+          final session = state.extra;
+          return session is GateWalkinSession
+              ? StaffGateResidentAnswerScreen(answer: answer, session: session)
+              : GateResidentAnswerScreen(answer: answer);
+        },
+      ),
+      GoRoute(
+          path: searchSegment,
+          builder: (context, state) => AppEnv.hasBackend
+              ? const StaffGateSearchScreen()
+              : const GateSearchScreen()),
+      GoRoute(
+        path: plateSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => AppEnv.hasBackend
+            ? const StaffGatePlateScreen()
+            : const GatePlateScreen(),
+      ),
+      GoRoute(
+        path: plateResultSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final args = state.extra;
+          if (AppEnv.hasBackend && args is StaffGatePlateResultArgs) {
+            return StaffGatePlateResultScreen(args: args);
+          }
+          return GatePlateResultScreen(
+              result: GatePlateResult.fromPath(
+                  state.pathParameters[plateResultParam]));
+        },
+      ),
+      GoRoute(
+        path: alertSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final kind = GateAlertKind.fromPath(state.pathParameters[kindParam]);
+          return AppEnv.hasBackend && kind == GateAlertKind.lockdown
+              ? const StaffGateLockdownAlertScreen()
+              : GateAlertScreen(kind: kind);
+        },
+      ),
+      GoRoute(
+          path: notificationsSegment,
+          builder: (context, state) => AppEnv.hasBackend
+              ? const StaffGateNotificationsScreen()
+              : const GateNotificationsScreen()),
+      GoRoute(
+        path: emergencyAccessSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const GateEmergencyAccessScreen(),
+      ),
+      GoRoute(
+        path: walkInSegment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => AppEnv.hasBackend
+            ? const StaffGateWalkInScreen()
+            : const GateWalkInScreen(),
+      ),
+    ];
+  }
+}
+
+class GateAlertScreen extends StatelessWidget {
+  const GateAlertScreen({super.key, required this.kind});
+
+  final GateAlertKind kind;
+
+  List<GateFactEntity> get _facts {
+    final officer = LocaleKeys.rolesEmergencyStaff.tr();
+    return switch (kind) {
+      GateAlertKind.ambulance => [
+          GateFactEntity(
+            icon: AppIcons.heartPulse,
+            label: LocaleKeys.gateAlertCase.tr(),
+            value: LocaleKeys.gateSampleMedicalVilla27.tr(),
+          ),
+          GateFactEntity(
+            icon: AppIcons.user,
+            label: LocaleKeys.gateAlertEmergencyOfficer.tr(),
+            value: LocaleKeys.gateAlertOfficerOnTheWay
+                .tr(namedArgs: {'name': officer}),
+          ),
+          GateFactEntity(
+            icon: AppIcons.clock,
+            label: LocaleKeys.gateAlertEta.tr(),
+            value: LocaleKeys.gateAlertWithinMinutes
+                .tr(namedArgs: {'count': ltrIsolate('6')}),
+          ),
+        ],
+      GateAlertKind.lockdown => [
+          GateFactEntity(
+              icon: AppIcons.clock,
+              label: LocaleKeys.gateAlertStarted.tr(),
+              value: formatClock('16:42')),
+          GateFactEntity(
+              icon: AppIcons.user,
+              label: LocaleKeys.gateAlertAnnouncedBy.tr(),
+              value: officer),
+          GateFactEntity(
+            icon: AppIcons.ban,
+            label: LocaleKeys.gateAlertInstructions.tr(),
+            value: LocaleKeys.gateSampleLockdownExitOnly.tr(),
+          ),
+        ],
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      surface: AppSurface.dark,
+      body: GateAlertBody(
+        icon: kind == GateAlertKind.ambulance
+            ? AppIcons.ambulance
+            : AppIcons.siren,
+        title: kind == GateAlertKind.ambulance
+            ? LocaleKeys.gateAlertAmbulanceTitle.tr()
+            : LocaleKeys.gateAlertLockdownTitle.tr(),
+        line: kind == GateAlertKind.ambulance
+            ? LocaleKeys.gateAlertAmbulanceLine
+                .tr(namedArgs: {'gate': LocaleKeys.gateGateName.tr()})
+            : LocaleKeys.gateSampleLockdownReasonValue.tr(),
+        facts: _facts,
+      ),
+      pinned: GateAlertActionsWidget(
+          kind: kind, onConfirmPressed: () => context.go(GateRoutes.home)),
+    );
+  }
+}
+
+class GateArrivalScreen extends StatelessWidget {
+  const GateArrivalScreen({super.key, required this.kind});
+
+  final GateArrivalKind kind;
+
+  List<GateFactEntity> get _rideFacts => [
+        GateFactEntity(
+            icon: AppIcons.car,
+            label: LocaleKeys.gateArrivalCar.tr(),
+            value: LocaleKeys.gateSampleElantra.tr()),
+        GateFactEntity(
+          icon: AppIcons.rectangleHorizontal,
+          label: LocaleKeys.gateArrivalPlate.tr(),
+          value: formatPlate(LocaleKeys.gateSamplePlateLettersC.tr(), '6612'),
+        ),
+        GateFactEntity(
+          icon: AppIcons.user,
+          label: LocaleKeys.gateArrivalDriver.tr(),
+          value: LocaleKeys.gateSampleDriverName.tr(),
+        ),
+      ];
+
+  GateArrivalEntity get _arrival {
+    final omar = LocaleKeys.gateSampleOmarName.tr();
+    final karim = LocaleKeys.gateSampleKarimName.tr();
+    final rideWindow = formatTimeRange('18:30', '19:00');
+    return switch (kind) {
+      GateArrivalKind.rideOnTime => GateArrivalEntity(
+          kind: kind,
+          heroLine: LocaleKeys.gateSampleUberName.tr(),
+          residentName: omar,
+          explanation: LocaleKeys.gateArrivalRideHint
+              .tr(namedArgs: {'minutes': ltrIsolate('4'), 'name': omar}),
+          facts: [
+            ..._rideFacts,
+            GateFactEntity(
+                icon: AppIcons.clock,
+                label: LocaleKeys.gateArrivalAllowedWindow.tr(),
+                value: rideWindow),
+          ],
+        ),
+      GateArrivalKind.rideOutsideWindow => GateArrivalEntity(
+          kind: kind,
+          heroLine: LocaleKeys.gateArrivalRideOutsideLine
+              .tr(namedArgs: {'range': rideWindow}),
+          residentName: omar,
+          explanation:
+              LocaleKeys.gateArrivalRideLateHint.tr(namedArgs: {'name': omar}),
+          facts: _rideFacts,
+        ),
+      GateArrivalKind.truck => GateArrivalEntity(
+          kind: kind,
+          heroLine: LocaleKeys.gateSampleTruck1Name.tr(),
+          residentName: karim,
+          explanation: LocaleKeys.gateArrivalTruckHint.tr(),
+          facts: [
+            GateFactEntity(
+              icon: AppIcons.rectangleHorizontal,
+              label: LocaleKeys.gateArrivalPlate.tr(),
+              value: formatPlate(
+                  LocaleKeys.gateSampleTruckPlateLetters.tr(), '2277'),
+            ),
+            GateFactEntity(
+              icon: AppIcons.mapPin,
+              label: LocaleKeys.gateArrivalAllowedGate.tr(),
+              value: LocaleKeys.gateSampleServiceGateOnly.tr(),
+            ),
+            GateFactEntity(
+              icon: AppIcons.clock,
+              label: LocaleKeys.gateArrivalTime.tr(),
+              value: formatTimeRange('10:00', '14:00'),
+            ),
+            GateFactEntity(
+              icon: AppIcons.house,
+              label: LocaleKeys.gateWaitingUnit.tr(),
+              value: LocaleKeys.gateSampleFlat5bKarim.tr(),
+            ),
+          ],
+        ),
+      GateArrivalKind.delivery => GateArrivalEntity(
+          kind: kind,
+          heroLine: LocaleKeys.gateSampleDeliveryLine.tr(),
+          residentName: karim,
+          explanation:
+              LocaleKeys.gateArrivalDeliveryHint.tr(namedArgs: {'name': karim}),
+          facts: [
+            GateFactEntity(
+              icon: AppIcons.user,
+              label: LocaleKeys.gateArrivalCourier.tr(),
+              value: LocaleKeys.gateSampleEslamName.tr(),
+            ),
+            GateFactEntity(
+              icon: AppIcons.house,
+              label: LocaleKeys.gateWaitingUnit.tr(),
+              value: LocaleKeys.gateSampleFlat5b.tr(),
+            ),
+            GateFactEntity(
+                icon: AppIcons.clock,
+                label: LocaleKeys.gateArrivalTime.tr(),
+                value: formatClock('18:30')),
+            GateFactEntity(
+              icon: AppIcons.doorOpen,
+              label: LocaleKeys.gateArrivalHandover.tr(),
+              value: LocaleKeys.gateSampleToTheDoor.tr(),
+            ),
+          ],
+        ),
+    };
+  }
+
+  String get _title => switch (kind) {
+        GateArrivalKind.rideOnTime ||
+        GateArrivalKind.rideOutsideWindow =>
+          LocaleKeys.gateArrivalRideTitle.tr(),
+        GateArrivalKind.truck => LocaleKeys.gateArrivalTruckTitle.tr(),
+        GateArrivalKind.delivery => LocaleKeys.gateResultTitle.tr(),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final arrival = _arrival;
+    return AppScaffold(
+      backRow: AppBackRow(title: _title),
+      body: GateArrivalBody(arrival: arrival),
+      pinned: GateArrivalActionsWidget(
+        kind: kind,
+        explanation: arrival.explanation,
+        residentName: arrival.residentName,
+        onAllowPressed: () => context.go(GateRoutes.home),
+        onRefusePressed: () => context.go(GateRoutes.home),
+        onCallPressed: () {},
+      ),
+    );
+  }
+}
+
+class GateEmergencyAccessScreen extends StatelessWidget {
+  const GateEmergencyAccessScreen({super.key});
+
+  List<GateFactEntity> get _facts => [
+        GateFactEntity(
+          icon: AppIcons.user,
+          label: LocaleKeys.gateEmergencyAccessRequester.tr(),
+          value: LocaleKeys.gateSampleOmarOwner.tr(),
+        ),
+        GateFactEntity(
+          icon: AppIcons.house,
+          label: LocaleKeys.gateWaitingUnit.tr(),
+          value: LocaleKeys.gateSampleFlat5bRented.tr(),
+        ),
+        GateFactEntity(
+          icon: AppIcons.droplets,
+          label: LocaleKeys.gateEmergencyAccessReason.tr(),
+          value: LocaleKeys.gateSampleWaterLeak.tr(),
+        ),
+        GateFactEntity(
+          icon: AppIcons.timer,
+          label: LocaleKeys.gateEmergencyAccessDuration.tr(),
+          value: LocaleKeys.gateSampleAccessDuration.tr(),
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      backRow: AppBackRow(
+        title: LocaleKeys.gateEmergencyAccessTitle.tr(),
+        trailingAction: AppCountdownChip(
+          initialSeconds: 524,
+          labelBuilder: (time) => LocaleKeys.gateEmergencyAccessRemaining
+              .tr(namedArgs: {'time': time}),
+        ),
+      ),
+      body: GateEmergencyAccessBody(
+        heroLine: LocaleKeys.gateEmergencyAccessHeroLine.tr(
+          namedArgs: {
+            'name': LocaleKeys.gateSampleOmarName.tr(),
+            'unit': LocaleKeys.gateSampleFlat5b.tr()
+          },
+        ),
+        facts: _facts,
+      ),
+      pinned: GateEmergencyAccessActionsWidget(
+        tenantName: LocaleKeys.gateSampleKarimName.tr(),
+        onApprovePressed: () => context.go(GateRoutes.home),
+        onRefusePressed: () => context.go(GateRoutes.home),
+      ),
+    );
+  }
+}
+
+class GateExpectedScreen extends StatelessWidget {
+  const GateExpectedScreen({super.key});
+
+  List<String> get _filters => [
+        LocaleKeys.commonAll.tr(),
+        LocaleKeys.gateExpectedFilterVisitors.tr(),
+        LocaleKeys.gateExpectedFilterWorkers.tr(),
+        LocaleKeys.gateExpectedFilterRides.tr(),
+        LocaleKeys.gateExpectedFilterDeliveries.tr(),
+        LocaleKeys.gateExpectedFilterTrucks.tr(),
+      ];
+
+  List<GateVisitEntity> get _upcomingVisits => [
+        GateVisitEntity(
+          letter: LocaleKeys.gateSampleAhmedLetter.tr(),
+          title: LocaleKeys.gateSampleAhmedName.tr(),
+          subtitle: LocaleKeys.gateSampleAhmedLine.tr(),
+          time: '16:00',
+        ),
+        GateVisitEntity(
+          icon: AppIcons.car,
+          title: LocaleKeys.gateSampleUberName.tr(),
+          subtitle: LocaleKeys.gateSampleUberLine.tr(),
+          time: '18:30',
+        ),
+        GateVisitEntity(
+          icon: AppIcons.package,
+          title: LocaleKeys.gateSampleMarketName.tr(),
+          subtitle: LocaleKeys.gateSampleMarketLine.tr(),
+          time: '18:30',
+        ),
+      ];
+
+  List<GateVisitEntity> get _trucks => [
+        GateVisitEntity(
+          icon: AppIcons.truck,
+          title: LocaleKeys.gateSampleTruck1Name.tr(),
+          subtitle: LocaleKeys.gateSampleTruck1Line.tr(),
+          time: '10:00',
+        ),
+        GateVisitEntity(
+          icon: AppIcons.truck,
+          title: LocaleKeys.gateSampleTruck2Name.tr(),
+          subtitle: LocaleKeys.gateSampleTruck2Line.tr(),
+          time: '14:00',
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      hasTabBar: true,
+      body: GateExpectedBody(
+        filters: _filters,
+        upcomingVisits: _upcomingVisits,
+        trucks: _trucks,
+        onUpcomingPressed: (index) {
+          if (index == 1) {
+            context.push(GateRoutes.arrival(GateArrivalKind.rideOnTime));
+          }
+          if (index == 2) {
+            context.push(GateRoutes.arrival(GateArrivalKind.delivery));
+          }
+        },
+        onUpcomingLongPressed: (index) {
+          if (index == 1) {
+            context.push(GateRoutes.arrival(GateArrivalKind.rideOutsideWindow));
+          }
+        },
+        onTruckPressed: (index) =>
+            context.push(GateRoutes.arrival(GateArrivalKind.truck)),
+      ),
+    );
+  }
+}
+
+class GateHomeScreen extends StatelessWidget {
+  const GateHomeScreen({super.key, this.mode = GateHomeMode.normal});
+
+  final GateHomeMode mode;
+
+  List<GateWaitingRequestEntity> get _waitingRequests => [
+        GateWaitingRequestEntity(
+          letter: LocaleKeys.gateSampleWaitingLetter.tr(),
+          visitorName: LocaleKeys.gateSampleWaitingVisitor.tr(),
+          destination: LocaleKeys.gateSampleWaitingLine.tr(),
+          secondsLeft: 78,
+        ),
+      ];
+
+  List<GateDemoEventEntity> get _demoEvents => [
+        GateDemoEventEntity(
+            icon: AppIcons.userCheck,
+            label: LocaleKeys.demoResidentApproved.tr()),
+        GateDemoEventEntity(
+            icon: AppIcons.userX, label: LocaleKeys.demoResidentRefused.tr()),
+        GateDemoEventEntity(
+            icon: AppIcons.heartPulse, label: LocaleKeys.demoMedicalCall.tr()),
+        GateDemoEventEntity(
+            icon: AppIcons.wrench,
+            label: LocaleKeys.demoMaintenanceRequest.tr()),
+        GateDemoEventEntity(
+            icon: AppIcons.package, label: LocaleKeys.demoNewParcel.tr()),
+        GateDemoEventEntity(
+            icon: AppIcons.userPlus, label: LocaleKeys.demoNewResident.tr()),
+        GateDemoEventEntity(
+            icon: AppIcons.star, label: LocaleKeys.demoTaskRated.tr()),
+        GateDemoEventEntity(
+            icon: AppIcons.calendarPlus,
+            label: LocaleKeys.demoPaidBooking.tr()),
+        GateDemoEventEntity(
+            icon: AppIcons.calendarX,
+            label: LocaleKeys.demoBookingCancelled.tr()),
+        GateDemoEventEntity(
+            icon: AppIcons.idCard, label: LocaleKeys.demoLostCard.tr()),
+        GateDemoEventEntity(
+            icon: AppIcons.search, label: LocaleKeys.demoLostItem.tr()),
+        GateDemoEventEntity(
+            icon: AppIcons.rotateCcw, label: LocaleKeys.demoReset.tr()),
+      ];
+
+  String? _demoEventRoute(int index) => switch (index) {
+        0 => GateRoutes.residentAnswer(GateResidentAnswer.approved),
+        1 => GateRoutes.residentAnswer(GateResidentAnswer.refused),
+        2 => GateRoutes.alert(GateAlertKind.ambulance),
+        _ => null,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AppEnv.hasBackend) {
+      return _buildHome(
+        context,
+        mode: mode,
+        gateName: LocaleKeys.gateGateName.tr(),
+        shiftEndTime: '14:00',
+        breakEndTime: '12:30',
+        coverName: LocaleKeys.gateSampleCoverName.tr(),
+      );
+    }
+    // With a backend the break comes from the shift, not from the address.
+    final myShift = serviceLocator<MyShiftCubit>();
+    return BlocProvider(
+      create: (_) => LoadCubit<GateHomeSnapshot>(
+        loadGateHomeSnapshot,
+        refreshEvery: const Duration(seconds: 8),
+      )..load(),
+      child: BlocConsumer<LoadCubit<GateHomeSnapshot>,
+          LoadState<GateHomeSnapshot>>(
+        listener: (context, snapshotState) {
+          final emergencyId = snapshotState.data?.emergency?.emergencyId;
+          if (emergencyId == null ||
+              StaffGateLockdownAlertScreen.acknowledgedIds
+                  .contains(emergencyId)) {
+            return;
+          }
+          StaffGateLockdownAlertScreen.acknowledgedIds.add(emergencyId);
+          context.push(GateRoutes.alert(GateAlertKind.lockdown));
+        },
+        builder: (context, snapshotState) =>
+            BlocBuilder<MyShiftCubit, MyShiftState>(
+          bloc: myShift,
+          builder: (context, state) {
+            final snapshot = snapshotState.data;
+            final shift = state.shift;
+            final runningBreak = state.runningBreak;
+            final breakEndsAt = runningBreak?.endsAt;
+            return _buildHome(
+              context,
+              mode: runningBreak != null
+                  ? GateHomeMode.onBreak
+                  : mode == GateHomeMode.offline
+                      ? GateHomeMode.offline
+                      : GateHomeMode.normal,
+              gateName: shift?.postName ?? LocaleKeys.gateGateName.tr(),
+              shiftEndTime: shift == null ? '--:--' : clockOf(shift.endsAt),
+              breakEndTime:
+                  breakEndsAt == null ? '--:--' : clockOf(breakEndsAt),
+              coverName: null,
+              onEndBreakPressed: () => _endBreak(context, myShift),
+              insideCount: snapshot?.insideCounts.total ?? 0,
+              expectedCount: snapshot?.expectedWithinHour ?? 0,
+              hasUnreadNotifications:
+                  (snapshot?.unreadNotificationsCount ?? 0) > 0,
+              waitingRequests: [
+                for (final walkin in snapshot?.waitingWalkins ??
+                    const <GatePendingWalkinEntity>[])
+                  GateWaitingRequestEntity(
+                    requestId: walkin.requestId,
+                    letter: firstLetter(walkin.visitorName),
+                    visitorName: walkin.visitorName,
+                    destination: walkin.unitName ?? '',
+                    secondsLeft: walkin.secondsLeft,
+                  ),
+              ],
+              onWaitingRequestCancelled: (request) =>
+                  _cancelWalkin(context, request),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _cancelWalkin(
+    BuildContext context,
+    GateWaitingRequestEntity request,
+  ) async {
+    final requestId = request.requestId;
+    if (requestId == null) return;
+    final result = await serviceLocator<CancelWalkin>()(requestId);
+    if (!context.mounted) return;
+    result.match(
+      context.showFailureMessage,
+      (_) {
+        context.showAppMessage(LocaleKeys.gateBackendRequestCancelled.tr());
+        context.read<LoadCubit<GateHomeSnapshot>>().load(isSilent: true);
+      },
+    );
+  }
+
+  Future<void> _endBreak(BuildContext context, MyShiftCubit myShift) async {
+    final failure = await myShift.endMyBreak();
+    if (!context.mounted) return;
+    if (failure != null) {
+      context.showFailureMessage(failure);
+      return;
+    }
+    context.go(GateRoutes.home);
+  }
+
+  Widget _buildHome(
+    BuildContext context, {
+    required GateHomeMode mode,
+    required String gateName,
+    required String shiftEndTime,
+    required String breakEndTime,
+    required String? coverName,
+    VoidCallback? onEndBreakPressed,
+    int insideCount = 42,
+    int expectedCount = 9,
+    bool hasUnreadNotifications = false,
+    List<GateWaitingRequestEntity>? waitingRequests,
+    ValueChanged<GateWaitingRequestEntity>? onWaitingRequestCancelled,
+  }) {
+    return AppScaffold(
+      surface: AppSurface.dark,
+      hasTabBar: true,
+      extendsBehindStatusBar: true,
+      body: GateHomeBody(
+        mode: mode,
+        staffName: StaffCompound.nameOr(
+          LocaleKeys.rolesGateStaff.tr(),
+          languageCode: context.locale.languageCode,
+        ),
+        gateName: gateName,
+        shiftEndTime: shiftEndTime,
+        insideCount: insideCount,
+        expectedCount: expectedCount,
+        hasUnreadNotifications: hasUnreadNotifications,
+        waitingRequests: waitingRequests ?? _waitingRequests,
+        onWaitingRequestCancelled: onWaitingRequestCancelled,
+        breakEndTime: breakEndTime,
+        coverName: coverName,
+        pendingSyncCount: 3,
+        onEndBreakPressed: onEndBreakPressed,
+        onHeaderLongPressed: () => showAppFloatingSheet<void>(
+          context,
+          builder: (sheetContext) => GateHomeDemoPanelSheetWidget(
+            events: _demoEvents,
+            onEventSelected: (index) {
+              Navigator.pop(sheetContext);
+              final route = _demoEventRoute(index);
+              if (route != null) context.push(route);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class GateInsideScreen extends StatelessWidget {
+  const GateInsideScreen({super.key});
+
+  List<String> get _filters => [
+        LocaleKeys.gateInsideFilterAll.tr(namedArgs: {'count': '42'}),
+        LocaleKeys.gateInsideFilterVisitors.tr(namedArgs: {'count': '12'}),
+        LocaleKeys.gateInsideFilterWorkers.tr(namedArgs: {'count': '8'}),
+        LocaleKeys.gateInsideFilterCars.tr(namedArgs: {'count': '15'}),
+        LocaleKeys.gateInsideFilterDeliveries.tr(namedArgs: {'count': '7'}),
+      ];
+
+  List<GateVisitEntity> get _visits => [
+        GateVisitEntity(
+          letter: LocaleKeys.gateSampleDinaLetter.tr(),
+          title: LocaleKeys.gateSampleDinaName.tr(),
+          subtitle: LocaleKeys.gateSampleDinaInsideLine.tr(),
+          time: LocaleKeys.gateSampleHours6.tr(),
+          isLate: true,
+        ),
+        GateVisitEntity(
+          letter: LocaleKeys.gateSampleAhmedLetter.tr(),
+          title: LocaleKeys.gateSampleAhmedName.tr(),
+          subtitle: LocaleKeys.gateSampleAhmedLine.tr(),
+          time: LocaleKeys.gateSampleHour1.tr(),
+        ),
+        GateVisitEntity(
+          letter: LocaleKeys.gateSampleRaniaLetter.tr(),
+          title: LocaleKeys.gateSampleRaniaName.tr(),
+          subtitle: LocaleKeys.gateSampleRaniaInsideLine.tr(),
+          time: LocaleKeys.gateSampleHours3.tr(),
+        ),
+        GateVisitEntity(
+          icon: AppIcons.car,
+          title: LocaleKeys.gateSampleTucsonName.tr(),
+          subtitle: LocaleKeys.gateSampleTucsonLine.tr(),
+          time: LocaleKeys.gateSampleHours5.tr(),
+        ),
+        GateVisitEntity(
+          icon: AppIcons.package,
+          title: LocaleKeys.gateSampleCourierName.tr(),
+          subtitle: LocaleKeys.gateSampleCourierLine.tr(),
+          time: LocaleKeys.gateSampleMinutes20.tr(),
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      hasTabBar: true,
+      body: GateInsideBody(
+          totalCount: 42,
+          filters: _filters,
+          visits: _visits),
+    );
+  }
+}
+
+class GateMoreScreen extends StatelessWidget {
+  const GateMoreScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      surface: AppSurface.light,
+      hasTabBar: true,
+      body: AppEnv.hasBackend
+          ? GateMoreBody(
+              shiftEndTime: switch (
+                  serviceLocator<MyShiftCubit>().state.shift?.endsAt) {
+                final endsAt? => clockOf(endsAt),
+                null => '--:--',
+              },
+            )
+          : GateMoreBody(
+              nextPatrolTime: '15:00',
+              coverName: LocaleKeys.gateSampleCoverName.tr(),
+              nextShiftName: LocaleKeys.gateSampleNextShiftName.tr(),
+              shiftEndTime: '14:00',
+            ),
+    );
+  }
+}
+
+class GateNotificationsScreen extends StatelessWidget {
+  const GateNotificationsScreen({super.key});
+
+  List<String> get _filters => [
+        LocaleKeys.commonAll.tr(),
+        LocaleKeys.notificationsUnread
+            .tr(namedArgs: {'count': ltrIsolate('3')}),
+      ];
+
+  List<GateNotificationSectionEntity> get _sections => [
+        GateNotificationSectionEntity(
+          title: LocaleKeys.commonToday.tr(),
+          linkLabel: LocaleKeys.notificationsMarkAllRead.tr(),
+          items: [
+            GateNotificationEntity(
+              icon: AppIcons.userCheck,
+              title: LocaleKeys.gateSampleN1Title.tr(),
+              line: LocaleKeys.gateSampleN1Line.tr(),
+              time: LocaleKeys.gateSampleMinutes5.tr(),
+              isUnread: true,
+            ),
+            GateNotificationEntity(
+              icon: AppIcons.car,
+              title: LocaleKeys.gateSampleN2Title.tr(),
+              line: LocaleKeys.gateSampleN2Line.tr(),
+              time: LocaleKeys.gateSampleMinutes12.tr(),
+              isUnread: true,
+            ),
+            GateNotificationEntity(
+              icon: AppIcons.truck,
+              title: LocaleKeys.gateSampleN3Title.tr(),
+              line: LocaleKeys.gateSampleN3Line.tr(),
+              time: formatClock('08:10'),
+              isUnread: true,
+            ),
+            GateNotificationEntity(
+              icon: AppIcons.package,
+              title: LocaleKeys.gateSampleN4Title.tr(),
+              line: LocaleKeys.gateSampleN4Line.tr(),
+              time: formatClock('07:45'),
+            ),
+          ],
+        ),
+        GateNotificationSectionEntity(
+          title: LocaleKeys.notificationsYesterday.tr(),
+          items: [
+            GateNotificationEntity(
+              icon: AppIcons.shieldCheck,
+              title: LocaleKeys.gateSampleN5Title.tr(),
+              line: LocaleKeys.gateSampleN5Line.tr(),
+              time: formatClock('22:40'),
+            ),
+            GateNotificationEntity(
+              icon: AppIcons.ban,
+              title: LocaleKeys.gateSampleN6Title.tr(),
+              line: LocaleKeys.gateSampleN6Line.tr(),
+              time: formatClock('18:05'),
+            ),
+          ],
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      hasTabBar: true,
+      backRow: AppBackRow(title: LocaleKeys.commonNotifications.tr()),
+      body: GateNotificationsBody(filters: _filters, sections: _sections),
+    );
+  }
+}
+
+class GatePatrolRecordedScreen extends StatelessWidget {
+  const GatePatrolRecordedScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      surface: AppSurface.light,
+      backRow: AppBackRow(
+        title: LocaleKeys.gatePatrolTitle.tr(),
+        trailingAction:
+            const GatePatrolProgressChipWidget(doneCount: 5, totalCount: 9),
+      ),
+      body: GatePatrolRecordedBody(
+        pointNumber: 5,
+        pointName: LocaleKeys.gateSampleStairs5.tr(),
+        recordedAt: '22:39',
+        nextPointName: LocaleKeys.gateSampleZoneBWall.tr(),
+        distanceMeters: 240,
+        remainingPoints: 4,
+      ),
+      pinned: GatePatrolRecordedActionsWidget(
+        onNextPressed: () => context.pushReplacement(GateRoutes.patrol),
+        onIssuePressed: () => context.push(GateRoutes.reportIssue),
+      ),
+    );
+  }
+}
+
+class GatePatrolScreen extends StatelessWidget {
+  const GatePatrolScreen({super.key});
+
+  GatePatrolPointEntity get _point => GatePatrolPointEntity(
+        number: 5,
+        name: LocaleKeys.gateSampleStairs5.tr(),
+        checkFor: LocaleKeys.gateSampleStairsCheck.tr(),
+        distanceMeters: 180,
+        nextPointName: LocaleKeys.gateSampleZoneBWall.tr(),
+        doneCount: 4,
+        totalCount: 9,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final point = _point;
+    return AppScaffold(
+      surface: AppSurface.light,
+      backRow: AppBackRow(
+        title: LocaleKeys.gatePatrolTitle.tr(),
+        trailingAction: GatePatrolProgressChipWidget(
+            doneCount: point.doneCount, totalCount: point.totalCount),
+      ),
+      body: GatePatrolBody(point: point),
+      pinned: GatePatrolActionsWidget(
+        onScanPressed: () => context.pushReplacement(GateRoutes.patrolRecorded),
+        onCantFindPressed: () {},
+      ),
+    );
+  }
+}
+
+class GatePlateResultScreen extends StatelessWidget {
+  const GatePlateResultScreen({super.key, required this.result});
+
+  final GatePlateResult result;
+
+  bool get _isRegistered => result == GatePlateResult.registered;
+
+  GatePlateEntity get _plate => _isRegistered
+      ? GatePlateEntity(
+          letters: LocaleKeys.gateSamplePlateLettersA.tr(), digits: '4821')
+      : GatePlateEntity(
+          letters: LocaleKeys.gateSamplePlateLettersUnknown.tr(),
+          digits: '3051');
+
+  GateResidentEntity get _owner => GateResidentEntity(
+        letter: LocaleKeys.gateSampleOmarLetter.tr(),
+        name: LocaleKeys.gateSampleOmarName.tr(),
+        line: LocaleKeys.gateSampleOmarUnitLine.tr(),
+      );
+
+  List<GateFactEntity> get _facts => [
+        GateFactEntity(
+          icon: AppIcons.squareParking,
+          label: LocaleKeys.gateResultParkingSpot.tr(),
+          value: LocaleKeys.gateSampleGarageSpot.tr(),
+        ),
+        GateFactEntity(
+          icon: AppIcons.car,
+          label: LocaleKeys.gateResultUnitCarsInside.tr(),
+          value: LocaleKeys.gateResultCarsCount.tr(
+              namedArgs: {'inside': ltrIsolate('2'), 'total': ltrIsolate('3')}),
+        ),
+        GateFactEntity(
+          icon: AppIcons.logOut,
+          label: LocaleKeys.gatePlateLastExit.tr(),
+          value: LocaleKeys.gatePlateTodayAt
+              .tr(namedArgs: {'time': formatClock('07:55')}),
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final owner = _owner;
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.gatePlateResultTitle.tr()),
+      body: GatePlateResultBody(
+        result: result,
+        plate: _plate,
+        carName: LocaleKeys.gateSampleCorolla.tr(),
+        owner: owner,
+        facts: _facts,
+      ),
+      pinned: GatePlateResultActionsWidget(
+        result: result,
+        ownerName: owner.name,
+        onPrimaryPressed: _isRegistered
+            ? () => context.go(GateRoutes.home)
+            : () => context.pushReplacement(GateRoutes.walkIn),
+        onSecondaryPressed: () {},
+      ),
+    );
+  }
+}
+
+class GatePlateScreen extends StatelessWidget {
+  const GatePlateScreen({super.key});
+
+  List<GatePlateEntity> get _recentPlates => [
+        GatePlateEntity(
+            letters: LocaleKeys.gateSamplePlateLettersA.tr(), digits: '4821'),
+        GatePlateEntity(
+            letters: LocaleKeys.gateSamplePlateLettersB.tr(), digits: '1192'),
+        GatePlateEntity(
+            letters: LocaleKeys.gateSamplePlateLettersC.tr(), digits: '6612'),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.gatePlateTitle.tr()),
+      body: GatePlateBody(recentPlates: _recentPlates),
+      pinned: GatePlateSearchActionsWidget(
+        onSearchPressed: () =>
+            context.push(GateRoutes.plateResult(GatePlateResult.registered)),
+        onUnknownPreview: () =>
+            context.push(GateRoutes.plateResult(GatePlateResult.unknown)),
+      ),
+    );
+  }
+}
+
+class GateRefuseReasonScreen extends StatelessWidget {
+  const GateRefuseReasonScreen({super.key});
+
+  List<AppChoiceData> get _reasons => [
+        AppChoiceData(
+          icon: AppIcons.idCard,
+          title: LocaleKeys.gateRefuseReasonIdMismatch.tr(),
+          line: LocaleKeys.gateRefuseReasonIdMismatchLine.tr(),
+        ),
+        AppChoiceData(
+          icon: AppIcons.userX,
+          title: LocaleKeys.gateRefuseReasonResidentBlocked.tr(),
+          line: LocaleKeys.gateRefuseReasonResidentBlockedLine.tr(),
+        ),
+        AppChoiceData(
+          icon: AppIcons.circleEllipsis,
+          title: LocaleKeys.gateRefuseReasonOther.tr(),
+          line: LocaleKeys.gateRefuseReasonOtherLine.tr(),
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.gateRefuseReasonTitle.tr()),
+      body: GateRefuseReasonBody(
+        personLetter: LocaleKeys.gateSampleAhmedLetter.tr(),
+        personName: LocaleKeys.gateSampleAhmedName.tr(),
+        personLine: LocaleKeys.gateSampleAhmedLine.tr(),
+        reasons: _reasons,
+      ),
+      pinned: GateRefuseReasonActionsWidget(
+        residentName: LocaleKeys.gateSampleOmarName.tr(),
+        onLogPressed: () => context.go(GateRoutes.home),
+      ),
+    );
+  }
+}
+
+class GateReportIssueScreen extends StatelessWidget {
+  const GateReportIssueScreen({super.key});
+
+  List<AppChoiceData> get _issues => [
+        AppChoiceData(
+          icon: AppIcons.doorOpen,
+          title: LocaleKeys.gateReportOpenDoor.tr(),
+          line: LocaleKeys.gateReportOpenDoorLine.tr(),
+        ),
+        AppChoiceData(
+          icon: AppIcons.lightbulbOff,
+          title: LocaleKeys.gateReportLightOut.tr(),
+          line: LocaleKeys.gateReportLightOutLine.tr(),
+        ),
+        AppChoiceData(
+          icon: AppIcons.eye,
+          title: LocaleKeys.gateReportSuspicious.tr(),
+          line: LocaleKeys.gateReportSuspiciousLine.tr(),
+        ),
+        AppChoiceData(
+          icon: AppIcons.circleEllipsis,
+          title: LocaleKeys.gateReportOther.tr(),
+          line: LocaleKeys.gateReportOtherLine.tr(),
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.gateReportTitle.tr()),
+      body: GateReportIssueBody(
+          locationName: LocaleKeys.gateSampleStairs5.tr(), issues: _issues),
+      pinned: GateReportIssueActionsWidget(
+        supervisorName: LocaleKeys.rolesSecurityStaff.tr(),
+        onSendPressed: () => context.pop(),
+      ),
+    );
+  }
+}
+
+class GateResidentAnswerScreen extends StatelessWidget {
+  const GateResidentAnswerScreen({super.key, required this.answer});
+
+  final GateResidentAnswer answer;
+
+  GateVisitRequestEntity get _request => GateVisitRequestEntity(
+        visitorLetter: LocaleKeys.gateSampleMostafaLetter.tr(),
+        visitorName: LocaleKeys.gateSampleMostafaName.tr(),
+        visitorLine: LocaleKeys.gateSampleMostafaVisitLine.tr(),
+        residentName: LocaleKeys.gateSampleOmarName.tr(),
+        residentPhone: '01012345627',
+        unit: LocaleKeys.gateSampleVilla27.tr(),
+        note: LocaleKeys.gateSampleAcTechnician.tr(),
+      );
+
+  List<GateFactEntity> _facts(GateVisitRequestEntity request) =>
+      switch (answer) {
+        GateResidentAnswer.approved => [
+            GateFactEntity(
+                icon: AppIcons.clock,
+                label: LocaleKeys.gateAnswerApprovalTime.tr(),
+                value: formatClock('16:05')),
+            GateFactEntity(
+                icon: AppIcons.pencil,
+                label: LocaleKeys.gateWaitingNote.tr(),
+                value: request.note),
+          ],
+        GateResidentAnswer.refused => [
+            GateFactEntity(
+                icon: AppIcons.clock,
+                label: LocaleKeys.gateAnswerRefusalTime.tr(),
+                value: formatClock('16:06')),
+            GateFactEntity(
+                icon: AppIcons.house,
+                label: LocaleKeys.gateWaitingUnit.tr(),
+                value: request.unit),
+          ],
+        GateResidentAnswer.noAnswer => [
+            GateFactEntity(
+                icon: AppIcons.user,
+                label: LocaleKeys.gateWaitingVisitor.tr(),
+                value: request.visitorName),
+            GateFactEntity(
+                icon: AppIcons.house,
+                label: LocaleKeys.gateWaitingUnit.tr(),
+                value: request.unit),
+            GateFactEntity(
+              icon: AppIcons.phone,
+              label: LocaleKeys.gateAnswerResidentPhone.tr(),
+              value: formatPhone(request.residentPhone),
+            ),
+          ],
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final request = _request;
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.gateAnswerTitle.tr()),
+      body: GateResidentAnswerBody(
+          answer: answer, request: request, facts: _facts(request)),
+      pinned: GateResidentAnswerActionsWidget(
+        answer: answer,
+        residentName: request.residentName,
+        onPrimaryPressed: switch (answer) {
+          GateResidentAnswer.approved => () => context.go(GateRoutes.home),
+          GateResidentAnswer.refused => () => context.go(GateRoutes.scanner),
+          GateResidentAnswer.noAnswer => () {},
+        },
+        onSecondaryPressed: () => context.go(GateRoutes.home),
+      ),
+    );
+  }
+}
+
+class GateScanResultScreen extends StatelessWidget {
+  const GateScanResultScreen({super.key, required this.status});
+
+  final GateScanStatus status;
+
+  GateFactEntity get _gateFact => GateFactEntity(
+        icon: AppIcons.mapPin,
+        label: LocaleKeys.gateResultGateLabel.tr(),
+        value: LocaleKeys.gateSampleMainGate.tr(),
+      );
+
+  GateScanResultEntity get _result => switch (status) {
+        GateScanStatus.allowed => GateScanResultEntity(
+            status: status,
+            reason: LocaleKeys.gateSampleOneTimeVisit.tr(),
+            personLetter: LocaleKeys.gateSampleAhmedLetter.tr(),
+            personName: LocaleKeys.gateSampleAhmedName.tr(),
+            personLine: LocaleKeys.gateSampleAhmedLine.tr(),
+            residentName: LocaleKeys.gateSampleOmarName.tr(),
+            facts: [
+              GateFactEntity(
+                icon: AppIcons.clock,
+                label: LocaleKeys.gateResultAllowedTime.tr(),
+                value: formatTimeRange('16:00', '20:00'),
+              ),
+              _gateFact,
+            ],
+          ),
+        GateScanStatus.refused => GateScanResultEntity(
+            status: status,
+            reason: LocaleKeys.gateSamplePassExpired.tr(),
+            personLetter: LocaleKeys.gateSampleTarekLetter.tr(),
+            personName: LocaleKeys.gateSampleTarekName.tr(),
+            personLine: LocaleKeys.gateSampleTarekResultLine.tr(),
+            residentName: LocaleKeys.gateSampleSaraName.tr(),
+            facts: [
+              GateFactEntity(
+                icon: AppIcons.calendarX,
+                label: LocaleKeys.gateResultPassEnded.tr(),
+                value: LocaleKeys.gateResultYesterdayAt
+                    .tr(namedArgs: {'time': formatClock('20:00')}),
+              ),
+              _gateFact,
+            ],
+          ),
+        GateScanStatus.worker => GateScanResultEntity(
+            status: status,
+            reason: LocaleKeys.gateSampleWorkerReason.tr(),
+            personLetter: LocaleKeys.gateSampleRaniaLetter.tr(),
+            personName: LocaleKeys.gateSampleRaniaName.tr(),
+            personLine: LocaleKeys.gateSampleRaniaResultLine.tr(),
+            residentName: LocaleKeys.gateSampleOmarName.tr(),
+            facts: [
+              GateFactEntity(
+                icon: AppIcons.calendarDays,
+                label: LocaleKeys.gateResultWorkDays.tr(),
+                value: LocaleKeys.gateSampleWorkDaysValue.tr(),
+              ),
+              GateFactEntity(
+                icon: AppIcons.clock,
+                label: LocaleKeys.gateResultWorkHours.tr(),
+                value: formatTimeRange('9:00', '17:00'),
+              ),
+              GateFactEntity(
+                icon: AppIcons.calendarCheck,
+                label: LocaleKeys.gateResultValidUntil.tr(),
+                value: LocaleKeys.gateSampleValidUntilValue.tr(),
+              ),
+            ],
+          ),
+        GateScanStatus.resident => GateScanResultEntity(
+            status: status,
+            reason: LocaleKeys.gateSampleResidentVilla27.tr(),
+            personLetter: LocaleKeys.gateSampleOmarLetter.tr(),
+            personName: LocaleKeys.gateSampleOmarName.tr(),
+            personLine: LocaleKeys.gateSampleOmarUnitLine.tr(),
+            facts: [
+              GateFactEntity(
+                icon: AppIcons.car,
+                label: LocaleKeys.gateResultUnitCarsInside.tr(),
+                value: LocaleKeys.gateResultCarsCount.tr(namedArgs: {
+                  'inside': ltrIsolate('2'),
+                  'total': ltrIsolate('3')
+                }),
+              ),
+              GateFactEntity(
+                icon: AppIcons.squareParking,
+                label: LocaleKeys.gateResultParkingSpot.tr(),
+                value: LocaleKeys.gateSampleParkingValue.tr(),
+              ),
+            ],
+          ),
+        GateScanStatus.lockdown => GateScanResultEntity(
+            status: status,
+            reason: LocaleKeys.gateSampleLockdownExitOnly.tr(),
+            facts: [
+              GateFactEntity(
+                icon: AppIcons.flame,
+                label: LocaleKeys.gateResultLockdownReason.tr(),
+                value: LocaleKeys.gateSampleLockdownReasonValue.tr(),
+              ),
+              GateFactEntity(
+                icon: AppIcons.clock,
+                label: LocaleKeys.gateResultLockdownStarted.tr(),
+                value: formatClock('16:42'),
+              ),
+              GateFactEntity(
+                icon: AppIcons.user,
+                label: LocaleKeys.gateResultLockdownBy.tr(),
+                value: LocaleKeys.rolesEmergencyStaff.tr(),
+              ),
+            ],
+          ),
+      };
+
+  String _explanation(GateScanResultEntity result) => switch (status) {
+        GateScanStatus.allowed => LocaleKeys.gateResultAllowedHint
+            .tr(namedArgs: {'name': result.residentName ?? ''}),
+        GateScanStatus.refused => LocaleKeys.gateSampleSaraRenewHint.tr(),
+        GateScanStatus.worker => LocaleKeys.gateSampleWorkerHint.tr(),
+        GateScanStatus.resident => LocaleKeys.gateResultResidentHint.tr(),
+        GateScanStatus.lockdown => LocaleKeys.gateResultLockdownHint.tr(),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final result = _result;
+    final returnsToScanner =
+        status == GateScanStatus.resident || status == GateScanStatus.lockdown;
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.gateResultTitle.tr()),
+      body: GateScanResultBody(result: result),
+      pinned: GateScanResultActionsWidget(
+        status: status,
+        explanation: _explanation(result),
+        residentName: result.residentName,
+        onPrimaryPressed: returnsToScanner
+            ? () => context.pop()
+            : () => context.go(GateRoutes.home),
+        onSecondaryPressed: status.isAllowed
+            ? () => context.push(GateRoutes.refuseReason)
+            : () {},
+      ),
+    );
+  }
+}
+
+class GateScannerScreen extends StatelessWidget {
+  const GateScannerScreen({super.key});
+
+  List<GateDemoPassEntity> get _demoPasses => [
+        GateDemoPassEntity(
+          letter: LocaleKeys.gateSampleAhmedLetter.tr(),
+          name: LocaleKeys.gateSampleAhmedName.tr(),
+          line: LocaleKeys.gateSampleOneTimeVilla.tr(),
+          status: GateScanStatus.allowed,
+        ),
+        GateDemoPassEntity(
+          letter: LocaleKeys.gateSampleTarekLetter.tr(),
+          name: LocaleKeys.gateSampleTarekName.tr(),
+          line: LocaleKeys.gateSampleTarekPassLine.tr(),
+          status: GateScanStatus.refused,
+        ),
+        GateDemoPassEntity(
+          letter: LocaleKeys.gateSampleDinaLetter.tr(),
+          name: LocaleKeys.gateSampleDinaName.tr(),
+          line: LocaleKeys.gateSampleDinaPassLine.tr(),
+          status: GateScanStatus.refused,
+        ),
+        GateDemoPassEntity(
+          letter: LocaleKeys.gateSampleLailaLetter.tr(),
+          name: LocaleKeys.gateSampleLailaName.tr(),
+          line: LocaleKeys.gateSampleLailaPassLine.tr(),
+          status: GateScanStatus.refused,
+        ),
+        GateDemoPassEntity(
+          letter: LocaleKeys.gateSampleRaniaLetter.tr(),
+          name: LocaleKeys.gateSampleRaniaName.tr(),
+          line: LocaleKeys.gateSampleRaniaPassLine.tr(),
+          status: GateScanStatus.worker,
+        ),
+        GateDemoPassEntity(
+          letter: LocaleKeys.gateSampleOmarLetter.tr(),
+          name: LocaleKeys.gateSampleOmarName.tr(),
+          line: LocaleKeys.gateSampleResidentVilla27.tr(),
+          status: GateScanStatus.resident,
+        ),
+        GateDemoPassEntity(
+          letter: LocaleKeys.gateSampleMazenLetter.tr(),
+          name: LocaleKeys.gateSampleMazenName.tr(),
+          line: LocaleKeys.gateSampleMazenPassLine.tr(),
+          status: GateScanStatus.resident,
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      surface: AppSurface.dark,
+      backRow: AppBackRow(
+        title: LocaleKeys.gateScannerTitle.tr(),
+        trailingAction: const AppFlashlightButton(),
+      ),
+      body: GateScannerBody(
+        onCodeScanned: () => showAppFloatingSheet<void>(
+          context,
+          builder: (sheetContext) => GateScannerDemoPassesSheetWidget(
+            passes: _demoPasses,
+            onPassSelected: (pass) {
+              Navigator.pop(sheetContext);
+              context.push(GateRoutes.result(pass.status));
+            },
+          ),
+        ),
+        onLockdownPreview: () =>
+            context.push(GateRoutes.result(GateScanStatus.lockdown)),
+      ),
+    );
+  }
+}
+
+class GateSearchScreen extends StatelessWidget {
+  const GateSearchScreen({super.key});
+
+  List<String> get _filters => [
+        LocaleKeys.gateSearchFilterResidents.tr(),
+        LocaleKeys.gateSearchFilterVisitors.tr(),
+        LocaleKeys.gateSearchFilterCars.tr(),
+      ];
+
+  List<GateSearchSectionEntity> get _sections => [
+        GateSearchSectionEntity(
+          title: LocaleKeys.gateSearchResidentsSection.tr(),
+          people: [
+            GateResidentEntity(
+              letter: LocaleKeys.gateSampleOmarLetter.tr(),
+              name: LocaleKeys.gateSampleOmarName.tr(),
+              line: LocaleKeys.gateSampleOmarUnitLine.tr(),
+            ),
+          ],
+        ),
+        GateSearchSectionEntity(
+          title: LocaleKeys.gateSearchFamilySection
+              .tr(namedArgs: {'name': LocaleKeys.gateSampleOmarName.tr()}),
+          people: [
+            GateResidentEntity(
+              letter: LocaleKeys.gateSampleNourLetter.tr(),
+              name: LocaleKeys.gateSampleNourName.tr(),
+              line: LocaleKeys.gateSampleNourLine.tr(),
+            ),
+          ],
+        ),
+        GateSearchSectionEntity(
+          title: LocaleKeys.gateSearchRegisteredSection.tr(),
+          people: [
+            GateResidentEntity(
+              letter: LocaleKeys.gateSampleRaniaLetter.tr(),
+              name: LocaleKeys.gateSampleRaniaName.tr(),
+              line: LocaleKeys.gateSampleRaniaSearchLine.tr(),
+            ),
+            GateResidentEntity(
+              letter: LocaleKeys.gateSampleAhmedLetter.tr(),
+              name: LocaleKeys.gateSampleAhmedName.tr(),
+              line: LocaleKeys.gateSampleAhmedSearchLine.tr(),
+            ),
+          ],
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      hasTabBar: true,
+      backRow: AppBackRow(title: LocaleKeys.gateSearchTitle.tr()),
+      body: GateSearchBody(filters: _filters, sections: _sections),
+    );
+  }
+}
+
+class GateShiftLogScreen extends StatelessWidget {
+  const GateShiftLogScreen({super.key});
+
+  List<String> get _filters => [
+        LocaleKeys.commonAll.tr(),
+        LocaleKeys.gateLogFilterEntries.tr(),
+        LocaleKeys.gateLogFilterRefusals.tr(),
+        LocaleKeys.gateLogFilterManual.tr(),
+      ];
+
+  List<GateVisitEntity> get _entries => [
+        GateVisitEntity(
+          icon: AppIcons.logIn,
+          title: LocaleKeys.gateSampleMostafaName.tr(),
+          subtitle: LocaleKeys.gateSampleMostafaLine.tr(),
+          time: '16:06',
+        ),
+        GateVisitEntity(
+          icon: AppIcons.logIn,
+          title: LocaleKeys.gateSampleAhmedName.tr(),
+          subtitle: LocaleKeys.gateSampleAhmedLogLine.tr(),
+          time: '16:02',
+        ),
+        GateVisitEntity(
+          icon: AppIcons.ban,
+          title: LocaleKeys.gateSampleTarekName.tr(),
+          subtitle: LocaleKeys.gateSampleTarekLine.tr(),
+          time: '15:48',
+        ),
+        GateVisitEntity(
+          icon: AppIcons.ban,
+          title: LocaleKeys.gateSampleDinaName.tr(),
+          subtitle: LocaleKeys.gateSampleDinaLogLine.tr(),
+          time: '12:30',
+        ),
+        GateVisitEntity(
+          icon: AppIcons.logIn,
+          title: LocaleKeys.gateSampleRaniaName.tr(),
+          subtitle: LocaleKeys.gateSampleRaniaLogLine.tr(),
+          time: '09:04',
+        ),
+        GateVisitEntity(
+          icon: AppIcons.car,
+          title: LocaleKeys.gateSampleOmarName.tr(),
+          subtitle: LocaleKeys.gateSampleOmarLine.tr(),
+          time: '08:40',
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      hasTabBar: true,
+      body: GateShiftLogBody(
+        entriesCount: 128,
+        refusalsCount: 2,
+        shiftStartTime: '06:00',
+        filters: _filters,
+        entries: _entries,
+      ),
+    );
+  }
+}
+
+class GateWaitingScreen extends StatelessWidget {
+  const GateWaitingScreen({super.key});
+
+  GateVisitRequestEntity get _request => GateVisitRequestEntity(
+        visitorLetter: LocaleKeys.gateSampleMostafaLetter.tr(),
+        visitorName: LocaleKeys.gateSampleMostafaName.tr(),
+        visitorLine: LocaleKeys.gateSampleMostafaVisitLine.tr(),
+        residentName: LocaleKeys.gateSampleOmarName.tr(),
+        residentPhone: '01012345627',
+        unit: LocaleKeys.gateSampleVilla27.tr(),
+        note: LocaleKeys.gateSampleAcTechnician.tr(),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final request = _request;
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.gateWaitingTitle.tr()),
+      body: GateWaitingBody(
+        request: request,
+        deliveredLine: LocaleKeys.gateSampleOmarDelivered.tr(),
+        totalSeconds: 120,
+        initialSeconds: 78,
+        onTimeUp: () => context.pushReplacement(
+            GateRoutes.residentAnswer(GateResidentAnswer.noAnswer)),
+        onApprovedPreview: () => context.pushReplacement(
+            GateRoutes.residentAnswer(GateResidentAnswer.approved)),
+        onRefusedPreview: () => context.pushReplacement(
+            GateRoutes.residentAnswer(GateResidentAnswer.refused)),
+      ),
+      pinned: GateWaitingActionsWidget(
+        residentName: request.residentName,
+        onCallPressed: () {},
+        onCancelPressed: () => context.go(GateRoutes.home),
+      ),
+    );
+  }
+}
+
+class GateWalkInScreen extends StatelessWidget {
+  const GateWalkInScreen({super.key});
+
+  GateResidentEntity get _resident => GateResidentEntity(
+        letter: LocaleKeys.gateSampleOmarLetter.tr(),
+        name: LocaleKeys.gateSampleOmarName.tr(),
+        line: LocaleKeys.gateSampleOmarUnitLine.tr(),
+      );
+
+  List<String> get _previousVisitors =>
+      [LocaleKeys.gateSampleAhmedName.tr(), LocaleKeys.gateSampleDinaName.tr()];
+
+  @override
+  Widget build(BuildContext context) {
+    final resident = _resident;
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.gateWalkInTitle.tr()),
+      body: GateWalkInBody(
+          resident: resident, previousVisitors: _previousVisitors),
+      pinned: GateWalkInSendActionsWidget(
+        residentName: resident.name,
+        onSendPressed: () => context.pushReplacement(GateRoutes.waiting),
+      ),
+    );
+  }
+}
+
+class StaffGateArrivalScreen extends StatelessWidget {
+  const StaffGateArrivalScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final backRow = AppBackRow(title: LocaleKeys.gateResultTitle.tr());
+    return AppLoadView<List<GateExpectedCourierEntity>>(
+      load: () => GateBackendContext.withCompound(
+        (compoundId) => serviceLocator<GetExpectedCouriers>()(compoundId),
+      ),
+      backRow: backRow,
+      builder: (context, couriers, reload) {
+        final courier = couriers.firstOrNull;
+        if (courier == null) {
+          return AppScaffold(
+            backRow: backRow,
+            body: AppStatusBody.message(
+              icon: AppIcons.package,
+              title: LocaleKeys.gateBackendNoExpectedCouriers.tr(),
+              line: '',
+            ),
+          );
+        }
+        final windowEnd = courier.windowEndsAt == null
+            ? '--'
+            : formatClock(clockOf(courier.windowEndsAt!));
+        final arrival = GateArrivalEntity(
+          kind: GateArrivalKind.delivery,
+          heroLine: courier.shopName ?? courier.courierName,
+          residentName: courier.courierName,
+          explanation: LocaleKeys.gateArrivalDeliveryHint
+              .tr(namedArgs: {'name': courier.courierName}),
+          facts: [
+            GateFactEntity(
+              icon: AppIcons.user,
+              label: LocaleKeys.gateArrivalCourier.tr(),
+              value: courier.courierName,
+            ),
+            if (courier.shopName case final shop?)
+              GateFactEntity(
+                icon: AppIcons.store,
+                label: LocaleKeys.deskNewParcelCarrier.tr(),
+                value: shop,
+              ),
+            GateFactEntity(
+              icon: AppIcons.package,
+              label: LocaleKeys.gateArrivalHandover.tr(),
+              value: LocaleKeys.gateBackendCourierDeliveriesCount.tr(
+                  namedArgs: {
+                    'count': ltrIsolate('${courier.deliveriesCount}')
+                  }),
+            ),
+            GateFactEntity(
+              icon: AppIcons.clock,
+              label: LocaleKeys.gateArrivalTime.tr(),
+              value: windowEnd,
+            ),
+          ],
+        );
+        return AppBackendAction(
+          builder: (context, isBusy, send) => AppScaffold(
+            backRow: backRow,
+            body: GateArrivalBody(arrival: arrival),
+            pinned: GateArrivalActionsWidget(
+              kind: GateArrivalKind.delivery,
+              explanation: arrival.explanation,
+              residentName: arrival.residentName,
+              onAllowPressed: isBusy
+                  ? null
+                  : () => send(
+                        () => GateBackendContext.withGate(
+                          (gateId) => serviceLocator<RecordCourierExit>()(
+                            RecordCourierExitParams(
+                              gateId: gateId,
+                              courierId: courier.courierId,
+                            ),
+                          ),
+                        ),
+                        onSuccess: (_) {
+                          context.showAppMessage(
+                              LocaleKeys.gateBackendCourierExitDone.tr());
+                          context.go(GateRoutes.home);
+                        },
+                      ),
+              onRefusePressed: () => context.pop(),
+              onCallPressed: () {},
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// «الزيارات المتوقعة» with a backend: `expected_arrivals` (next 3 hours),
+/// with trucks in their own section. The chosen filter chip lives in a
+/// [SelectionCubit], started from the route's `?filter=`.
+class StaffGateExpectedScreen extends StatelessWidget {
+  const StaffGateExpectedScreen({super.key, this.initialFilter});
+
+  /// `?filter=` of the route: visitors, workers, rides, deliveries, trucks.
+  final String? initialFilter;
+
+  static const filterKeys = [
+    'all',
+    'visitors',
+    'workers',
+    'rides',
+    'deliveries',
+    'trucks'
+  ];
+
+  static int _indexOf(String? filterKey) {
+    final index = filterKeys.indexOf(filterKey ?? '');
+    return index < 0 ? 0 : index;
+  }
+
+  static bool _matches(GateExpectedPassEntity pass, int filter) =>
+      switch (filter) {
+        1 => const ['guest', 'booking_guest', 'vehicle', 'emergency_access']
+            .contains(pass.kind),
+        2 => pass.kind == 'worker',
+        3 => pass.kind == 'ride',
+        4 => const ['delivery', 'market_delivery', 'courier']
+            .contains(pass.kind),
+        _ => true,
+      };
+
+  static GateVisitEntity _visitOf(GateExpectedPassEntity pass) {
+    final title = pass.visitorName ??
+        pass.provider ??
+        pass.vehicleModel ??
+        GateBackendTexts.kind(pass.isTruck ? 'truck' : pass.kind);
+    final icon = pass.isTruck
+        ? AppIcons.truck
+        : pass.kind == 'guest'
+            ? null
+            : GateBackendTexts.kindIcon(pass.kind);
+    final at = pass.expectedAt ?? pass.windowStartsAt;
+    return GateVisitEntity(
+      letter: icon == null ? firstLetter(title) : null,
+      icon: icon,
+      title: title,
+      subtitle: pass.noteToGuard ??
+          GateBackendTexts.kindAndUnit(pass.kind, pass.unitName),
+      time: at == null ? '' : clockOf(at),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // A new route filter (the delivery button) starts a new selection.
+    return BlocProvider(
+      key: ValueKey(initialFilter),
+      create: (_) => SelectionCubit(_indexOf(initialFilter)),
+      child: AppLoadView<List<GateExpectedPassEntity>>(
+        load: () => GateBackendContext.withCompound(
+            (compoundId) => serviceLocator<GetExpectedArrivals>()(compoundId)),
+        hasTabBar: true,
+        refreshEvery: const Duration(minutes: 1),
+        builder: (context, passes, reload) =>
+            BlocBuilder<SelectionCubit, int>(
+          builder: (context, filter) => _buildList(context, passes, filter),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildList(
+    BuildContext context,
+    List<GateExpectedPassEntity> passes,
+    int filter,
+  ) {
+    final upcomingPasses = [
+      for (final pass in passes)
+        if (!pass.isTruck && filter != 5 && _matches(pass, filter)) pass
+    ];
+    final upcoming = [for (final pass in upcomingPasses) _visitOf(pass)];
+    final trucks = [
+      for (final pass in passes)
+        if (pass.isTruck && (filter == 0 || filter == 5)) _visitOf(pass)
+    ];
+    return AppScaffold(
+      hasTabBar: true,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GateExpectedBody(
+            filters: [
+              LocaleKeys.commonAll.tr(),
+              LocaleKeys.gateExpectedFilterVisitors.tr(),
+              LocaleKeys.gateExpectedFilterWorkers.tr(),
+              LocaleKeys.gateExpectedFilterRides.tr(),
+              LocaleKeys.gateExpectedFilterDeliveries.tr(),
+              LocaleKeys.gateExpectedFilterTrucks.tr(),
+            ],
+            upcomingVisits: upcoming,
+            trucks: trucks,
+            initialFilterIndex: filter,
+            onFilterSelected: context.read<SelectionCubit>().select,
+            onUpcomingPressed: (index) {
+              final pass = upcomingPasses[index];
+              if (pass.kind == 'delivery' || pass.kind == 'courier') {
+                context.push(GateRoutes.arrival(GateArrivalKind.delivery));
+              }
+            },
+          ),
+          if (passes.isEmpty)
+            AppStatusBody.message(
+              icon: AppIcons.calendarClock,
+              title: LocaleKeys.gateBackendNothingExpected.tr(),
+              line: LocaleKeys.gateBackendNothingExpectedLine.tr(),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+typedef _InsideBoard = (GateInsideCountsEntity, List<GateInsideEntryEntity>);
+
+/// «داخل الكمبوند» with a backend: `inside_now` and `inside_now_counts`.
+/// There is no check-out: people leave the list when their time ends.
+/// The over-time banner and «متأخر» marks were taken out on request. The
+/// chosen filter chip lives in a [SelectionCubit].
+class StaffGateInsideScreen extends StatelessWidget {
+  const StaffGateInsideScreen({super.key});
+
+  /// Index 0 is all, then the chips in order: visitors, workers, cars,
+  /// deliveries.
+  static const _filterCategories = [
+    null,
+    GateInsideCategory.visitors,
+    GateInsideCategory.workers,
+    GateInsideCategory.cars,
+    GateInsideCategory.deliveries,
+  ];
+
+  static ResultFuture<_InsideBoard> _load() =>
+      GateBackendContext.withCompound((compoundId) async {
+        final counts = serviceLocator<GetInsideNowCounts>()(compoundId);
+        final entries = serviceLocator<GetInsideNow>()(compoundId);
+        final countsResult = await counts;
+        final entriesResult = await entries;
+        final failure = countsResult.getLeft().toNullable() ??
+            entriesResult.getLeft().toNullable();
+        if (failure != null) return Left(failure);
+        return Right((
+          countsResult.getOrElse((_) => const GateInsideCountsEntity()),
+          entriesResult.getOrElse((_) => const []),
+        ));
+      });
+
+  static IconData? _iconOf(GateInsideCategory category) => switch (category) {
+        GateInsideCategory.cars => AppIcons.car,
+        GateInsideCategory.deliveries => AppIcons.package,
+        GateInsideCategory.workers || GateInsideCategory.visitors => null,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (_) => SelectionCubit(),
+      child: AppLoadView<_InsideBoard>(
+        load: _load,
+        hasTabBar: true,
+        refreshEvery: const Duration(seconds: 30),
+        builder: (context, board, reload) =>
+            BlocBuilder<SelectionCubit, int>(
+          builder: (context, filter) =>
+              _buildBoard(context, board, filter),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBoard(BuildContext context, _InsideBoard board, int filter) {
+    final (counts, entries) = board;
+    final category = _filterCategories[filter];
+    return AppScaffold(
+      hasTabBar: true,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GateInsideBody(
+            totalCount: counts.total,
+            onFilterSelected: context.read<SelectionCubit>().select,
+            filters: [
+              LocaleKeys.gateInsideFilterAll
+                  .tr(namedArgs: {'count': ltrIsolate('${counts.total}')}),
+              LocaleKeys.gateInsideFilterVisitors.tr(
+                  namedArgs: {'count': ltrIsolate('${counts.visitors}')}),
+              LocaleKeys.gateInsideFilterWorkers.tr(
+                  namedArgs: {'count': ltrIsolate('${counts.workers}')}),
+              LocaleKeys.gateInsideFilterCars
+                  .tr(namedArgs: {'count': ltrIsolate('${counts.cars}')}),
+              LocaleKeys.gateInsideFilterDeliveries.tr(
+                  namedArgs: {'count': ltrIsolate('${counts.deliveries}')}),
+            ],
+            visits: [
+              for (final entry in entries)
+                if (category == null || entry.category == category)
+                GateVisitEntity(
+                  letter: _iconOf(entry.category) == null
+                      ? firstLetter(entry.label)
+                      : null,
+                  icon: _iconOf(entry.category),
+                  title: entry.label,
+                  subtitle: GateBackendTexts.kind(switch (entry.category) {
+                    GateInsideCategory.workers => 'worker',
+                    GateInsideCategory.cars => 'vehicle',
+                    GateInsideCategory.deliveries => 'delivery',
+                    GateInsideCategory.visitors => 'guest',
+                  }),
+                  time: GateBackendTexts.timeAgo(entry.enteredAt),
+                ),
+            ],
+          ),
+          if (entries.isEmpty)
+            AppStatusBody.message(
+              icon: AppIcons.users,
+              title: LocaleKeys.gateBackendNobodyInside.tr(),
+              line: LocaleKeys.gateBackendNobodyInsideLine.tr(),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The compound emergency at the gate (`active_emergency_info`). Every
+/// scan is refused meanwhile; «تأكيد الاستلام» calls
+/// `acknowledge_emergency` for this gate.
+class StaffGateLockdownAlertScreen extends StatelessWidget {
+  const StaffGateLockdownAlertScreen({super.key});
+
+  /// Emergencies already confirmed on this phone, so the home does not
+  /// open the same alert again.
+  static final Set<String> acknowledgedIds = {};
+
+  @override
+  Widget build(BuildContext context) {
+    return AppLoadView<GateEmergencyEntity?>(
+      load: () => GateBackendContext.withCompound(
+          (compoundId) => serviceLocator<GetActiveEmergency>()(compoundId)),
+      surface: AppSurface.dark,
+      builder: (context, emergency, reload) {
+        final declaredAt = emergency?.declaredAt;
+        return AppBackendAction(
+          builder: (context, isBusy, send) => AppScaffold(
+            surface: AppSurface.dark,
+            body: GateAlertBody(
+              icon: AppIcons.siren,
+              title: LocaleKeys.gateAlertLockdownTitle.tr(),
+              line: emergency?.place ?? emergency?.kind ?? '',
+              facts: [
+                if (declaredAt != null)
+                  GateFactEntity(
+                    icon: AppIcons.clock,
+                    label: LocaleKeys.gateAlertStarted.tr(),
+                    value: formatClock(clockOf(declaredAt)),
+                  ),
+                if (emergency?.declaredByName case final name?)
+                  GateFactEntity(
+                    icon: AppIcons.user,
+                    label: LocaleKeys.gateAlertAnnouncedBy.tr(),
+                    value: name,
+                  ),
+                GateFactEntity(
+                  icon: AppIcons.ban,
+                  label: LocaleKeys.gateAlertInstructions.tr(),
+                  value: LocaleKeys.gateSampleLockdownExitOnly.tr(),
+                ),
+              ],
+            ),
+            pinned: GateAlertActionsWidget(
+              kind: GateAlertKind.lockdown,
+              onConfirmPressed: () {
+                final emergencyId = emergency?.emergencyId;
+                if (emergencyId == null) {
+                  context.go(GateRoutes.home);
+                  return;
+                }
+                send(
+                  () => GateBackendContext.withGate(
+                    (gateId) => serviceLocator<AcknowledgeEmergency>()(
+                      AcknowledgeEmergencyParams(
+                        emergencyId: emergencyId,
+                        gateId: gateId,
+                      ),
+                    ),
+                  ),
+                  onSuccess: (_) {
+                    acknowledgedIds.add(emergencyId);
+                    context.showAppMessage(
+                        LocaleKeys.gateBackendEmergencyAcknowledged.tr());
+                    context.go(GateRoutes.home);
+                  },
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class StaffGateNotificationsScreen extends StatefulWidget {
+  const StaffGateNotificationsScreen({super.key});
+
+  @override
+  State<StaffGateNotificationsScreen> createState() =>
+      _StaffGateNotificationsScreenState();
+}
+
+class _StaffGateNotificationsScreenState
+    extends State<StaffGateNotificationsScreen> {
+  static const int _pageSize = 50;
+  final List<StaffNotificationEntity> _extraPages = [];
+  bool _hasMore = true;
+  bool _isLoadingMore = false;
+
+  static bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  static GateNotificationEntity _itemOf(StaffNotificationEntity notification) {
+    final isToday = _isSameDay(notification.createdAt, DateTime.now());
+    return GateNotificationEntity(
+      id: notification.id,
+      icon: notification.type.contains('walkin') ||
+              notification.type.contains('gate')
+          ? AppIcons.userCheck
+          : notification.type.contains('parcel')
+              ? AppIcons.package
+              : notification.type.contains('emergency') ||
+                      notification.type.contains('sos')
+                  ? AppIcons.siren
+                  : AppIcons.bell,
+      title: notification.title ??
+          notification.type.replaceAll(RegExp(r'[._]'), ' '),
+      line: notification.body ?? '',
+      time: isToday
+          ? GateBackendTexts.timeAgo(notification.createdAt)
+          : formatClock(clockOf(notification.createdAt)),
+      isUnread: notification.isUnread,
+    );
+  }
+
+  Future<void> _loadMore(String lastId) async {
+    if (_isLoadingMore) return;
+    setState(() => _isLoadingMore = true);
+    final result = await serviceLocator<GetMyNotifications>()(
+      GetMyNotificationsParams(before: lastId, limit: _pageSize),
+    );
+    if (!mounted) return;
+    setState(() => _isLoadingMore = false);
+    result.match(
+      context.showFailureMessage,
+      (page) => setState(() {
+        _extraPages.addAll(page);
+        if (page.length < _pageSize) _hasMore = false;
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final backRow = AppBackRow(title: LocaleKeys.commonNotifications.tr());
+    return AppLoadView<List<StaffNotificationEntity>>(
+      load: () => serviceLocator<GetMyNotifications>()(
+        const GetMyNotificationsParams(limit: _pageSize),
+      ),
+      backRow: backRow,
+      hasTabBar: true,
+      builder: (context, firstPage, reload) {
+        final notifications = [...firstPage, ..._extraPages];
+        final canLoadMore = _hasMore &&
+            (firstPage.length >= _pageSize || _extraPages.isNotEmpty) &&
+            notifications.isNotEmpty;
+        final now = DateTime.now();
+        final today = [
+          for (final notification in notifications)
+            if (_isSameDay(notification.createdAt, now)) _itemOf(notification),
+        ];
+        final earlier = [
+          for (final notification in notifications)
+            if (!_isSameDay(notification.createdAt, now)) _itemOf(notification),
+        ];
+        final unread =
+            notifications.where((notification) => notification.isUnread).length;
+        return AppScaffold(
+          backRow: backRow,
+          hasTabBar: true,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              GateNotificationsBody(
+                filters: [
+                  LocaleKeys.commonAll.tr(),
+                  LocaleKeys.notificationsUnread
+                      .tr(namedArgs: {'count': ltrIsolate('$unread')}),
+                ],
+                sections: [
+                  if (today.isNotEmpty)
+                    GateNotificationSectionEntity(
+                      title: LocaleKeys.commonToday.tr(),
+                      linkLabel: LocaleKeys.notificationsMarkAllRead.tr(),
+                      items: today,
+                    ),
+                  if (earlier.isNotEmpty)
+                    GateNotificationSectionEntity(
+                      title: LocaleKeys.notificationsBackendEarlier.tr(),
+                      linkLabel: today.isEmpty
+                          ? LocaleKeys.notificationsMarkAllRead.tr()
+                          : null,
+                      items: earlier,
+                    ),
+                ],
+                onMarkAllReadPressed: () async {
+                  final result =
+                      await serviceLocator<MarkAllNotificationsRead>()(
+                          const NoParams());
+                  if (!context.mounted) return;
+                  result.match(context.showFailureMessage, (_) {
+                    _extraPages.clear();
+                    _hasMore = true;
+                    reload();
+                  });
+                },
+                onNotificationPressed: (item) async {
+                  final id = item.id;
+                  if (!item.isUnread || id == null || id.isEmpty) return;
+                  final result =
+                      await serviceLocator<MarkNotificationsRead>()([id]);
+                  if (!context.mounted) return;
+                  result.match(context.showFailureMessage, (_) {
+                    _extraPages.clear();
+                    _hasMore = true;
+                    reload();
+                  });
+                },
+              ),
+              if (canLoadMore) ...[
+                Gap.h16,
+                Padding(
+                  padding: AppSpace.screenHorizontal,
+                  child: AppSecondaryButton(
+                    label: LocaleKeys.notificationsBackendLoadMore.tr(),
+                    icon: AppIcons.history,
+                    onPressed: _isLoadingMore
+                        ? null
+                        : () => _loadMore(notifications.last.id),
+                  ),
+                ),
+              ],
+              if (notifications.isEmpty)
+                AppStatusBody.message(
+                  icon: AppIcons.bell,
+                  title: LocaleKeys.notificationsBackendEmpty.tr(),
+                  line: LocaleKeys.notificationsBackendEmptyLine.tr(),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class StaffGatePatrolRecordedArgs {
+  const StaffGatePatrolRecordedArgs({
+    required this.pointNumber,
+    required this.pointName,
+    required this.recordedAt,
+    required this.nextPointName,
+    required this.doneCount,
+    required this.totalCount,
+  });
+
+  final int pointNumber;
+  final String pointName;
+  final String recordedAt;
+  final String nextPointName;
+  final int doneCount;
+  final int totalCount;
+}
+
+class StaffGatePatrolRecordedScreen extends StatelessWidget {
+  const StaffGatePatrolRecordedScreen({super.key, required this.args});
+
+  final StaffGatePatrolRecordedArgs args;
+
+  @override
+  Widget build(BuildContext context) {
+    final remaining = args.totalCount - args.doneCount;
+    return AppScaffold(
+      surface: AppSurface.light,
+      backRow: AppBackRow(
+        title: LocaleKeys.gatePatrolTitle.tr(),
+        trailingAction: GatePatrolProgressChipWidget(
+          doneCount: args.doneCount,
+          totalCount: args.totalCount,
+        ),
+      ),
+      body: GatePatrolRecordedBody(
+        pointNumber: args.pointNumber,
+        pointName: args.pointName,
+        recordedAt: args.recordedAt,
+        nextPointName: args.nextPointName,
+        distanceMeters: 0,
+        remainingPoints: remaining < 0 ? 0 : remaining,
+      ),
+      pinned: GatePatrolRecordedActionsWidget(
+        onNextPressed: () => context.pop(),
+        onIssuePressed: () => context.push(GateRoutes.reportIssue),
+      ),
+    );
+  }
+}
+
+/// The night patrol with a backend: `start_patrol` (or the run already
+/// going), then one `scan_patrol_point` per tag, with `my_patrol` showing
+/// the next point. The tag's code is typed until NFC reading is built.
+class StaffGatePatrolScreen extends StatefulWidget {
+  const StaffGatePatrolScreen({super.key});
+
+  /// The only route on the dev compound.
+  static const String routeKey = 'night';
+
+  @override
+  State<StaffGatePatrolScreen> createState() => _StaffGatePatrolScreenState();
+}
+
+class _StaffGatePatrolScreenState extends State<StaffGatePatrolScreen> {
+  GatePatrolProgressEntity? _progress;
+  bool _isBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _run(() => serviceLocator<StartPatrol>()(StaffGatePatrolScreen.routeKey));
+  }
+
+  /// Runs one call; its new progress replaces the old one.
+  Future<void> _run(
+      ResultFuture<GatePatrolProgressEntity> Function() call) async {
+    if (_isBusy) return;
+    setState(() => _isBusy = true);
+    final result = await call();
+    if (!mounted) return;
+    setState(() => _isBusy = false);
+    result.match(
+      context.showFailureMessage,
+      (progress) {
+        final previous = _progress;
+        setState(() => _progress = progress);
+        if (progress.isFinished) {
+          context.showAppMessage(LocaleKeys.gateBackendPatrolDone.tr());
+          context.pop();
+        } else if (previous != null) {
+          context.push(
+            GateRoutes.patrolRecorded,
+            extra: StaffGatePatrolRecordedArgs(
+              pointNumber: progress.doneCount,
+              pointName: previous.nextPointName ?? '',
+              recordedAt: clockOf(DateTime.now()),
+              nextPointName: progress.nextPointName ?? '',
+              doneCount: progress.doneCount,
+              totalCount: progress.totalCount,
+            ),
+          );
+        }
+      },
+    );
+  }
+
+  void _submitTagCode(GatePatrolProgressEntity progress, String tagCode) {
+    _run(() => serviceLocator<ScanPatrolPoint>()(
+          ScanPatrolPointParams(runId: progress.runId, tagCode: tagCode),
+        ));
+  }
+
+  void _openQrScanner(GatePatrolProgressEntity progress) {
+    showAppFloatingSheet<void>(
+      context,
+      builder: (sheetContext) => GatePatrolQrSheetWidget(
+        onCodeScanned: (tagCode) {
+          Navigator.pop(sheetContext);
+          _submitTagCode(progress, tagCode);
+        },
+        onManualEntryPressed: () {
+          Navigator.pop(sheetContext);
+          _openTagEntry(progress);
+        },
+      ),
+    );
+  }
+
+  void _openTagEntry(GatePatrolProgressEntity progress) {
+    showAppFloatingSheet<void>(
+      context,
+      builder: (sheetContext) => GateManualCodeSheetWidget(
+        onCodeSubmitted: (tagCode) {
+          Navigator.pop(sheetContext);
+          _submitTagCode(progress, tagCode);
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = _progress;
+    final backRow = AppBackRow(
+      title: LocaleKeys.gatePatrolTitle.tr(),
+      trailingAction: progress == null
+          ? null
+          : GatePatrolProgressChipWidget(
+              doneCount: progress.doneCount,
+              totalCount: progress.totalCount,
+            ),
+    );
+    if (progress == null || progress.isFinished) {
+      return AppScaffold(
+        surface: AppSurface.light,
+        backRow: backRow,
+        body: const AppStatusBody.loading(),
+      );
+    }
+    return AppScaffold(
+      surface: AppSurface.light,
+      backRow: backRow,
+      body: GatePatrolBody(
+        point: GatePatrolPointEntity(
+          number: progress.doneCount + 1,
+          name: progress.nextPointName ?? '',
+          checkFor: progress.nextPointCheck ?? '',
+          doneCount: progress.doneCount,
+          totalCount: progress.totalCount,
+        ),
+      ),
+      pinned: GatePatrolActionsWidget(
+        onScanPressed: _isBusy ? null : () => _openQrScanner(progress),
+        onCantFindPressed: null,
+      ),
+    );
+  }
+}
+
+class StaffGatePlateResultArgs {
+  const StaffGatePlateResultArgs({
+    required this.outcome,
+    required this.plate,
+    required this.result,
+  });
+
+  final GateScanOutcomeEntity outcome;
+  final GatePlateEntity plate;
+  final GatePlateResult result;
+}
+
+class StaffGatePlateResultScreen extends StatelessWidget {
+  const StaffGatePlateResultScreen({super.key, required this.args});
+
+  final StaffGatePlateResultArgs args;
+
+  @override
+  Widget build(BuildContext context) {
+    final isRegistered = args.result == GatePlateResult.registered;
+    final outcome = args.outcome;
+    final ownerName = outcome.personName ?? '';
+    final owner = GateResidentEntity(
+      letter: firstLetter(ownerName.isEmpty ? '#' : ownerName),
+      name: ownerName,
+      line: outcome.unitName ?? '',
+    );
+    final facts = <GateFactEntity>[
+      if (outcome.parkingBay case final bay?)
+        GateFactEntity(
+          icon: AppIcons.squareParking,
+          label: LocaleKeys.gateResultParkingSpot.tr(),
+          value: bay,
+        ),
+      if (outcome.otherCarsToday.isNotEmpty)
+        GateFactEntity(
+          icon: AppIcons.car,
+          label: LocaleKeys.gateBackendOtherCarsToday.tr(),
+          value: outcome.otherCarsToday.join(' · '),
+        ),
+    ];
+    return AppScaffold(
+      backRow: AppBackRow(title: LocaleKeys.gatePlateResultTitle.tr()),
+      body: GatePlateResultBody(
+        result: args.result,
+        plate: args.plate,
+        carName: outcome.unitName ?? '',
+        owner: owner,
+        facts: facts,
+      ),
+      pinned: GatePlateResultActionsWidget(
+        result: args.result,
+        ownerName: owner.name,
+        onPrimaryPressed: isRegistered
+            ? () => context.go(GateRoutes.home)
+            : () => context.pushReplacement(GateRoutes.walkIn),
+        onSecondaryPressed: () => context.pop(),
+      ),
+    );
+  }
+}
+
+/// «لوحة سيارة» with a backend: recent plates as chips (`recent_plates`),
+/// and the typed plate checked through `gate-scan` /plate. An unknown plate
+/// opens the designed «لوحة غير مسجلة» screen (ask the resident).
+class StaffGatePlateScreen extends StatefulWidget {
+  const StaffGatePlateScreen({super.key});
+
+  @override
+  State<StaffGatePlateScreen> createState() => _StaffGatePlateScreenState();
+}
+
+class _StaffGatePlateScreenState extends State<StaffGatePlateScreen> {
+  final TextEditingController _lettersController = TextEditingController();
+  final TextEditingController _digitsController = TextEditingController();
+
+  @override
+  void dispose() {
+    _lettersController.dispose();
+    _digitsController.dispose();
+    super.dispose();
+  }
+
+  void _openOutcome(
+    BuildContext context,
+    GateScanOutcomeEntity outcome,
+    GatePlateEntity plate,
+  ) {
+    final isUnknown = outcome.decision == GateScanDecision.refused &&
+        outcome.reasonCode == 'unknown_plate';
+    if (isUnknown) {
+      context.push(
+        GateRoutes.plateResult(GatePlateResult.unknown),
+        extra: StaffGatePlateResultArgs(
+          outcome: outcome,
+          plate: plate,
+          result: GatePlateResult.unknown,
+        ),
+      );
+      return;
+    }
+    if (outcome.decision == GateScanDecision.residentLogged ||
+        (outcome.decision == GateScanDecision.valid &&
+            outcome.passKind == 'resident')) {
+      context.push(
+        GateRoutes.plateResult(GatePlateResult.registered),
+        extra: StaffGatePlateResultArgs(
+          outcome: outcome,
+          plate: plate,
+          result: GatePlateResult.registered,
+        ),
+      );
+      return;
+    }
+    openScanOutcome(context, outcome);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final backRow = AppBackRow(title: LocaleKeys.gatePlateTitle.tr());
+    return AppLoadView<List<GateRecentPlateEntity>>(
+      load: () => GateBackendContext.withGate(
+          (gateId) => serviceLocator<GetRecentPlates>()(gateId)),
+      backRow: backRow,
+      builder: (context, plates, reload) => AppBackendAction(
+        builder: (context, isBusy, send) => AppScaffold(
+          backRow: backRow,
+          body: GatePlateBody(
+            recentPlates: [
+              for (final plate in plates)
+                GatePlateEntity(letters: plate.letters, digits: plate.digits),
+            ],
+            lettersController: _lettersController,
+            digitsController: _digitsController,
+          ),
+          pinned: GatePlateSearchActionsWidget(
+            onSearchPressed: () {
+              final letters = _lettersController.text.trim();
+              final digits = _digitsController.text.trim();
+              if (letters.isEmpty || digits.isEmpty) {
+                context.showAppMessage(LocaleKeys.gateBackendTypePlate.tr());
+                return;
+              }
+              send(
+                () => GateBackendContext.withGate(
+                  (gateId) => serviceLocator<CheckPlate>()(CheckPlateParams(
+                    gateId: gateId,
+                    letters: letters,
+                    digits: digits,
+                  )),
+                ),
+                onSuccess: (GateScanOutcomeEntity outcome) => _openOutcome(
+                  context,
+                  outcome,
+                  GatePlateEntity(letters: letters, digits: digits),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// «لماذا ترفض الدخول؟» with a backend: `refuse_entry` with id_mismatch,
+/// resident_asked_block or other, and the optional note.
+class StaffGateRefuseReasonScreen extends StatefulWidget {
+  const StaffGateRefuseReasonScreen({super.key, required this.outcome});
+
+  final GateScanOutcomeEntity outcome;
+
+  @override
+  State<StaffGateRefuseReasonScreen> createState() =>
+      _StaffGateRefuseReasonScreenState();
+}
+
+class _StaffGateRefuseReasonScreenState
+    extends State<StaffGateRefuseReasonScreen> {
+  static const List<String> _reasonCodes = [
+    'id_mismatch',
+    'resident_asked_block',
+    'other',
+  ];
+
+  final TextEditingController _noteController = TextEditingController();
+  int _reasonIndex = 0;
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  List<AppChoiceData> get _reasons => [
+        AppChoiceData(
+          icon: AppIcons.idCard,
+          title: LocaleKeys.gateRefuseReasonIdMismatch.tr(),
+          line: LocaleKeys.gateRefuseReasonIdMismatchLine.tr(),
+        ),
+        AppChoiceData(
+          icon: AppIcons.userX,
+          title: LocaleKeys.gateRefuseReasonResidentBlocked.tr(),
+          line: LocaleKeys.gateRefuseReasonResidentBlockedLine.tr(),
+        ),
+        AppChoiceData(
+          icon: AppIcons.circleEllipsis,
+          title: LocaleKeys.gateRefuseReasonOther.tr(),
+          line: LocaleKeys.gateRefuseReasonOtherLine.tr(),
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final outcome = widget.outcome;
+    final name = outcome.personName ?? '';
+    return AppBackendAction(
+      builder: (context, isBusy, send) => AppScaffold(
+        backRow: AppBackRow(title: LocaleKeys.gateRefuseReasonTitle.tr()),
+        body: GateRefuseReasonBody(
+          personLetter: firstLetter(name),
+          personName: name,
+          personLine:
+              GateBackendTexts.kindAndUnit(outcome.passKind, outcome.unitName),
+          reasons: _reasons,
+          onReasonChanged: (index) => _reasonIndex = index,
+          noteController: _noteController,
+        ),
+        pinned: GateRefuseReasonActionsWidget(
+          residentName: outcome.hostName ?? '',
+          onLogPressed: () => send(
+            () => serviceLocator<RefuseScannedEntry>()(
+              RefuseScannedEntryParams(
+                scanId: outcome.scanId,
+                reasonCode: _reasonCodes[_reasonIndex],
+                note: _noteController.text,
+              ),
+            ),
+            onSuccess: (_) {
+              context.showAppMessage(LocaleKeys.gateBackendRefusalLogged.tr());
+              context.go(GateRoutes.home);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// «الإبلاغ عن مشكلة» with a backend: `report_incident` at the guard's
+/// post, with up to three photos; the report reaches the security
+/// supervisor.
+class StaffGateReportIssueScreen extends StatefulWidget {
+  const StaffGateReportIssueScreen({super.key});
+
+  @override
+  State<StaffGateReportIssueScreen> createState() =>
+      _StaffGateReportIssueScreenState();
+}
+
+class _StaffGateReportIssueScreenState
+    extends State<StaffGateReportIssueScreen> {
+  final TextEditingController _descriptionController = TextEditingController();
+  int _issueIndex = 0;
+  final List<Uint8List> _photos = [];
+
+  static const int _maxPhotos = 3;
+
+  /// The design's choices and the server's type for each.
+  static const List<GateIncidentType> _types = [
+    GateIncidentType.otherProblem,
+    GateIncidentType.damage,
+    GateIncidentType.suspiciousPerson,
+    GateIncidentType.otherProblem,
+  ];
+
+  List<AppChoiceData> get _issues => [
+        AppChoiceData(
+          icon: AppIcons.doorOpen,
+          title: LocaleKeys.gateReportOpenDoor.tr(),
+          line: LocaleKeys.gateReportOpenDoorLine.tr(),
+        ),
+        AppChoiceData(
+          icon: AppIcons.lightbulbOff,
+          title: LocaleKeys.gateReportLightOut.tr(),
+          line: LocaleKeys.gateReportLightOutLine.tr(),
+        ),
+        AppChoiceData(
+          icon: AppIcons.eye,
+          title: LocaleKeys.gateReportSuspicious.tr(),
+          line: LocaleKeys.gateReportSuspiciousLine.tr(),
+        ),
+        AppChoiceData(
+          icon: AppIcons.circleEllipsis,
+          title: LocaleKeys.gateReportOther.tr(),
+          line: LocaleKeys.gateReportOtherLine.tr(),
+        ),
+      ];
+
+  @override
+  void dispose() {
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _attachPhoto() async {
+    if (_photos.length >= _maxPhotos) {
+      context.showAppMessage(LocaleKeys.gateReportPhotoLimit.tr());
+      return;
+    }
+    final (outcome, bytes) = await pickPhotoBytes(context);
+    if (!mounted) return;
+    switch (outcome) {
+      case PickPhotoOutcome.picked:
+        if (bytes != null) setState(() => _photos.add(bytes));
+      case PickPhotoOutcome.failed:
+        context.showAppMessage(LocaleKeys.gateReportPhotoFailed.tr());
+      case PickPhotoOutcome.cancelled:
+        break;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final issues = _issues;
+    final place = GateBackendContext.gateName ?? LocaleKeys.gateGateName.tr();
+    return AppBackendAction(
+      builder: (context, isBusy, send) => AppScaffold(
+        backRow: AppBackRow(title: LocaleKeys.gateReportTitle.tr()),
+        body: GateReportIssueBody(
+          locationName: place,
+          issues: issues,
+          onIssueChanged: (index) => _issueIndex = index,
+          descriptionController: _descriptionController,
+          photos: _photos,
+          onAttachPhotoPressed: isBusy ? null : _attachPhoto,
+          onRemovePhoto: isBusy
+              ? null
+              : (index) => setState(() => _photos.removeAt(index)),
+        ),
+        pinned: GateReportIssueActionsWidget(
+          supervisorName: LocaleKeys.rolesSecurityTitle.tr(),
+          onSendPressed: isBusy
+              ? null
+              : () => send(
+                    () => StaffCompound.run(
+                      (compoundId) => serviceLocator<ReportIncident>()(
+                        ReportIncidentParams(
+                          compoundId: compoundId,
+                          type: _types[_issueIndex],
+                          place: place,
+                          // The chosen issue is kept in words: the server
+                          // types are broader than the design's choices.
+                          description: [
+                            issues[_issueIndex].title,
+                            _descriptionController.text.trim(),
+                          ].where((part) => part.isNotEmpty).join(': '),
+                          gateId: GateBackendContext.gateId,
+                          photos: List.of(_photos),
+                        ),
+                      ),
+                    ),
+                    onSuccess: (_) {
+                      context.showAppMessage(
+                          LocaleKeys.gateBackendReportSent.tr());
+                      context.pop();
+                    },
+                  ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The resident's answer with a backend. Approved: `admit_walkin`.
+/// Refused: already logged by the server. No answer: after calling the
+/// resident, «تسجيل الرفض» calls `log_walkin_no_answer`.
+class StaffGateResidentAnswerScreen extends StatelessWidget {
+  const StaffGateResidentAnswerScreen({
+    super.key,
+    required this.answer,
+    required this.session,
+  });
+
+  final GateResidentAnswer answer;
+  final GateWalkinSession session;
+
+  GateVisitRequestEntity get _request => GateVisitRequestEntity(
+        visitorLetter: firstLetter(session.visitorName),
+        visitorName: session.visitorName,
+        visitorLine: session.resident.unitName ?? '',
+        residentName: session.resident.name,
+        residentPhone:
+            session.request.hostPhone ?? session.resident.maskedPhone ?? '',
+        unit: session.resident.unitName ?? '',
+        note: session.note ?? '',
+      );
+
+  List<GateFactEntity> _facts(GateVisitRequestEntity request) {
+    final now = formatClock(clockOf(DateTime.now()));
+    return switch (answer) {
+      GateResidentAnswer.approved => [
+          GateFactEntity(
+              icon: AppIcons.clock,
+              label: LocaleKeys.gateAnswerApprovalTime.tr(),
+              value: now),
+          if (request.note.isNotEmpty)
+            GateFactEntity(
+                icon: AppIcons.pencil,
+                label: LocaleKeys.gateWaitingNote.tr(),
+                value: request.note),
+        ],
+      GateResidentAnswer.refused => [
+          GateFactEntity(
+              icon: AppIcons.clock,
+              label: LocaleKeys.gateAnswerRefusalTime.tr(),
+              value: now),
+          GateFactEntity(
+              icon: AppIcons.house,
+              label: LocaleKeys.gateWaitingUnit.tr(),
+              value: request.unit),
+        ],
+      GateResidentAnswer.noAnswer => [
+          GateFactEntity(
+              icon: AppIcons.user,
+              label: LocaleKeys.gateWaitingVisitor.tr(),
+              value: request.visitorName),
+          GateFactEntity(
+              icon: AppIcons.house,
+              label: LocaleKeys.gateWaitingUnit.tr(),
+              value: request.unit),
+          if (request.residentPhone.isNotEmpty)
+            GateFactEntity(
+              icon: AppIcons.phone,
+              label: LocaleKeys.gateAnswerResidentPhone.tr(),
+              value: formatPhone(request.residentPhone),
+            ),
+        ],
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final request = _request;
+    final requestId = session.request.requestId;
+    return AppBackendAction(
+      builder: (context, isBusy, send) => AppScaffold(
+        backRow: AppBackRow(title: LocaleKeys.gateAnswerTitle.tr()),
+        body: GateResidentAnswerBody(
+            answer: answer, request: request, facts: _facts(request)),
+        pinned: GateResidentAnswerActionsWidget(
+          answer: answer,
+          residentName: request.residentName,
+          onPrimaryPressed: switch (answer) {
+            GateResidentAnswer.approved => () => send(
+                  () => serviceLocator<AdmitWalkin>()(requestId),
+                  onSuccess: (_) {
+                    context.showAppMessage(LocaleKeys.gateBackendAdmitted.tr());
+                    context.go(GateRoutes.home);
+                  },
+                ),
+            GateResidentAnswer.refused => () => context.go(GateRoutes.home),
+            GateResidentAnswer.noAnswer => () {},
+          },
+          onSecondaryPressed: () => send(
+            () => serviceLocator<LogWalkinNoAnswer>()(requestId),
+            onSuccess: (_) {
+              context.showAppMessage(LocaleKeys.gateBackendRefusalLogged.tr());
+              context.go(GateRoutes.home);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The answer of a scan with a backend: «السماح بالدخول» calls
+/// `admit_entry`, «تسجيل الرفض» calls `refuse_entry` with the scan's own
+/// reason, «رفض الدخول» opens the reason screen.
+class StaffGateScanResultScreen extends StatelessWidget {
+  const StaffGateScanResultScreen({super.key, required this.outcome});
+
+  final GateScanOutcomeEntity outcome;
+
+  GateScanStatus get _status => gateScanStatusOf(outcome);
+
+  GateFactEntity? get _gateFact {
+    final gateName = GateBackendContext.gateName;
+    if (gateName == null) return null;
+    return GateFactEntity(
+      icon: AppIcons.mapPin,
+      label: LocaleKeys.gateResultGateLabel.tr(),
+      value: gateName,
+    );
+  }
+
+  GateScanResultEntity _resultFor(String languageCode) {
+    final status = _status;
+    final name = outcome.personName;
+    final hasWindow =
+        outcome.windowStartsAt != null && outcome.windowEndsAt != null;
+    final gateFact = _gateFact;
+    final facts = switch (status) {
+      GateScanStatus.allowed => [
+          if (hasWindow)
+            GateFactEntity(
+              icon: AppIcons.clock,
+              label: LocaleKeys.gateResultAllowedTime.tr(),
+              value: GateBackendTexts.window(
+                  outcome.windowStartsAt, outcome.windowEndsAt),
+            ),
+          if (gateFact != null) gateFact,
+        ],
+      GateScanStatus.refused => [
+          if (outcome.windowEndsAt case final endedAt?)
+            GateFactEntity(
+              icon: AppIcons.calendarX,
+              label: LocaleKeys.gateResultPassEnded.tr(),
+              value: formatClock(clockOf(endedAt)),
+            ),
+          if (gateFact != null) gateFact,
+        ],
+      GateScanStatus.worker => [
+          if (outcome.workDays case final days?)
+            GateFactEntity(
+              icon: AppIcons.calendarDays,
+              label: LocaleKeys.gateResultWorkDays.tr(),
+              value: days,
+            ),
+          if (hasWindow)
+            GateFactEntity(
+              icon: AppIcons.clock,
+              label: LocaleKeys.gateResultWorkHours.tr(),
+              value: GateBackendTexts.window(
+                  outcome.windowStartsAt, outcome.windowEndsAt),
+            ),
+          if (outcome.validUntil case final until?)
+            GateFactEntity(
+              icon: AppIcons.calendarCheck,
+              label: LocaleKeys.gateResultValidUntil.tr(),
+              value: dayAndDateOf(until, languageCode),
+            ),
+        ],
+      GateScanStatus.resident => [
+          if (outcome.parkingBay case final bay?)
+            GateFactEntity(
+              icon: AppIcons.squareParking,
+              label: LocaleKeys.gateResultParkingSpot.tr(),
+              value: bay,
+            ),
+        ],
+      GateScanStatus.lockdown => [
+          if (outcome.emergencyDeclaredAt case final at?)
+            GateFactEntity(
+              icon: AppIcons.clock,
+              label: LocaleKeys.gateResultLockdownStarted.tr(),
+              value: formatClock(clockOf(at)),
+            ),
+          if (outcome.emergencyDeclaredBy case final by?)
+            GateFactEntity(
+              icon: AppIcons.user,
+              label: LocaleKeys.gateResultLockdownBy.tr(),
+              value: by,
+            ),
+        ],
+    };
+    return GateScanResultEntity(
+      status: status,
+      reason: switch (status) {
+        GateScanStatus.refused ||
+        GateScanStatus.lockdown =>
+          GateBackendTexts.reason(outcome.reasonCode),
+        _ => GateBackendTexts.kindAndUnit(outcome.passKind, outcome.unitName),
+      },
+      personLetter: name == null ? null : firstLetter(name),
+      personName: name,
+      personLine:
+          GateBackendTexts.kindAndUnit(outcome.passKind, outcome.unitName),
+      residentName: outcome.hostName,
+      facts: facts,
+    );
+  }
+
+  String _explanation(GateScanResultEntity result) => switch (_status) {
+        GateScanStatus.allowed => LocaleKeys.gateResultAllowedHint
+            .tr(namedArgs: {'name': result.residentName ?? ''}),
+        GateScanStatus.refused => GateBackendTexts.reason(outcome.reasonCode),
+        GateScanStatus.worker => LocaleKeys.gateSampleWorkerHint.tr(),
+        GateScanStatus.resident => LocaleKeys.gateResultResidentHint.tr(),
+        GateScanStatus.lockdown => LocaleKeys.gateResultLockdownHint.tr(),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final result = _resultFor(context.locale.languageCode);
+    final status = _status;
+    return AppBackendAction(
+      builder: (context, isBusy, send) => AppScaffold(
+        backRow: AppBackRow(title: LocaleKeys.gateResultTitle.tr()),
+        body: GateScanResultBody(result: result),
+        pinned: GateScanResultActionsWidget(
+          status: status,
+          explanation: _explanation(result),
+          residentName: result.residentName,
+          onPrimaryPressed: switch (status) {
+            GateScanStatus.allowed || GateScanStatus.worker => () => send(
+                  () => serviceLocator<AdmitScannedEntry>()(outcome.scanId),
+                  onSuccess: (_) {
+                    context.showAppMessage(LocaleKeys.gateBackendAdmitted.tr());
+                    context.go(GateRoutes.home);
+                  },
+                ),
+            GateScanStatus.refused => () => send(
+                  () => serviceLocator<RefuseScannedEntry>()(
+                    RefuseScannedEntryParams(
+                      scanId: outcome.scanId,
+                      reasonCode: outcome.reasonCode ?? 'other',
+                    ),
+                  ),
+                  onSuccess: (_) {
+                    context.showAppMessage(
+                        LocaleKeys.gateBackendRefusalLogged.tr());
+                    context.go(GateRoutes.home);
+                  },
+                ),
+            GateScanStatus.resident || GateScanStatus.lockdown => () =>
+                context.pop(),
+          },
+          onSecondaryPressed: status.isAllowed
+              ? () => context.push(GateRoutes.refuseReason, extra: outcome)
+              : () {},
+        ),
+      ),
+    );
+  }
+}
+
+/// The scanner with a backend. A QR read by the camera goes to
+/// `gate-scan/scan`; a typed code goes to `gate-scan/code`.
+class StaffGateScannerScreen extends StatefulWidget {
+  const StaffGateScannerScreen({super.key});
+
+  @override
+  State<StaffGateScannerScreen> createState() => _StaffGateScannerScreenState();
+}
+
+class _StaffGateScannerScreenState extends State<StaffGateScannerScreen> {
+  final MobileScannerController _camera = AppQrCamera.newController();
+  bool _isChecking = false;
+
+  @override
+  void dispose() {
+    _camera.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      surface: AppSurface.dark,
+      backRow: AppBackRow(
+        title: LocaleKeys.gateScannerTitle.tr(),
+        trailingAction:
+            AppFlashlightButton(onChanged: (_) => _camera.toggleTorch()),
+      ),
+      body: GateScannerBody(
+        camera: AppQrCamera(controller: _camera, onCode: _onTokenScanned),
+        onManualEntryPressed: _openManualEntry,
+      ),
+    );
+  }
+
+  void _openManualEntry() {
+    showAppFloatingSheet<void>(
+      context,
+      builder: (sheetContext) => GateManualCodeSheetWidget(
+        onCodeSubmitted: (code) {
+          Navigator.pop(sheetContext);
+          _check(() => GateBackendContext.withGate(
+                (gateId) => serviceLocator<CheckPassCode>()(
+                    CheckPassCodeParams(gateId: gateId, code: code)),
+              ));
+        },
+      ),
+    );
+  }
+
+  void _onTokenScanned(String token) {
+    _check(() => GateBackendContext.withGate(
+          (gateId) => serviceLocator<ScanPassToken>()(
+              ScanPassTokenParams(gateId: gateId, token: token)),
+        ));
+  }
+
+  /// Checks one scan at a time, with the camera paused until the guard
+  /// comes back from the result screen.
+  Future<void> _check(
+      ResultFuture<GateScanOutcomeEntity> Function() scan) async {
+    if (_isChecking) return;
+    _isChecking = true;
+    await _camera.stop();
+    final result = await scan();
+    if (!mounted) return;
+    switch (result) {
+      case Left(value: final failure):
+        context.showFailureMessage(failure);
+      case Right(value: final outcome):
+        await context.push<void>(GateRoutes.result(gateScanStatusOf(outcome)),
+            extra: outcome);
+    }
+    if (!mounted) return;
+    _isChecking = false;
+    await _camera.start();
+  }
+}
+
+/// Opens the result screen of a scan, a code or a plate.
+void openScanOutcome(BuildContext context, GateScanOutcomeEntity outcome) {
+  context.push(GateRoutes.result(gateScanStatusOf(outcome)), extra: outcome);
+}
+
+/// Resident search with a backend (`search_residents`): the residents
+/// found, then each one's family and the people registered under them.
+class StaffGateSearchScreen extends StatefulWidget {
+  const StaffGateSearchScreen({super.key});
+
+  @override
+  State<StaffGateSearchScreen> createState() => _StaffGateSearchScreenState();
+}
+
+class _StaffGateSearchScreenState extends State<StaffGateSearchScreen> {
+  Timer? _debounce;
+  List<GateResidentMatchEntity> _matches = const [];
+  String _message = LocaleKeys.gateBackendTypeToSearch.tr();
+  bool _isSearching = false;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String query) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () => _search(query));
+  }
+
+  Future<void> _search(String query) async {
+    if (query.trim().length < 2) {
+      setState(() {
+        _matches = const [];
+        _message = LocaleKeys.gateBackendTypeToSearch.tr();
+      });
+      return;
+    }
+    setState(() => _isSearching = true);
+    final result = await GateBackendContext.withCompound(
+      (compoundId) => serviceLocator<SearchResidents>()(
+        SearchResidentsParams(compoundId: compoundId, query: query),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _isSearching = false;
+      result.match(
+        (failure) {
+          _matches = const [];
+          _message = failure.toLocalizedMessage();
+        },
+        (matches) {
+          _matches = matches;
+          _message = LocaleKeys.commonNoResults.tr();
+        },
+      );
+    });
+  }
+
+  List<GateSearchSectionEntity> get _sections {
+    if (_matches.isEmpty) return const [];
+    return [
+      GateSearchSectionEntity(
+        title: LocaleKeys.gateSearchResidentsSection.tr(),
+        people: [
+          for (final match in _matches)
+            GateResidentEntity(
+              letter: firstLetter(match.name),
+              name: match.name,
+              line: [match.unitName, match.maskedPhone]
+                  .whereType<String>()
+                  .join('، '),
+            ),
+        ],
+      ),
+      for (final match in _matches)
+        if (match.household.isNotEmpty)
+          GateSearchSectionEntity(
+            title: LocaleKeys.gateSearchFamilySection
+                .tr(namedArgs: {'name': match.name}),
+            people: [
+              for (final person in match.household)
+                GateResidentEntity(
+                  letter: firstLetter(person.name),
+                  name: person.name,
+                  line: person.line ?? match.unitName ?? '',
+                ),
+            ],
+          ),
+      if (_matches.any((match) => match.passHolders.isNotEmpty))
+        GateSearchSectionEntity(
+          title: LocaleKeys.gateSearchRegisteredSection.tr(),
+          people: [
+            for (final match in _matches)
+              for (final person in match.passHolders)
+                GateResidentEntity(
+                  letter: firstLetter(person.name),
+                  name: person.name,
+                  line: person.line ?? match.unitName ?? '',
+                ),
+          ],
+        ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      hasTabBar: true,
+      backRow: AppBackRow(title: LocaleKeys.gateSearchTitle.tr()),
+      body: GateSearchBody(
+        filters: [
+          LocaleKeys.gateSearchFilterResidents.tr(),
+          LocaleKeys.gateSearchFilterVisitors.tr(),
+          LocaleKeys.gateSearchFilterCars.tr(),
+        ],
+        sections: _sections,
+        onQueryChanged: _onQueryChanged,
+        emptyState: _isSearching
+            ? const AppStatusBody.loading()
+            : AppStatusBody.message(
+                icon: AppIcons.search,
+                title: _message,
+                line: '',
+              ),
+      ),
+    );
+  }
+}
+
+class StaffGateShiftLogScreen extends StatelessWidget {
+  const StaffGateShiftLogScreen({super.key});
+
+  static DateTime get _from {
+    final started = GateBackendContext.shiftStartedAt;
+    if (started != null) return started;
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  static GateVisitEntity _visitOf(GateLogEventEntity event) {
+    final title = event.label ?? event.unitName ?? '';
+    final subtitle = event.isRefusal
+        ? GateBackendTexts.reason(event.reasonCode)
+        : [event.unitName, event.officerName].whereType<String>().join('، ');
+    return GateVisitEntity(
+      icon: event.isRefusal
+          ? AppIcons.ban
+          : event.method == 'plate'
+              ? AppIcons.car
+              : AppIcons.logIn,
+      title: title,
+      subtitle: subtitle,
+      time: clockOf(event.occurredAt),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final from = _from;
+    return AppLoadView<List<GateLogEventEntity>>(
+      load: () => GateBackendContext.withGate(
+        (gateId) => serviceLocator<GetGateLog>()(
+          GetGateLogParams(gateId: gateId, from: from, to: DateTime.now()),
+        ),
+      ),
+      hasTabBar: true,
+      builder: (context, events, reload) => AppScaffold(
+        hasTabBar: true,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GateShiftLogBody(
+              entriesCount: events.where((event) => !event.isRefusal).length,
+              refusalsCount: events.where((event) => event.isRefusal).length,
+              shiftStartTime: clockOf(from),
+              filters: [
+                LocaleKeys.commonAll.tr(),
+                LocaleKeys.gateLogFilterEntries.tr(),
+                LocaleKeys.gateLogFilterRefusals.tr(),
+                LocaleKeys.gateLogFilterManual.tr(),
+              ],
+              entries: [for (final event in events) _visitOf(event)],
+            ),
+            if (events.isEmpty)
+              AppStatusBody.message(
+                icon: AppIcons.history,
+                title: LocaleKeys.gateBackendEmptyLog.tr(),
+                line: LocaleKeys.gateBackendEmptyLogLine.tr(),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Waiting for the resident with a backend: reads `pending_walkins` every
+/// 3 seconds. That list holds only the requests still waiting, so when the
+/// request leaves it the answer is read from `gate_log` (see
+/// [GateWalkinAnswer]). A timeout is never an admit.
+class StaffGateWaitingScreen extends StatefulWidget {
+  const StaffGateWaitingScreen({super.key, required this.session});
+
+  final GateWalkinSession session;
+
+  /// `walkin_answer_seconds` default.
+  static const int answerSeconds = 78;
+
+  @override
+  State<StaffGateWaitingScreen> createState() => _StaffGateWaitingScreenState();
+}
+
+class _StaffGateWaitingScreenState extends State<StaffGateWaitingScreen> {
+  bool _hasLeft = false;
+
+  /// The request was sent just before this screen opened.
+  final DateTime _sentAt = DateTime.now();
+
+  /// When the server will time the request out, from its `seconds_left`
+  /// (the server's clock, not the phone's).
+  late DateTime _timesOutAt = _sentAt
+      .add(const Duration(seconds: StaffGateWaitingScreen.answerSeconds));
+
+  /// A request that leaves the list this close to its timeout timed out.
+  static const Duration _timeoutMargin = Duration(seconds: 5);
+
+  bool _isReadingAnswer = false;
+  bool _isCancelling = false;
+
+  GateVisitRequestEntity get _request {
+    final session = widget.session;
+    return GateVisitRequestEntity(
+      visitorLetter: firstLetter(session.visitorName),
+      visitorName: session.visitorName,
+      visitorLine: session.resident.unitName ?? '',
+      residentName: session.resident.name,
+      residentPhone:
+          session.request.hostPhone ?? session.resident.maskedPhone ?? '',
+      unit: session.resident.unitName ?? '',
+      note: session.note ?? '',
+    );
+  }
+
+  void _openAnswer(GateResidentAnswer answer) {
+    if (_hasLeft || !mounted) return;
+    _hasLeft = true;
+    context.pushReplacement(
+      GateRoutes.residentAnswer(answer),
+      extra: widget.session,
+    );
+  }
+
+  void _onWalkinsRead(
+    BuildContext context,
+    LoadState<List<GatePendingWalkinEntity>> state,
+  ) {
+    if (state.status != LoadStatus.ready ||
+        _hasLeft ||
+        _isReadingAnswer ||
+        _isCancelling) {
+      return;
+    }
+    final requestId = widget.session.request.requestId;
+    for (final walkin in state.data ?? const <GatePendingWalkinEntity>[]) {
+      if (walkin.requestId == requestId) {
+        _timesOutAt = DateTime.now().add(Duration(seconds: walkin.secondsLeft));
+        return;
+      }
+    }
+    _readAnswer();
+  }
+
+  /// The request is no longer waiting: it timed out or was answered.
+  Future<void> _readAnswer() async {
+    if (!DateTime.now().isBefore(_timesOutAt.subtract(_timeoutMargin))) {
+      _openAnswer(GateResidentAnswer.noAnswer);
+      return;
+    }
+    _isReadingAnswer = true;
+    final result = await GateWalkinAnswer.read(
+      unitId: widget.session.resident.unitId,
+      sentAt: _sentAt,
+    );
+    _isReadingAnswer = false;
+    if (!mounted || _isCancelling) return;
+    // A failed read is tried again with the next list.
+    result.match((_) {}, _openAnswer);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final request = _request;
+    return BlocProvider(
+      create: (_) => LoadCubit<List<GatePendingWalkinEntity>>(
+        () => GateBackendContext.withGate(
+            (gateId) => serviceLocator<GetPendingWalkins>()(gateId)),
+        refreshEvery: const Duration(seconds: 3),
+      )..load(),
+      child: BlocListener<LoadCubit<List<GatePendingWalkinEntity>>,
+          LoadState<List<GatePendingWalkinEntity>>>(
+        listener: _onWalkinsRead,
+        child: AppBackendAction(
+          builder: (context, isBusy, send) => AppScaffold(
+            backRow: AppBackRow(title: LocaleKeys.gateWaitingTitle.tr()),
+            body: GateWaitingBody(
+              request: request,
+              deliveredLine: LocaleKeys.gateSampleOmarDelivered.tr(),
+              totalSeconds: StaffGateWaitingScreen.answerSeconds,
+              initialSeconds: StaffGateWaitingScreen.answerSeconds,
+              onTimeUp: () => _openAnswer(GateResidentAnswer.noAnswer),
+            ),
+            pinned: GateWaitingActionsWidget(
+              residentName: request.residentName,
+              onCallPressed: () {},
+              onCancelPressed: () async {
+                // Cancelling also takes the request off the list, which
+                // must not be read as an answer.
+                _isCancelling = true;
+                await send(
+                  () => serviceLocator<CancelWalkin>()(
+                      widget.session.request.requestId),
+                  onSuccess: (_) {
+                    _hasLeft = true;
+                    context.showAppMessage(
+                        LocaleKeys.gateBackendRequestCancelled.tr());
+                    context.go(GateRoutes.home);
+                  },
+                );
+                if (!_hasLeft) _isCancelling = false;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// «زائر جديد» with a backend: search for the resident (`search_residents`), type
+/// the visitor's name (earlier visitors as chips, `recent_walkin_visitors`)
+/// and send `request_walkin`; the waiting screen follows the answer.
+class StaffGateWalkInScreen extends StatefulWidget {
+  const StaffGateWalkInScreen({super.key});
+
+  @override
+  State<StaffGateWalkInScreen> createState() => _StaffGateWalkInScreenState();
+}
+
+class _StaffGateWalkInScreenState extends State<StaffGateWalkInScreen> {
+  final TextEditingController _visitorNameController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
+  GateResidentMatchEntity? _resident;
+  List<String> _previousVisitors = const [];
+
+  @override
+  void dispose() {
+    _visitorNameController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  void _pickResident() {
+    if (!mounted) return;
+    showAppFloatingSheet<void>(
+      context,
+      builder: (sheetContext) => GateResidentPickerSheetWidget(
+        onPicked: (match) {
+          Navigator.pop(sheetContext);
+          setState(() {
+            _resident = match;
+            _previousVisitors = const [];
+          });
+          _loadPreviousVisitors(match.unitId);
+        },
+      ),
+    );
+  }
+
+  Future<void> _loadPreviousVisitors(int unitId) async {
+    final result = await serviceLocator<GetRecentWalkinVisitors>()(unitId);
+    if (!mounted) return;
+    result.match((_) {}, (names) => setState(() => _previousVisitors = names));
+  }
+
+  Future<void> _callResident() async {
+    final resident = _resident;
+    if (resident == null) return;
+    final phone = resident.maskedPhone;
+    if (phone == null || phone.trim().isEmpty) {
+      context.showAppMessage(LocaleKeys.gateBackendNoPhone.tr());
+      return;
+    }
+    if (isMaskedPhone(phone)) {
+      context.showAppMessage(LocaleKeys.gateBackendPhoneHidden.tr());
+      return;
+    }
+    final opened = await callPhoneNumber(phone);
+    if (!opened && mounted) {
+      context.showAppMessage(LocaleKeys.gateBackendCallFailed.tr());
+    }
+  }
+
+  GateResidentEntity get _residentToShow {
+    final resident = _resident;
+    if (resident == null) {
+      final title = LocaleKeys.gateBackendChooseResident.tr();
+      return GateResidentEntity(
+        letter: firstLetter(title),
+        name: title,
+        line: LocaleKeys.gateBackendChooseResidentLine.tr(),
+      );
+    }
+    return GateResidentEntity(
+      letter: firstLetter(resident.name),
+      name: resident.name,
+      line: resident.unitName ?? '',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final resident = _residentToShow;
+    return AppBackendAction(
+      builder: (context, isBusy, send) => AppScaffold(
+        backRow: AppBackRow(title: LocaleKeys.gateWalkInTitle.tr()),
+        body: GateWalkInBody(
+          resident: resident,
+          previousVisitors: _previousVisitors,
+          visitorNameController: _visitorNameController,
+          noteController: _noteController,
+          onChangeResidentPressed: _pickResident,
+          onCallResidentPressed: _callResident,
+          isResidentChosen: _resident != null,
+        ),
+        pinned: GateWalkInSendActionsWidget(
+          residentName: resident.name,
+          explanation: _resident == null
+              ? LocaleKeys.gateBackendSendHintNoResident.tr()
+              : null,
+          onSendPressed: () {
+            final resident = _resident;
+            final visitorName = _visitorNameController.text.trim();
+            if (resident == null) {
+              context.showAppMessage(
+                  LocaleKeys.gateBackendChooseResidentFirst.tr());
+              return;
+            }
+            if (visitorName.isEmpty) {
+              context
+                  .showAppMessage(LocaleKeys.gateBackendTypeVisitorName.tr());
+              return;
+            }
+            send(
+              () => GateBackendContext.withGate(
+                (gateId) => serviceLocator<RequestWalkin>()(
+                  RequestWalkinParams(
+                    gateId: gateId,
+                    unitId: resident.unitId,
+                    visitorName: visitorName,
+                    hostProfileId:
+                        resident.profileId == 0 ? null : resident.profileId,
+                    note: _noteController.text,
+                  ),
+                ),
+              ),
+              onSuccess: (GateWalkinRequestEntity request) =>
+                  context.pushReplacement(
+                GateRoutes.waiting,
+                extra: GateWalkinSession(
+                  request: request,
+                  visitorName: visitorName,
+                  resident: resident,
+                  note: _noteController.text.trim(),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 class GateAlertActionsWidget extends StatelessWidget {
@@ -4071,14 +7438,12 @@ class GateInsideBody extends StatelessWidget {
   const GateInsideBody({
     super.key,
     required this.totalCount,
-    this.overstayedCount = 0,
     required this.filters,
     required this.visits,
     this.onFilterSelected,
   });
 
   final int totalCount;
-  final int overstayedCount;
   final List<String> filters;
   final List<GateVisitEntity> visits;
   final ValueChanged<int>? onFilterSelected;
@@ -6167,8 +9532,7 @@ class _GateWalkInFormWidgetState extends State<GateWalkInFormWidget> {
               onChangeResidentPressed: widget.onChangeResidentPressed,
               onCallResidentPressed: widget.onCallResidentPressed,
               isResidentChosen: widget.isResidentChosen),
-          if (widget.isResidentChosen &&
-              widget.previousVisitors.isNotEmpty) ...[
+          if (widget.isResidentChosen && widget.previousVisitors.isNotEmpty) ...[
             AppSectionHeader(
                 title: LocaleKeys.gateWalkInPreviousVisitors
                     .tr(namedArgs: {'name': widget.resident.name})),
@@ -6280,3363 +9644,6 @@ class GateWalkInSendActionsWidget extends StatelessWidget {
         label: LocaleKeys.gateWalkInSend.tr(),
         icon: AppIcons.send,
         onPressed: onSendPressed,
-      ),
-    );
-  }
-}
-
-class GateAlertScreen extends StatelessWidget {
-  const GateAlertScreen({super.key, required this.kind});
-
-  final GateAlertKind kind;
-
-  List<GateFactEntity> get _facts {
-    final officer = LocaleKeys.rolesEmergencyStaff.tr();
-    return switch (kind) {
-      GateAlertKind.ambulance => [
-          GateFactEntity(
-            icon: AppIcons.heartPulse,
-            label: LocaleKeys.gateAlertCase.tr(),
-            value: LocaleKeys.gateSampleMedicalVilla27.tr(),
-          ),
-          GateFactEntity(
-            icon: AppIcons.user,
-            label: LocaleKeys.gateAlertEmergencyOfficer.tr(),
-            value: LocaleKeys.gateAlertOfficerOnTheWay
-                .tr(namedArgs: {'name': officer}),
-          ),
-          GateFactEntity(
-            icon: AppIcons.clock,
-            label: LocaleKeys.gateAlertEta.tr(),
-            value: LocaleKeys.gateAlertWithinMinutes
-                .tr(namedArgs: {'count': ltrIsolate('6')}),
-          ),
-        ],
-      GateAlertKind.lockdown => [
-          GateFactEntity(
-              icon: AppIcons.clock,
-              label: LocaleKeys.gateAlertStarted.tr(),
-              value: formatClock('16:42')),
-          GateFactEntity(
-              icon: AppIcons.user,
-              label: LocaleKeys.gateAlertAnnouncedBy.tr(),
-              value: officer),
-          GateFactEntity(
-            icon: AppIcons.ban,
-            label: LocaleKeys.gateAlertInstructions.tr(),
-            value: LocaleKeys.gateSampleLockdownExitOnly.tr(),
-          ),
-        ],
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      surface: AppSurface.dark,
-      body: GateAlertBody(
-        icon: kind == GateAlertKind.ambulance
-            ? AppIcons.ambulance
-            : AppIcons.siren,
-        title: kind == GateAlertKind.ambulance
-            ? LocaleKeys.gateAlertAmbulanceTitle.tr()
-            : LocaleKeys.gateAlertLockdownTitle.tr(),
-        line: kind == GateAlertKind.ambulance
-            ? LocaleKeys.gateAlertAmbulanceLine
-                .tr(namedArgs: {'gate': LocaleKeys.gateGateName.tr()})
-            : LocaleKeys.gateSampleLockdownReasonValue.tr(),
-        facts: _facts,
-      ),
-      pinned: GateAlertActionsWidget(
-          kind: kind, onConfirmPressed: () => context.go(GateRoutes.home)),
-    );
-  }
-}
-
-class GateArrivalScreen extends StatelessWidget {
-  const GateArrivalScreen({super.key, required this.kind});
-
-  final GateArrivalKind kind;
-
-  List<GateFactEntity> get _rideFacts => [
-        GateFactEntity(
-            icon: AppIcons.car,
-            label: LocaleKeys.gateArrivalCar.tr(),
-            value: LocaleKeys.gateSampleElantra.tr()),
-        GateFactEntity(
-          icon: AppIcons.rectangleHorizontal,
-          label: LocaleKeys.gateArrivalPlate.tr(),
-          value: formatPlate(LocaleKeys.gateSamplePlateLettersC.tr(), '6612'),
-        ),
-        GateFactEntity(
-          icon: AppIcons.user,
-          label: LocaleKeys.gateArrivalDriver.tr(),
-          value: LocaleKeys.gateSampleDriverName.tr(),
-        ),
-      ];
-
-  GateArrivalEntity get _arrival {
-    final omar = LocaleKeys.gateSampleOmarName.tr();
-    final karim = LocaleKeys.gateSampleKarimName.tr();
-    final rideWindow = formatTimeRange('18:30', '19:00');
-    return switch (kind) {
-      GateArrivalKind.rideOnTime => GateArrivalEntity(
-          kind: kind,
-          heroLine: LocaleKeys.gateSampleUberName.tr(),
-          residentName: omar,
-          explanation: LocaleKeys.gateArrivalRideHint
-              .tr(namedArgs: {'minutes': ltrIsolate('4'), 'name': omar}),
-          facts: [
-            ..._rideFacts,
-            GateFactEntity(
-                icon: AppIcons.clock,
-                label: LocaleKeys.gateArrivalAllowedWindow.tr(),
-                value: rideWindow),
-          ],
-        ),
-      GateArrivalKind.rideOutsideWindow => GateArrivalEntity(
-          kind: kind,
-          heroLine: LocaleKeys.gateArrivalRideOutsideLine
-              .tr(namedArgs: {'range': rideWindow}),
-          residentName: omar,
-          explanation:
-              LocaleKeys.gateArrivalRideLateHint.tr(namedArgs: {'name': omar}),
-          facts: _rideFacts,
-        ),
-      GateArrivalKind.truck => GateArrivalEntity(
-          kind: kind,
-          heroLine: LocaleKeys.gateSampleTruck1Name.tr(),
-          residentName: karim,
-          explanation: LocaleKeys.gateArrivalTruckHint.tr(),
-          facts: [
-            GateFactEntity(
-              icon: AppIcons.rectangleHorizontal,
-              label: LocaleKeys.gateArrivalPlate.tr(),
-              value: formatPlate(
-                  LocaleKeys.gateSampleTruckPlateLetters.tr(), '2277'),
-            ),
-            GateFactEntity(
-              icon: AppIcons.mapPin,
-              label: LocaleKeys.gateArrivalAllowedGate.tr(),
-              value: LocaleKeys.gateSampleServiceGateOnly.tr(),
-            ),
-            GateFactEntity(
-              icon: AppIcons.clock,
-              label: LocaleKeys.gateArrivalTime.tr(),
-              value: formatTimeRange('10:00', '14:00'),
-            ),
-            GateFactEntity(
-              icon: AppIcons.house,
-              label: LocaleKeys.gateWaitingUnit.tr(),
-              value: LocaleKeys.gateSampleFlat5bKarim.tr(),
-            ),
-          ],
-        ),
-      GateArrivalKind.delivery => GateArrivalEntity(
-          kind: kind,
-          heroLine: LocaleKeys.gateSampleDeliveryLine.tr(),
-          residentName: karim,
-          explanation:
-              LocaleKeys.gateArrivalDeliveryHint.tr(namedArgs: {'name': karim}),
-          facts: [
-            GateFactEntity(
-              icon: AppIcons.user,
-              label: LocaleKeys.gateArrivalCourier.tr(),
-              value: LocaleKeys.gateSampleEslamName.tr(),
-            ),
-            GateFactEntity(
-              icon: AppIcons.house,
-              label: LocaleKeys.gateWaitingUnit.tr(),
-              value: LocaleKeys.gateSampleFlat5b.tr(),
-            ),
-            GateFactEntity(
-                icon: AppIcons.clock,
-                label: LocaleKeys.gateArrivalTime.tr(),
-                value: formatClock('18:30')),
-            GateFactEntity(
-              icon: AppIcons.doorOpen,
-              label: LocaleKeys.gateArrivalHandover.tr(),
-              value: LocaleKeys.gateSampleToTheDoor.tr(),
-            ),
-          ],
-        ),
-    };
-  }
-
-  String get _title => switch (kind) {
-        GateArrivalKind.rideOnTime ||
-        GateArrivalKind.rideOutsideWindow =>
-          LocaleKeys.gateArrivalRideTitle.tr(),
-        GateArrivalKind.truck => LocaleKeys.gateArrivalTruckTitle.tr(),
-        GateArrivalKind.delivery => LocaleKeys.gateResultTitle.tr(),
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final arrival = _arrival;
-    return AppScaffold(
-      backRow: AppBackRow(title: _title),
-      body: GateArrivalBody(arrival: arrival),
-      pinned: GateArrivalActionsWidget(
-        kind: kind,
-        explanation: arrival.explanation,
-        residentName: arrival.residentName,
-        onAllowPressed: () => context.go(GateRoutes.home),
-        onRefusePressed: () => context.go(GateRoutes.home),
-        onCallPressed: () {},
-      ),
-    );
-  }
-}
-
-class GateEmergencyAccessScreen extends StatelessWidget {
-  const GateEmergencyAccessScreen({super.key});
-
-  List<GateFactEntity> get _facts => [
-        GateFactEntity(
-          icon: AppIcons.user,
-          label: LocaleKeys.gateEmergencyAccessRequester.tr(),
-          value: LocaleKeys.gateSampleOmarOwner.tr(),
-        ),
-        GateFactEntity(
-          icon: AppIcons.house,
-          label: LocaleKeys.gateWaitingUnit.tr(),
-          value: LocaleKeys.gateSampleFlat5bRented.tr(),
-        ),
-        GateFactEntity(
-          icon: AppIcons.droplets,
-          label: LocaleKeys.gateEmergencyAccessReason.tr(),
-          value: LocaleKeys.gateSampleWaterLeak.tr(),
-        ),
-        GateFactEntity(
-          icon: AppIcons.timer,
-          label: LocaleKeys.gateEmergencyAccessDuration.tr(),
-          value: LocaleKeys.gateSampleAccessDuration.tr(),
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      backRow: AppBackRow(
-        title: LocaleKeys.gateEmergencyAccessTitle.tr(),
-        trailingAction: AppCountdownChip(
-          initialSeconds: 524,
-          labelBuilder: (time) => LocaleKeys.gateEmergencyAccessRemaining
-              .tr(namedArgs: {'time': time}),
-        ),
-      ),
-      body: GateEmergencyAccessBody(
-        heroLine: LocaleKeys.gateEmergencyAccessHeroLine.tr(
-          namedArgs: {
-            'name': LocaleKeys.gateSampleOmarName.tr(),
-            'unit': LocaleKeys.gateSampleFlat5b.tr()
-          },
-        ),
-        facts: _facts,
-      ),
-      pinned: GateEmergencyAccessActionsWidget(
-        tenantName: LocaleKeys.gateSampleKarimName.tr(),
-        onApprovePressed: () => context.go(GateRoutes.home),
-        onRefusePressed: () => context.go(GateRoutes.home),
-      ),
-    );
-  }
-}
-
-class GateExpectedScreen extends StatelessWidget {
-  const GateExpectedScreen({super.key});
-
-  List<String> get _filters => [
-        LocaleKeys.commonAll.tr(),
-        LocaleKeys.gateExpectedFilterVisitors.tr(),
-        LocaleKeys.gateExpectedFilterWorkers.tr(),
-        LocaleKeys.gateExpectedFilterRides.tr(),
-        LocaleKeys.gateExpectedFilterDeliveries.tr(),
-        LocaleKeys.gateExpectedFilterTrucks.tr(),
-      ];
-
-  List<GateVisitEntity> get _upcomingVisits => [
-        GateVisitEntity(
-          letter: LocaleKeys.gateSampleAhmedLetter.tr(),
-          title: LocaleKeys.gateSampleAhmedName.tr(),
-          subtitle: LocaleKeys.gateSampleAhmedLine.tr(),
-          time: '16:00',
-        ),
-        GateVisitEntity(
-          icon: AppIcons.car,
-          title: LocaleKeys.gateSampleUberName.tr(),
-          subtitle: LocaleKeys.gateSampleUberLine.tr(),
-          time: '18:30',
-        ),
-        GateVisitEntity(
-          icon: AppIcons.package,
-          title: LocaleKeys.gateSampleMarketName.tr(),
-          subtitle: LocaleKeys.gateSampleMarketLine.tr(),
-          time: '18:30',
-        ),
-      ];
-
-  List<GateVisitEntity> get _trucks => [
-        GateVisitEntity(
-          icon: AppIcons.truck,
-          title: LocaleKeys.gateSampleTruck1Name.tr(),
-          subtitle: LocaleKeys.gateSampleTruck1Line.tr(),
-          time: '10:00',
-        ),
-        GateVisitEntity(
-          icon: AppIcons.truck,
-          title: LocaleKeys.gateSampleTruck2Name.tr(),
-          subtitle: LocaleKeys.gateSampleTruck2Line.tr(),
-          time: '14:00',
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      hasTabBar: true,
-      body: GateExpectedBody(
-        filters: _filters,
-        upcomingVisits: _upcomingVisits,
-        trucks: _trucks,
-        onUpcomingPressed: (index) {
-          if (index == 1) {
-            context.push(GateRoutes.arrival(GateArrivalKind.rideOnTime));
-          }
-          if (index == 2) {
-            context.push(GateRoutes.arrival(GateArrivalKind.delivery));
-          }
-        },
-        onUpcomingLongPressed: (index) {
-          if (index == 1) {
-            context.push(GateRoutes.arrival(GateArrivalKind.rideOutsideWindow));
-          }
-        },
-        onTruckPressed: (index) =>
-            context.push(GateRoutes.arrival(GateArrivalKind.truck)),
-      ),
-    );
-  }
-}
-
-class GateHomeScreen extends StatelessWidget {
-  const GateHomeScreen({super.key, this.mode = GateHomeMode.normal});
-
-  final GateHomeMode mode;
-
-  List<GateWaitingRequestEntity> get _waitingRequests => [
-        GateWaitingRequestEntity(
-          letter: LocaleKeys.gateSampleWaitingLetter.tr(),
-          visitorName: LocaleKeys.gateSampleWaitingVisitor.tr(),
-          destination: LocaleKeys.gateSampleWaitingLine.tr(),
-          secondsLeft: 78,
-        ),
-      ];
-
-  List<GateDemoEventEntity> get _demoEvents => [
-        GateDemoEventEntity(
-            icon: AppIcons.userCheck,
-            label: LocaleKeys.demoResidentApproved.tr()),
-        GateDemoEventEntity(
-            icon: AppIcons.userX, label: LocaleKeys.demoResidentRefused.tr()),
-        GateDemoEventEntity(
-            icon: AppIcons.heartPulse, label: LocaleKeys.demoMedicalCall.tr()),
-        GateDemoEventEntity(
-            icon: AppIcons.wrench,
-            label: LocaleKeys.demoMaintenanceRequest.tr()),
-        GateDemoEventEntity(
-            icon: AppIcons.package, label: LocaleKeys.demoNewParcel.tr()),
-        GateDemoEventEntity(
-            icon: AppIcons.userPlus, label: LocaleKeys.demoNewResident.tr()),
-        GateDemoEventEntity(
-            icon: AppIcons.star, label: LocaleKeys.demoTaskRated.tr()),
-        GateDemoEventEntity(
-            icon: AppIcons.calendarPlus,
-            label: LocaleKeys.demoPaidBooking.tr()),
-        GateDemoEventEntity(
-            icon: AppIcons.calendarX,
-            label: LocaleKeys.demoBookingCancelled.tr()),
-        GateDemoEventEntity(
-            icon: AppIcons.idCard, label: LocaleKeys.demoLostCard.tr()),
-        GateDemoEventEntity(
-            icon: AppIcons.search, label: LocaleKeys.demoLostItem.tr()),
-        GateDemoEventEntity(
-            icon: AppIcons.rotateCcw, label: LocaleKeys.demoReset.tr()),
-      ];
-
-  String? _demoEventRoute(int index) => switch (index) {
-        0 => GateRoutes.residentAnswer(GateResidentAnswer.approved),
-        1 => GateRoutes.residentAnswer(GateResidentAnswer.refused),
-        2 => GateRoutes.alert(GateAlertKind.ambulance),
-        _ => null,
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    if (!AppEnv.hasBackend) {
-      return _buildHome(
-        context,
-        mode: mode,
-        gateName: LocaleKeys.gateGateName.tr(),
-        shiftEndTime: '14:00',
-        breakEndTime: '12:30',
-        coverName: LocaleKeys.gateSampleCoverName.tr(),
-      );
-    }
-    // With a backend the break comes from the shift, not from the address.
-    final myShift = serviceLocator<MyShiftCubit>();
-    return BlocProvider(
-      create: (_) => LoadCubit<GateHomeSnapshot>(
-        loadGateHomeSnapshot,
-        refreshEvery: const Duration(seconds: 8),
-      )..load(),
-      child: BlocConsumer<LoadCubit<GateHomeSnapshot>,
-          LoadState<GateHomeSnapshot>>(
-        listener: (context, snapshotState) {
-          final emergencyId = snapshotState.data?.emergency?.emergencyId;
-          if (emergencyId == null ||
-              StaffGateLockdownAlertScreen.acknowledgedIds
-                  .contains(emergencyId)) {
-            return;
-          }
-          StaffGateLockdownAlertScreen.acknowledgedIds.add(emergencyId);
-          context.push(GateRoutes.alert(GateAlertKind.lockdown));
-        },
-        builder: (context, snapshotState) =>
-            BlocBuilder<MyShiftCubit, MyShiftState>(
-          bloc: myShift,
-          builder: (context, state) {
-            final snapshot = snapshotState.data;
-            final shift = state.shift;
-            final runningBreak = state.runningBreak;
-            final breakEndsAt = runningBreak?.endsAt;
-            return _buildHome(
-              context,
-              mode: runningBreak != null
-                  ? GateHomeMode.onBreak
-                  : mode == GateHomeMode.offline
-                      ? GateHomeMode.offline
-                      : GateHomeMode.normal,
-              gateName: shift?.postName ?? LocaleKeys.gateGateName.tr(),
-              shiftEndTime: shift == null ? '--:--' : clockOf(shift.endsAt),
-              breakEndTime:
-                  breakEndsAt == null ? '--:--' : clockOf(breakEndsAt),
-              coverName: null,
-              onEndBreakPressed: () => _endBreak(context, myShift),
-              insideCount: snapshot?.insideCounts.total ?? 0,
-              expectedCount: snapshot?.expectedWithinHour ?? 0,
-              hasUnreadNotifications:
-                  (snapshot?.unreadNotificationsCount ?? 0) > 0,
-              waitingRequests: [
-                for (final walkin in snapshot?.waitingWalkins ??
-                    const <GatePendingWalkinEntity>[])
-                  GateWaitingRequestEntity(
-                    requestId: walkin.requestId,
-                    letter: firstLetter(walkin.visitorName),
-                    visitorName: walkin.visitorName,
-                    destination: walkin.unitName ?? '',
-                    secondsLeft: walkin.secondsLeft,
-                  ),
-              ],
-              onWaitingRequestCancelled: (request) =>
-                  _cancelWalkin(context, request),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Future<void> _cancelWalkin(
-    BuildContext context,
-    GateWaitingRequestEntity request,
-  ) async {
-    final requestId = request.requestId;
-    if (requestId == null) return;
-    final result = await serviceLocator<CancelWalkin>()(requestId);
-    if (!context.mounted) return;
-    result.match(
-      context.showFailureMessage,
-      (_) {
-        context.showAppMessage(LocaleKeys.gateBackendRequestCancelled.tr());
-        context.read<LoadCubit<GateHomeSnapshot>>().load(isSilent: true);
-      },
-    );
-  }
-
-  Future<void> _endBreak(BuildContext context, MyShiftCubit myShift) async {
-    final failure = await myShift.endMyBreak();
-    if (!context.mounted) return;
-    if (failure != null) {
-      context.showFailureMessage(failure);
-      return;
-    }
-    context.go(GateRoutes.home);
-  }
-
-  Widget _buildHome(
-    BuildContext context, {
-    required GateHomeMode mode,
-    required String gateName,
-    required String shiftEndTime,
-    required String breakEndTime,
-    required String? coverName,
-    VoidCallback? onEndBreakPressed,
-    int insideCount = 42,
-    int expectedCount = 9,
-    bool hasUnreadNotifications = false,
-    List<GateWaitingRequestEntity>? waitingRequests,
-    ValueChanged<GateWaitingRequestEntity>? onWaitingRequestCancelled,
-  }) {
-    return AppScaffold(
-      surface: AppSurface.dark,
-      hasTabBar: true,
-      extendsBehindStatusBar: true,
-      body: GateHomeBody(
-        mode: mode,
-        staffName: StaffCompound.nameOr(
-          LocaleKeys.rolesGateStaff.tr(),
-          languageCode: context.locale.languageCode,
-        ),
-        gateName: gateName,
-        shiftEndTime: shiftEndTime,
-        insideCount: insideCount,
-        expectedCount: expectedCount,
-        hasUnreadNotifications: hasUnreadNotifications,
-        waitingRequests: waitingRequests ?? _waitingRequests,
-        onWaitingRequestCancelled: onWaitingRequestCancelled,
-        breakEndTime: breakEndTime,
-        coverName: coverName,
-        pendingSyncCount: 3,
-        onEndBreakPressed: onEndBreakPressed,
-        onHeaderLongPressed: () => showAppFloatingSheet<void>(
-          context,
-          builder: (sheetContext) => GateHomeDemoPanelSheetWidget(
-            events: _demoEvents,
-            onEventSelected: (index) {
-              Navigator.pop(sheetContext);
-              final route = _demoEventRoute(index);
-              if (route != null) context.push(route);
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class GateInsideScreen extends StatelessWidget {
-  const GateInsideScreen({super.key});
-
-  List<String> get _filters => [
-        LocaleKeys.gateInsideFilterAll.tr(namedArgs: {'count': '42'}),
-        LocaleKeys.gateInsideFilterVisitors.tr(namedArgs: {'count': '12'}),
-        LocaleKeys.gateInsideFilterWorkers.tr(namedArgs: {'count': '8'}),
-        LocaleKeys.gateInsideFilterCars.tr(namedArgs: {'count': '15'}),
-        LocaleKeys.gateInsideFilterDeliveries.tr(namedArgs: {'count': '7'}),
-      ];
-
-  List<GateVisitEntity> get _visits => [
-        GateVisitEntity(
-          letter: LocaleKeys.gateSampleDinaLetter.tr(),
-          title: LocaleKeys.gateSampleDinaName.tr(),
-          subtitle: LocaleKeys.gateSampleDinaInsideLine.tr(),
-          time: LocaleKeys.gateSampleHours6.tr(),
-          isLate: true,
-        ),
-        GateVisitEntity(
-          letter: LocaleKeys.gateSampleAhmedLetter.tr(),
-          title: LocaleKeys.gateSampleAhmedName.tr(),
-          subtitle: LocaleKeys.gateSampleAhmedLine.tr(),
-          time: LocaleKeys.gateSampleHour1.tr(),
-        ),
-        GateVisitEntity(
-          letter: LocaleKeys.gateSampleRaniaLetter.tr(),
-          title: LocaleKeys.gateSampleRaniaName.tr(),
-          subtitle: LocaleKeys.gateSampleRaniaInsideLine.tr(),
-          time: LocaleKeys.gateSampleHours3.tr(),
-        ),
-        GateVisitEntity(
-          icon: AppIcons.car,
-          title: LocaleKeys.gateSampleTucsonName.tr(),
-          subtitle: LocaleKeys.gateSampleTucsonLine.tr(),
-          time: LocaleKeys.gateSampleHours5.tr(),
-        ),
-        GateVisitEntity(
-          icon: AppIcons.package,
-          title: LocaleKeys.gateSampleCourierName.tr(),
-          subtitle: LocaleKeys.gateSampleCourierLine.tr(),
-          time: LocaleKeys.gateSampleMinutes20.tr(),
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      hasTabBar: true,
-      body: GateInsideBody(totalCount: 42, filters: _filters, visits: _visits),
-    );
-  }
-}
-
-class GateMoreScreen extends StatelessWidget {
-  const GateMoreScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      surface: AppSurface.light,
-      hasTabBar: true,
-      body: AppEnv.hasBackend
-          ? GateMoreBody(
-              shiftEndTime: switch (
-                  serviceLocator<MyShiftCubit>().state.shift?.endsAt) {
-                final endsAt? => clockOf(endsAt),
-                null => '--:--',
-              },
-            )
-          : GateMoreBody(
-              nextPatrolTime: '15:00',
-              coverName: LocaleKeys.gateSampleCoverName.tr(),
-              nextShiftName: LocaleKeys.gateSampleNextShiftName.tr(),
-              shiftEndTime: '14:00',
-            ),
-    );
-  }
-}
-
-class GateNotificationsScreen extends StatelessWidget {
-  const GateNotificationsScreen({super.key});
-
-  List<String> get _filters => [
-        LocaleKeys.commonAll.tr(),
-        LocaleKeys.notificationsUnread
-            .tr(namedArgs: {'count': ltrIsolate('3')}),
-      ];
-
-  List<GateNotificationSectionEntity> get _sections => [
-        GateNotificationSectionEntity(
-          title: LocaleKeys.commonToday.tr(),
-          linkLabel: LocaleKeys.notificationsMarkAllRead.tr(),
-          items: [
-            GateNotificationEntity(
-              icon: AppIcons.userCheck,
-              title: LocaleKeys.gateSampleN1Title.tr(),
-              line: LocaleKeys.gateSampleN1Line.tr(),
-              time: LocaleKeys.gateSampleMinutes5.tr(),
-              isUnread: true,
-            ),
-            GateNotificationEntity(
-              icon: AppIcons.car,
-              title: LocaleKeys.gateSampleN2Title.tr(),
-              line: LocaleKeys.gateSampleN2Line.tr(),
-              time: LocaleKeys.gateSampleMinutes12.tr(),
-              isUnread: true,
-            ),
-            GateNotificationEntity(
-              icon: AppIcons.truck,
-              title: LocaleKeys.gateSampleN3Title.tr(),
-              line: LocaleKeys.gateSampleN3Line.tr(),
-              time: formatClock('08:10'),
-              isUnread: true,
-            ),
-            GateNotificationEntity(
-              icon: AppIcons.package,
-              title: LocaleKeys.gateSampleN4Title.tr(),
-              line: LocaleKeys.gateSampleN4Line.tr(),
-              time: formatClock('07:45'),
-            ),
-          ],
-        ),
-        GateNotificationSectionEntity(
-          title: LocaleKeys.notificationsYesterday.tr(),
-          items: [
-            GateNotificationEntity(
-              icon: AppIcons.shieldCheck,
-              title: LocaleKeys.gateSampleN5Title.tr(),
-              line: LocaleKeys.gateSampleN5Line.tr(),
-              time: formatClock('22:40'),
-            ),
-            GateNotificationEntity(
-              icon: AppIcons.ban,
-              title: LocaleKeys.gateSampleN6Title.tr(),
-              line: LocaleKeys.gateSampleN6Line.tr(),
-              time: formatClock('18:05'),
-            ),
-          ],
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      hasTabBar: true,
-      backRow: AppBackRow(title: LocaleKeys.commonNotifications.tr()),
-      body: GateNotificationsBody(filters: _filters, sections: _sections),
-    );
-  }
-}
-
-class GatePatrolRecordedScreen extends StatelessWidget {
-  const GatePatrolRecordedScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      surface: AppSurface.light,
-      backRow: AppBackRow(
-        title: LocaleKeys.gatePatrolTitle.tr(),
-        trailingAction:
-            const GatePatrolProgressChipWidget(doneCount: 5, totalCount: 9),
-      ),
-      body: GatePatrolRecordedBody(
-        pointNumber: 5,
-        pointName: LocaleKeys.gateSampleStairs5.tr(),
-        recordedAt: '22:39',
-        nextPointName: LocaleKeys.gateSampleZoneBWall.tr(),
-        distanceMeters: 240,
-        remainingPoints: 4,
-      ),
-      pinned: GatePatrolRecordedActionsWidget(
-        onNextPressed: () => context.pushReplacement(GateRoutes.patrol),
-        onIssuePressed: () => context.push(GateRoutes.reportIssue),
-      ),
-    );
-  }
-}
-
-class GatePatrolScreen extends StatelessWidget {
-  const GatePatrolScreen({super.key});
-
-  GatePatrolPointEntity get _point => GatePatrolPointEntity(
-        number: 5,
-        name: LocaleKeys.gateSampleStairs5.tr(),
-        checkFor: LocaleKeys.gateSampleStairsCheck.tr(),
-        distanceMeters: 180,
-        nextPointName: LocaleKeys.gateSampleZoneBWall.tr(),
-        doneCount: 4,
-        totalCount: 9,
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final point = _point;
-    return AppScaffold(
-      surface: AppSurface.light,
-      backRow: AppBackRow(
-        title: LocaleKeys.gatePatrolTitle.tr(),
-        trailingAction: GatePatrolProgressChipWidget(
-            doneCount: point.doneCount, totalCount: point.totalCount),
-      ),
-      body: GatePatrolBody(point: point),
-      pinned: GatePatrolActionsWidget(
-        onScanPressed: () => context.pushReplacement(GateRoutes.patrolRecorded),
-        onCantFindPressed: () {},
-      ),
-    );
-  }
-}
-
-class GatePlateResultScreen extends StatelessWidget {
-  const GatePlateResultScreen({super.key, required this.result});
-
-  final GatePlateResult result;
-
-  bool get _isRegistered => result == GatePlateResult.registered;
-
-  GatePlateEntity get _plate => _isRegistered
-      ? GatePlateEntity(
-          letters: LocaleKeys.gateSamplePlateLettersA.tr(), digits: '4821')
-      : GatePlateEntity(
-          letters: LocaleKeys.gateSamplePlateLettersUnknown.tr(),
-          digits: '3051');
-
-  GateResidentEntity get _owner => GateResidentEntity(
-        letter: LocaleKeys.gateSampleOmarLetter.tr(),
-        name: LocaleKeys.gateSampleOmarName.tr(),
-        line: LocaleKeys.gateSampleOmarUnitLine.tr(),
-      );
-
-  List<GateFactEntity> get _facts => [
-        GateFactEntity(
-          icon: AppIcons.squareParking,
-          label: LocaleKeys.gateResultParkingSpot.tr(),
-          value: LocaleKeys.gateSampleGarageSpot.tr(),
-        ),
-        GateFactEntity(
-          icon: AppIcons.car,
-          label: LocaleKeys.gateResultUnitCarsInside.tr(),
-          value: LocaleKeys.gateResultCarsCount.tr(
-              namedArgs: {'inside': ltrIsolate('2'), 'total': ltrIsolate('3')}),
-        ),
-        GateFactEntity(
-          icon: AppIcons.logOut,
-          label: LocaleKeys.gatePlateLastExit.tr(),
-          value: LocaleKeys.gatePlateTodayAt
-              .tr(namedArgs: {'time': formatClock('07:55')}),
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    final owner = _owner;
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.gatePlateResultTitle.tr()),
-      body: GatePlateResultBody(
-        result: result,
-        plate: _plate,
-        carName: LocaleKeys.gateSampleCorolla.tr(),
-        owner: owner,
-        facts: _facts,
-      ),
-      pinned: GatePlateResultActionsWidget(
-        result: result,
-        ownerName: owner.name,
-        onPrimaryPressed: _isRegistered
-            ? () => context.go(GateRoutes.home)
-            : () => context.pushReplacement(GateRoutes.walkIn),
-        onSecondaryPressed: () {},
-      ),
-    );
-  }
-}
-
-class GatePlateScreen extends StatelessWidget {
-  const GatePlateScreen({super.key});
-
-  List<GatePlateEntity> get _recentPlates => [
-        GatePlateEntity(
-            letters: LocaleKeys.gateSamplePlateLettersA.tr(), digits: '4821'),
-        GatePlateEntity(
-            letters: LocaleKeys.gateSamplePlateLettersB.tr(), digits: '1192'),
-        GatePlateEntity(
-            letters: LocaleKeys.gateSamplePlateLettersC.tr(), digits: '6612'),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.gatePlateTitle.tr()),
-      body: GatePlateBody(recentPlates: _recentPlates),
-      pinned: GatePlateSearchActionsWidget(
-        onSearchPressed: () =>
-            context.push(GateRoutes.plateResult(GatePlateResult.registered)),
-        onUnknownPreview: () =>
-            context.push(GateRoutes.plateResult(GatePlateResult.unknown)),
-      ),
-    );
-  }
-}
-
-class GateRefuseReasonScreen extends StatelessWidget {
-  const GateRefuseReasonScreen({super.key});
-
-  List<AppChoiceData> get _reasons => [
-        AppChoiceData(
-          icon: AppIcons.idCard,
-          title: LocaleKeys.gateRefuseReasonIdMismatch.tr(),
-          line: LocaleKeys.gateRefuseReasonIdMismatchLine.tr(),
-        ),
-        AppChoiceData(
-          icon: AppIcons.userX,
-          title: LocaleKeys.gateRefuseReasonResidentBlocked.tr(),
-          line: LocaleKeys.gateRefuseReasonResidentBlockedLine.tr(),
-        ),
-        AppChoiceData(
-          icon: AppIcons.circleEllipsis,
-          title: LocaleKeys.gateRefuseReasonOther.tr(),
-          line: LocaleKeys.gateRefuseReasonOtherLine.tr(),
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.gateRefuseReasonTitle.tr()),
-      body: GateRefuseReasonBody(
-        personLetter: LocaleKeys.gateSampleAhmedLetter.tr(),
-        personName: LocaleKeys.gateSampleAhmedName.tr(),
-        personLine: LocaleKeys.gateSampleAhmedLine.tr(),
-        reasons: _reasons,
-      ),
-      pinned: GateRefuseReasonActionsWidget(
-        residentName: LocaleKeys.gateSampleOmarName.tr(),
-        onLogPressed: () => context.go(GateRoutes.home),
-      ),
-    );
-  }
-}
-
-class GateReportIssueScreen extends StatelessWidget {
-  const GateReportIssueScreen({super.key});
-
-  List<AppChoiceData> get _issues => [
-        AppChoiceData(
-          icon: AppIcons.doorOpen,
-          title: LocaleKeys.gateReportOpenDoor.tr(),
-          line: LocaleKeys.gateReportOpenDoorLine.tr(),
-        ),
-        AppChoiceData(
-          icon: AppIcons.lightbulbOff,
-          title: LocaleKeys.gateReportLightOut.tr(),
-          line: LocaleKeys.gateReportLightOutLine.tr(),
-        ),
-        AppChoiceData(
-          icon: AppIcons.eye,
-          title: LocaleKeys.gateReportSuspicious.tr(),
-          line: LocaleKeys.gateReportSuspiciousLine.tr(),
-        ),
-        AppChoiceData(
-          icon: AppIcons.circleEllipsis,
-          title: LocaleKeys.gateReportOther.tr(),
-          line: LocaleKeys.gateReportOtherLine.tr(),
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.gateReportTitle.tr()),
-      body: GateReportIssueBody(
-          locationName: LocaleKeys.gateSampleStairs5.tr(), issues: _issues),
-      pinned: GateReportIssueActionsWidget(
-        supervisorName: LocaleKeys.rolesSecurityStaff.tr(),
-        onSendPressed: () => context.pop(),
-      ),
-    );
-  }
-}
-
-class GateResidentAnswerScreen extends StatelessWidget {
-  const GateResidentAnswerScreen({super.key, required this.answer});
-
-  final GateResidentAnswer answer;
-
-  GateVisitRequestEntity get _request => GateVisitRequestEntity(
-        visitorLetter: LocaleKeys.gateSampleMostafaLetter.tr(),
-        visitorName: LocaleKeys.gateSampleMostafaName.tr(),
-        visitorLine: LocaleKeys.gateSampleMostafaVisitLine.tr(),
-        residentName: LocaleKeys.gateSampleOmarName.tr(),
-        residentPhone: '01012345627',
-        unit: LocaleKeys.gateSampleVilla27.tr(),
-        note: LocaleKeys.gateSampleAcTechnician.tr(),
-      );
-
-  List<GateFactEntity> _facts(GateVisitRequestEntity request) =>
-      switch (answer) {
-        GateResidentAnswer.approved => [
-            GateFactEntity(
-                icon: AppIcons.clock,
-                label: LocaleKeys.gateAnswerApprovalTime.tr(),
-                value: formatClock('16:05')),
-            GateFactEntity(
-                icon: AppIcons.pencil,
-                label: LocaleKeys.gateWaitingNote.tr(),
-                value: request.note),
-          ],
-        GateResidentAnswer.refused => [
-            GateFactEntity(
-                icon: AppIcons.clock,
-                label: LocaleKeys.gateAnswerRefusalTime.tr(),
-                value: formatClock('16:06')),
-            GateFactEntity(
-                icon: AppIcons.house,
-                label: LocaleKeys.gateWaitingUnit.tr(),
-                value: request.unit),
-          ],
-        GateResidentAnswer.noAnswer => [
-            GateFactEntity(
-                icon: AppIcons.user,
-                label: LocaleKeys.gateWaitingVisitor.tr(),
-                value: request.visitorName),
-            GateFactEntity(
-                icon: AppIcons.house,
-                label: LocaleKeys.gateWaitingUnit.tr(),
-                value: request.unit),
-            GateFactEntity(
-              icon: AppIcons.phone,
-              label: LocaleKeys.gateAnswerResidentPhone.tr(),
-              value: formatPhone(request.residentPhone),
-            ),
-          ],
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final request = _request;
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.gateAnswerTitle.tr()),
-      body: GateResidentAnswerBody(
-          answer: answer, request: request, facts: _facts(request)),
-      pinned: GateResidentAnswerActionsWidget(
-        answer: answer,
-        residentName: request.residentName,
-        onPrimaryPressed: switch (answer) {
-          GateResidentAnswer.approved => () => context.go(GateRoutes.home),
-          GateResidentAnswer.refused => () => context.go(GateRoutes.scanner),
-          GateResidentAnswer.noAnswer => () {},
-        },
-        onSecondaryPressed: () => context.go(GateRoutes.home),
-      ),
-    );
-  }
-}
-
-class GateScanResultScreen extends StatelessWidget {
-  const GateScanResultScreen({super.key, required this.status});
-
-  final GateScanStatus status;
-
-  GateFactEntity get _gateFact => GateFactEntity(
-        icon: AppIcons.mapPin,
-        label: LocaleKeys.gateResultGateLabel.tr(),
-        value: LocaleKeys.gateSampleMainGate.tr(),
-      );
-
-  GateScanResultEntity get _result => switch (status) {
-        GateScanStatus.allowed => GateScanResultEntity(
-            status: status,
-            reason: LocaleKeys.gateSampleOneTimeVisit.tr(),
-            personLetter: LocaleKeys.gateSampleAhmedLetter.tr(),
-            personName: LocaleKeys.gateSampleAhmedName.tr(),
-            personLine: LocaleKeys.gateSampleAhmedLine.tr(),
-            residentName: LocaleKeys.gateSampleOmarName.tr(),
-            facts: [
-              GateFactEntity(
-                icon: AppIcons.clock,
-                label: LocaleKeys.gateResultAllowedTime.tr(),
-                value: formatTimeRange('16:00', '20:00'),
-              ),
-              _gateFact,
-            ],
-          ),
-        GateScanStatus.refused => GateScanResultEntity(
-            status: status,
-            reason: LocaleKeys.gateSamplePassExpired.tr(),
-            personLetter: LocaleKeys.gateSampleTarekLetter.tr(),
-            personName: LocaleKeys.gateSampleTarekName.tr(),
-            personLine: LocaleKeys.gateSampleTarekResultLine.tr(),
-            residentName: LocaleKeys.gateSampleSaraName.tr(),
-            facts: [
-              GateFactEntity(
-                icon: AppIcons.calendarX,
-                label: LocaleKeys.gateResultPassEnded.tr(),
-                value: LocaleKeys.gateResultYesterdayAt
-                    .tr(namedArgs: {'time': formatClock('20:00')}),
-              ),
-              _gateFact,
-            ],
-          ),
-        GateScanStatus.worker => GateScanResultEntity(
-            status: status,
-            reason: LocaleKeys.gateSampleWorkerReason.tr(),
-            personLetter: LocaleKeys.gateSampleRaniaLetter.tr(),
-            personName: LocaleKeys.gateSampleRaniaName.tr(),
-            personLine: LocaleKeys.gateSampleRaniaResultLine.tr(),
-            residentName: LocaleKeys.gateSampleOmarName.tr(),
-            facts: [
-              GateFactEntity(
-                icon: AppIcons.calendarDays,
-                label: LocaleKeys.gateResultWorkDays.tr(),
-                value: LocaleKeys.gateSampleWorkDaysValue.tr(),
-              ),
-              GateFactEntity(
-                icon: AppIcons.clock,
-                label: LocaleKeys.gateResultWorkHours.tr(),
-                value: formatTimeRange('9:00', '17:00'),
-              ),
-              GateFactEntity(
-                icon: AppIcons.calendarCheck,
-                label: LocaleKeys.gateResultValidUntil.tr(),
-                value: LocaleKeys.gateSampleValidUntilValue.tr(),
-              ),
-            ],
-          ),
-        GateScanStatus.resident => GateScanResultEntity(
-            status: status,
-            reason: LocaleKeys.gateSampleResidentVilla27.tr(),
-            personLetter: LocaleKeys.gateSampleOmarLetter.tr(),
-            personName: LocaleKeys.gateSampleOmarName.tr(),
-            personLine: LocaleKeys.gateSampleOmarUnitLine.tr(),
-            facts: [
-              GateFactEntity(
-                icon: AppIcons.car,
-                label: LocaleKeys.gateResultUnitCarsInside.tr(),
-                value: LocaleKeys.gateResultCarsCount.tr(namedArgs: {
-                  'inside': ltrIsolate('2'),
-                  'total': ltrIsolate('3')
-                }),
-              ),
-              GateFactEntity(
-                icon: AppIcons.squareParking,
-                label: LocaleKeys.gateResultParkingSpot.tr(),
-                value: LocaleKeys.gateSampleParkingValue.tr(),
-              ),
-            ],
-          ),
-        GateScanStatus.lockdown => GateScanResultEntity(
-            status: status,
-            reason: LocaleKeys.gateSampleLockdownExitOnly.tr(),
-            facts: [
-              GateFactEntity(
-                icon: AppIcons.flame,
-                label: LocaleKeys.gateResultLockdownReason.tr(),
-                value: LocaleKeys.gateSampleLockdownReasonValue.tr(),
-              ),
-              GateFactEntity(
-                icon: AppIcons.clock,
-                label: LocaleKeys.gateResultLockdownStarted.tr(),
-                value: formatClock('16:42'),
-              ),
-              GateFactEntity(
-                icon: AppIcons.user,
-                label: LocaleKeys.gateResultLockdownBy.tr(),
-                value: LocaleKeys.rolesEmergencyStaff.tr(),
-              ),
-            ],
-          ),
-      };
-
-  String _explanation(GateScanResultEntity result) => switch (status) {
-        GateScanStatus.allowed => LocaleKeys.gateResultAllowedHint
-            .tr(namedArgs: {'name': result.residentName ?? ''}),
-        GateScanStatus.refused => LocaleKeys.gateSampleSaraRenewHint.tr(),
-        GateScanStatus.worker => LocaleKeys.gateSampleWorkerHint.tr(),
-        GateScanStatus.resident => LocaleKeys.gateResultResidentHint.tr(),
-        GateScanStatus.lockdown => LocaleKeys.gateResultLockdownHint.tr(),
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final result = _result;
-    final returnsToScanner =
-        status == GateScanStatus.resident || status == GateScanStatus.lockdown;
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.gateResultTitle.tr()),
-      body: GateScanResultBody(result: result),
-      pinned: GateScanResultActionsWidget(
-        status: status,
-        explanation: _explanation(result),
-        residentName: result.residentName,
-        onPrimaryPressed: returnsToScanner
-            ? () => context.pop()
-            : () => context.go(GateRoutes.home),
-        onSecondaryPressed: status.isAllowed
-            ? () => context.push(GateRoutes.refuseReason)
-            : () {},
-      ),
-    );
-  }
-}
-
-class GateScannerScreen extends StatelessWidget {
-  const GateScannerScreen({super.key});
-
-  List<GateDemoPassEntity> get _demoPasses => [
-        GateDemoPassEntity(
-          letter: LocaleKeys.gateSampleAhmedLetter.tr(),
-          name: LocaleKeys.gateSampleAhmedName.tr(),
-          line: LocaleKeys.gateSampleOneTimeVilla.tr(),
-          status: GateScanStatus.allowed,
-        ),
-        GateDemoPassEntity(
-          letter: LocaleKeys.gateSampleTarekLetter.tr(),
-          name: LocaleKeys.gateSampleTarekName.tr(),
-          line: LocaleKeys.gateSampleTarekPassLine.tr(),
-          status: GateScanStatus.refused,
-        ),
-        GateDemoPassEntity(
-          letter: LocaleKeys.gateSampleDinaLetter.tr(),
-          name: LocaleKeys.gateSampleDinaName.tr(),
-          line: LocaleKeys.gateSampleDinaPassLine.tr(),
-          status: GateScanStatus.refused,
-        ),
-        GateDemoPassEntity(
-          letter: LocaleKeys.gateSampleLailaLetter.tr(),
-          name: LocaleKeys.gateSampleLailaName.tr(),
-          line: LocaleKeys.gateSampleLailaPassLine.tr(),
-          status: GateScanStatus.refused,
-        ),
-        GateDemoPassEntity(
-          letter: LocaleKeys.gateSampleRaniaLetter.tr(),
-          name: LocaleKeys.gateSampleRaniaName.tr(),
-          line: LocaleKeys.gateSampleRaniaPassLine.tr(),
-          status: GateScanStatus.worker,
-        ),
-        GateDemoPassEntity(
-          letter: LocaleKeys.gateSampleOmarLetter.tr(),
-          name: LocaleKeys.gateSampleOmarName.tr(),
-          line: LocaleKeys.gateSampleResidentVilla27.tr(),
-          status: GateScanStatus.resident,
-        ),
-        GateDemoPassEntity(
-          letter: LocaleKeys.gateSampleMazenLetter.tr(),
-          name: LocaleKeys.gateSampleMazenName.tr(),
-          line: LocaleKeys.gateSampleMazenPassLine.tr(),
-          status: GateScanStatus.resident,
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      surface: AppSurface.dark,
-      backRow: AppBackRow(
-        title: LocaleKeys.gateScannerTitle.tr(),
-        trailingAction: const AppFlashlightButton(),
-      ),
-      body: GateScannerBody(
-        onCodeScanned: () => showAppFloatingSheet<void>(
-          context,
-          builder: (sheetContext) => GateScannerDemoPassesSheetWidget(
-            passes: _demoPasses,
-            onPassSelected: (pass) {
-              Navigator.pop(sheetContext);
-              context.push(GateRoutes.result(pass.status));
-            },
-          ),
-        ),
-        onLockdownPreview: () =>
-            context.push(GateRoutes.result(GateScanStatus.lockdown)),
-      ),
-    );
-  }
-}
-
-class GateSearchScreen extends StatelessWidget {
-  const GateSearchScreen({super.key});
-
-  List<String> get _filters => [
-        LocaleKeys.gateSearchFilterResidents.tr(),
-        LocaleKeys.gateSearchFilterVisitors.tr(),
-        LocaleKeys.gateSearchFilterCars.tr(),
-      ];
-
-  List<GateSearchSectionEntity> get _sections => [
-        GateSearchSectionEntity(
-          title: LocaleKeys.gateSearchResidentsSection.tr(),
-          people: [
-            GateResidentEntity(
-              letter: LocaleKeys.gateSampleOmarLetter.tr(),
-              name: LocaleKeys.gateSampleOmarName.tr(),
-              line: LocaleKeys.gateSampleOmarUnitLine.tr(),
-            ),
-          ],
-        ),
-        GateSearchSectionEntity(
-          title: LocaleKeys.gateSearchFamilySection
-              .tr(namedArgs: {'name': LocaleKeys.gateSampleOmarName.tr()}),
-          people: [
-            GateResidentEntity(
-              letter: LocaleKeys.gateSampleNourLetter.tr(),
-              name: LocaleKeys.gateSampleNourName.tr(),
-              line: LocaleKeys.gateSampleNourLine.tr(),
-            ),
-          ],
-        ),
-        GateSearchSectionEntity(
-          title: LocaleKeys.gateSearchRegisteredSection.tr(),
-          people: [
-            GateResidentEntity(
-              letter: LocaleKeys.gateSampleRaniaLetter.tr(),
-              name: LocaleKeys.gateSampleRaniaName.tr(),
-              line: LocaleKeys.gateSampleRaniaSearchLine.tr(),
-            ),
-            GateResidentEntity(
-              letter: LocaleKeys.gateSampleAhmedLetter.tr(),
-              name: LocaleKeys.gateSampleAhmedName.tr(),
-              line: LocaleKeys.gateSampleAhmedSearchLine.tr(),
-            ),
-          ],
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      hasTabBar: true,
-      backRow: AppBackRow(title: LocaleKeys.gateSearchTitle.tr()),
-      body: GateSearchBody(filters: _filters, sections: _sections),
-    );
-  }
-}
-
-class GateShiftLogScreen extends StatelessWidget {
-  const GateShiftLogScreen({super.key});
-
-  List<String> get _filters => [
-        LocaleKeys.commonAll.tr(),
-        LocaleKeys.gateLogFilterEntries.tr(),
-        LocaleKeys.gateLogFilterRefusals.tr(),
-        LocaleKeys.gateLogFilterManual.tr(),
-      ];
-
-  List<GateVisitEntity> get _entries => [
-        GateVisitEntity(
-          icon: AppIcons.logIn,
-          title: LocaleKeys.gateSampleMostafaName.tr(),
-          subtitle: LocaleKeys.gateSampleMostafaLine.tr(),
-          time: '16:06',
-        ),
-        GateVisitEntity(
-          icon: AppIcons.logIn,
-          title: LocaleKeys.gateSampleAhmedName.tr(),
-          subtitle: LocaleKeys.gateSampleAhmedLogLine.tr(),
-          time: '16:02',
-        ),
-        GateVisitEntity(
-          icon: AppIcons.ban,
-          title: LocaleKeys.gateSampleTarekName.tr(),
-          subtitle: LocaleKeys.gateSampleTarekLine.tr(),
-          time: '15:48',
-        ),
-        GateVisitEntity(
-          icon: AppIcons.ban,
-          title: LocaleKeys.gateSampleDinaName.tr(),
-          subtitle: LocaleKeys.gateSampleDinaLogLine.tr(),
-          time: '12:30',
-        ),
-        GateVisitEntity(
-          icon: AppIcons.logIn,
-          title: LocaleKeys.gateSampleRaniaName.tr(),
-          subtitle: LocaleKeys.gateSampleRaniaLogLine.tr(),
-          time: '09:04',
-        ),
-        GateVisitEntity(
-          icon: AppIcons.car,
-          title: LocaleKeys.gateSampleOmarName.tr(),
-          subtitle: LocaleKeys.gateSampleOmarLine.tr(),
-          time: '08:40',
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      hasTabBar: true,
-      body: GateShiftLogBody(
-        entriesCount: 128,
-        refusalsCount: 2,
-        shiftStartTime: '06:00',
-        filters: _filters,
-        entries: _entries,
-      ),
-    );
-  }
-}
-
-class GateWaitingScreen extends StatelessWidget {
-  const GateWaitingScreen({super.key});
-
-  GateVisitRequestEntity get _request => GateVisitRequestEntity(
-        visitorLetter: LocaleKeys.gateSampleMostafaLetter.tr(),
-        visitorName: LocaleKeys.gateSampleMostafaName.tr(),
-        visitorLine: LocaleKeys.gateSampleMostafaVisitLine.tr(),
-        residentName: LocaleKeys.gateSampleOmarName.tr(),
-        residentPhone: '01012345627',
-        unit: LocaleKeys.gateSampleVilla27.tr(),
-        note: LocaleKeys.gateSampleAcTechnician.tr(),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final request = _request;
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.gateWaitingTitle.tr()),
-      body: GateWaitingBody(
-        request: request,
-        deliveredLine: LocaleKeys.gateSampleOmarDelivered.tr(),
-        totalSeconds: 120,
-        initialSeconds: 78,
-        onTimeUp: () => context.pushReplacement(
-            GateRoutes.residentAnswer(GateResidentAnswer.noAnswer)),
-        onApprovedPreview: () => context.pushReplacement(
-            GateRoutes.residentAnswer(GateResidentAnswer.approved)),
-        onRefusedPreview: () => context.pushReplacement(
-            GateRoutes.residentAnswer(GateResidentAnswer.refused)),
-      ),
-      pinned: GateWaitingActionsWidget(
-        residentName: request.residentName,
-        onCallPressed: () {},
-        onCancelPressed: () => context.go(GateRoutes.home),
-      ),
-    );
-  }
-}
-
-class GateWalkInScreen extends StatelessWidget {
-  const GateWalkInScreen({super.key});
-
-  GateResidentEntity get _resident => GateResidentEntity(
-        letter: LocaleKeys.gateSampleOmarLetter.tr(),
-        name: LocaleKeys.gateSampleOmarName.tr(),
-        line: LocaleKeys.gateSampleOmarUnitLine.tr(),
-      );
-
-  List<String> get _previousVisitors =>
-      [LocaleKeys.gateSampleAhmedName.tr(), LocaleKeys.gateSampleDinaName.tr()];
-
-  @override
-  Widget build(BuildContext context) {
-    final resident = _resident;
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.gateWalkInTitle.tr()),
-      body: GateWalkInBody(
-          resident: resident, previousVisitors: _previousVisitors),
-      pinned: GateWalkInSendActionsWidget(
-        residentName: resident.name,
-        onSendPressed: () => context.pushReplacement(GateRoutes.waiting),
-      ),
-    );
-  }
-}
-
-class StaffGateArrivalScreen extends StatelessWidget {
-  const StaffGateArrivalScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final backRow = AppBackRow(title: LocaleKeys.gateResultTitle.tr());
-    return AppLoadView<List<GateExpectedCourierEntity>>(
-      load: () => GateBackendContext.withCompound(
-        (compoundId) => serviceLocator<GetExpectedCouriers>()(compoundId),
-      ),
-      backRow: backRow,
-      builder: (context, couriers, reload) {
-        final courier = couriers.firstOrNull;
-        if (courier == null) {
-          return AppScaffold(
-            backRow: backRow,
-            body: AppStatusBody.message(
-              icon: AppIcons.package,
-              title: LocaleKeys.gateBackendNoExpectedCouriers.tr(),
-              line: '',
-            ),
-          );
-        }
-        final windowEnd = courier.windowEndsAt == null
-            ? '--'
-            : formatClock(clockOf(courier.windowEndsAt!));
-        final arrival = GateArrivalEntity(
-          kind: GateArrivalKind.delivery,
-          heroLine: courier.shopName ?? courier.courierName,
-          residentName: courier.courierName,
-          explanation: LocaleKeys.gateArrivalDeliveryHint
-              .tr(namedArgs: {'name': courier.courierName}),
-          facts: [
-            GateFactEntity(
-              icon: AppIcons.user,
-              label: LocaleKeys.gateArrivalCourier.tr(),
-              value: courier.courierName,
-            ),
-            if (courier.shopName case final shop?)
-              GateFactEntity(
-                icon: AppIcons.store,
-                label: LocaleKeys.deskNewParcelCarrier.tr(),
-                value: shop,
-              ),
-            GateFactEntity(
-              icon: AppIcons.package,
-              label: LocaleKeys.gateArrivalHandover.tr(),
-              value: LocaleKeys.gateBackendCourierDeliveriesCount.tr(
-                  namedArgs: {
-                    'count': ltrIsolate('${courier.deliveriesCount}')
-                  }),
-            ),
-            GateFactEntity(
-              icon: AppIcons.clock,
-              label: LocaleKeys.gateArrivalTime.tr(),
-              value: windowEnd,
-            ),
-          ],
-        );
-        return AppBackendAction(
-          builder: (context, isBusy, send) => AppScaffold(
-            backRow: backRow,
-            body: GateArrivalBody(arrival: arrival),
-            pinned: GateArrivalActionsWidget(
-              kind: GateArrivalKind.delivery,
-              explanation: arrival.explanation,
-              residentName: arrival.residentName,
-              onAllowPressed: isBusy
-                  ? null
-                  : () => send(
-                        () => GateBackendContext.withGate(
-                          (gateId) => serviceLocator<RecordCourierExit>()(
-                            RecordCourierExitParams(
-                              gateId: gateId,
-                              courierId: courier.courierId,
-                            ),
-                          ),
-                        ),
-                        onSuccess: (_) {
-                          context.showAppMessage(
-                              LocaleKeys.gateBackendCourierExitDone.tr());
-                          context.go(GateRoutes.home);
-                        },
-                      ),
-              onRefusePressed: () => context.pop(),
-              onCallPressed: () {},
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// «الزيارات المتوقعة» with a backend: `expected_arrivals` (next 3 hours),
-/// with trucks in their own section.
-class StaffGateExpectedScreen extends StatefulWidget {
-  const StaffGateExpectedScreen({super.key, this.initialFilter});
-
-  /// `?filter=` of the route: visitors, workers, rides, deliveries, trucks.
-  final String? initialFilter;
-
-  static const filterKeys = [
-    'all',
-    'visitors',
-    'workers',
-    'rides',
-    'deliveries',
-    'trucks'
-  ];
-
-  @override
-  State<StaffGateExpectedScreen> createState() =>
-      _StaffGateExpectedScreenState();
-}
-
-class _StaffGateExpectedScreenState extends State<StaffGateExpectedScreen> {
-  late int _filter = () {
-    final index =
-        StaffGateExpectedScreen.filterKeys.indexOf(widget.initialFilter ?? '');
-    return index < 0 ? 0 : index;
-  }();
-
-  @override
-  void didUpdateWidget(StaffGateExpectedScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialFilter != widget.initialFilter) {
-      final index = StaffGateExpectedScreen.filterKeys
-          .indexOf(widget.initialFilter ?? '');
-      _filter = index < 0 ? 0 : index;
-    }
-  }
-
-  bool _matches(GateExpectedPassEntity pass) => switch (_filter) {
-        1 => const ['guest', 'booking_guest', 'vehicle', 'emergency_access']
-            .contains(pass.kind),
-        2 => pass.kind == 'worker',
-        3 => pass.kind == 'ride',
-        4 =>
-          const ['delivery', 'market_delivery', 'courier'].contains(pass.kind),
-        _ => true,
-      };
-
-  static GateVisitEntity _visitOf(GateExpectedPassEntity pass) {
-    final title = pass.visitorName ??
-        pass.provider ??
-        pass.vehicleModel ??
-        GateBackendTexts.kind(pass.isTruck ? 'truck' : pass.kind);
-    final icon = pass.isTruck
-        ? AppIcons.truck
-        : pass.kind == 'guest'
-            ? null
-            : GateBackendTexts.kindIcon(pass.kind);
-    final at = pass.expectedAt ?? pass.windowStartsAt;
-    return GateVisitEntity(
-      letter: icon == null ? firstLetter(title) : null,
-      icon: icon,
-      title: title,
-      subtitle: pass.noteToGuard ??
-          GateBackendTexts.kindAndUnit(pass.kind, pass.unitName),
-      time: at == null ? '' : clockOf(at),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppLoadView<List<GateExpectedPassEntity>>(
-      load: () => GateBackendContext.withCompound(
-          (compoundId) => serviceLocator<GetExpectedArrivals>()(compoundId)),
-      hasTabBar: true,
-      refreshEvery: const Duration(minutes: 1),
-      builder: (context, passes, reload) {
-        final upcomingPasses = [
-          for (final pass in passes)
-            if (!pass.isTruck && _filter != 5 && _matches(pass)) pass
-        ];
-        final upcoming = [for (final pass in upcomingPasses) _visitOf(pass)];
-        final trucks = [
-          for (final pass in passes)
-            if (pass.isTruck && (_filter == 0 || _filter == 5)) _visitOf(pass)
-        ];
-        return AppScaffold(
-          hasTabBar: true,
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              GateExpectedBody(
-                filters: [
-                  LocaleKeys.commonAll.tr(),
-                  LocaleKeys.gateExpectedFilterVisitors.tr(),
-                  LocaleKeys.gateExpectedFilterWorkers.tr(),
-                  LocaleKeys.gateExpectedFilterRides.tr(),
-                  LocaleKeys.gateExpectedFilterDeliveries.tr(),
-                  LocaleKeys.gateExpectedFilterTrucks.tr(),
-                ],
-                upcomingVisits: upcoming,
-                trucks: trucks,
-                initialFilterIndex: _filter,
-                onFilterSelected: (index) => setState(() => _filter = index),
-                onUpcomingPressed: (index) {
-                  final pass = upcomingPasses[index];
-                  if (pass.kind == 'delivery' || pass.kind == 'courier') {
-                    context.push(GateRoutes.arrival(GateArrivalKind.delivery));
-                  }
-                },
-              ),
-              if (passes.isEmpty)
-                AppStatusBody.message(
-                  icon: AppIcons.calendarClock,
-                  title: LocaleKeys.gateBackendNothingExpected.tr(),
-                  line: LocaleKeys.gateBackendNothingExpectedLine.tr(),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-typedef _InsideBoard = (GateInsideCountsEntity, List<GateInsideEntryEntity>);
-
-/// «داخل الكمبوند» with a backend: `inside_now` and `inside_now_counts`.
-/// There is no check-out: people leave the list when their time ends.
-class StaffGateInsideScreen extends StatelessWidget {
-  const StaffGateInsideScreen({super.key});
-
-  static ResultFuture<_InsideBoard> _load() =>
-      GateBackendContext.withCompound((compoundId) async {
-        final counts = serviceLocator<GetInsideNowCounts>()(compoundId);
-        final entries = serviceLocator<GetInsideNow>()(compoundId);
-        final countsResult = await counts;
-        final entriesResult = await entries;
-        final failure = countsResult.getLeft().toNullable() ??
-            entriesResult.getLeft().toNullable();
-        if (failure != null) return Left(failure);
-        return Right((
-          countsResult.getOrElse((_) => const GateInsideCountsEntity()),
-          entriesResult.getOrElse((_) => const []),
-        ));
-      });
-
-  static IconData? _iconOf(GateInsideCategory category) => switch (category) {
-        GateInsideCategory.cars => AppIcons.car,
-        GateInsideCategory.deliveries => AppIcons.package,
-        GateInsideCategory.workers || GateInsideCategory.visitors => null,
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    return AppLoadView<_InsideBoard>(
-      load: _load,
-      hasTabBar: true,
-      refreshEvery: const Duration(seconds: 30),
-      builder: (context, board, reload) {
-        final (counts, entries) = board;
-        return AppScaffold(
-          hasTabBar: true,
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              GateInsideBody(
-                totalCount: counts.total,
-                overstayedCount: counts.late,
-                filters: [
-                  LocaleKeys.gateInsideFilterAll
-                      .tr(namedArgs: {'count': ltrIsolate('${counts.total}')}),
-                  LocaleKeys.gateInsideFilterVisitors.tr(
-                      namedArgs: {'count': ltrIsolate('${counts.visitors}')}),
-                  LocaleKeys.gateInsideFilterWorkers.tr(
-                      namedArgs: {'count': ltrIsolate('${counts.workers}')}),
-                  LocaleKeys.gateInsideFilterCars
-                      .tr(namedArgs: {'count': ltrIsolate('${counts.cars}')}),
-                  LocaleKeys.gateInsideFilterDeliveries.tr(
-                      namedArgs: {'count': ltrIsolate('${counts.deliveries}')}),
-                ],
-                visits: [
-                  for (final entry in entries)
-                    GateVisitEntity(
-                      letter: _iconOf(entry.category) == null
-                          ? firstLetter(entry.label)
-                          : null,
-                      icon: _iconOf(entry.category),
-                      title: entry.label,
-                      subtitle: GateBackendTexts.kind(switch (entry.category) {
-                        GateInsideCategory.workers => 'worker',
-                        GateInsideCategory.cars => 'vehicle',
-                        GateInsideCategory.deliveries => 'delivery',
-                        GateInsideCategory.visitors => 'guest',
-                      }),
-                      time: GateBackendTexts.timeAgo(entry.enteredAt),
-                      isLate: entry.isLate,
-                    ),
-                ],
-              ),
-              if (entries.isEmpty)
-                AppStatusBody.message(
-                  icon: AppIcons.users,
-                  title: LocaleKeys.gateBackendNobodyInside.tr(),
-                  line: LocaleKeys.gateBackendNobodyInsideLine.tr(),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// The compound emergency at the gate (`active_emergency_info`). Every
-/// scan is refused meanwhile; «تأكيد الاستلام» calls
-/// `acknowledge_emergency` for this gate.
-class StaffGateLockdownAlertScreen extends StatelessWidget {
-  const StaffGateLockdownAlertScreen({super.key});
-
-  /// Emergencies already confirmed on this phone, so the home does not
-  /// open the same alert again.
-  static final Set<String> acknowledgedIds = {};
-
-  @override
-  Widget build(BuildContext context) {
-    return AppLoadView<GateEmergencyEntity?>(
-      load: () => GateBackendContext.withCompound(
-          (compoundId) => serviceLocator<GetActiveEmergency>()(compoundId)),
-      surface: AppSurface.dark,
-      builder: (context, emergency, reload) {
-        final declaredAt = emergency?.declaredAt;
-        return AppBackendAction(
-          builder: (context, isBusy, send) => AppScaffold(
-            surface: AppSurface.dark,
-            body: GateAlertBody(
-              icon: AppIcons.siren,
-              title: LocaleKeys.gateAlertLockdownTitle.tr(),
-              line: emergency?.place ?? emergency?.kind ?? '',
-              facts: [
-                if (declaredAt != null)
-                  GateFactEntity(
-                    icon: AppIcons.clock,
-                    label: LocaleKeys.gateAlertStarted.tr(),
-                    value: formatClock(clockOf(declaredAt)),
-                  ),
-                if (emergency?.declaredByName case final name?)
-                  GateFactEntity(
-                    icon: AppIcons.user,
-                    label: LocaleKeys.gateAlertAnnouncedBy.tr(),
-                    value: name,
-                  ),
-                GateFactEntity(
-                  icon: AppIcons.ban,
-                  label: LocaleKeys.gateAlertInstructions.tr(),
-                  value: LocaleKeys.gateSampleLockdownExitOnly.tr(),
-                ),
-              ],
-            ),
-            pinned: GateAlertActionsWidget(
-              kind: GateAlertKind.lockdown,
-              onConfirmPressed: () {
-                final emergencyId = emergency?.emergencyId;
-                if (emergencyId == null) {
-                  context.go(GateRoutes.home);
-                  return;
-                }
-                send(
-                  () => GateBackendContext.withGate(
-                    (gateId) => serviceLocator<AcknowledgeEmergency>()(
-                      AcknowledgeEmergencyParams(
-                        emergencyId: emergencyId,
-                        gateId: gateId,
-                      ),
-                    ),
-                  ),
-                  onSuccess: (_) {
-                    acknowledgedIds.add(emergencyId);
-                    context.showAppMessage(
-                        LocaleKeys.gateBackendEmergencyAcknowledged.tr());
-                    context.go(GateRoutes.home);
-                  },
-                );
-              },
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class StaffGateNotificationsScreen extends StatefulWidget {
-  const StaffGateNotificationsScreen({super.key});
-
-  @override
-  State<StaffGateNotificationsScreen> createState() =>
-      _StaffGateNotificationsScreenState();
-}
-
-class _StaffGateNotificationsScreenState
-    extends State<StaffGateNotificationsScreen> {
-  static const int _pageSize = 50;
-  final List<StaffNotificationEntity> _extraPages = [];
-  bool _hasMore = true;
-  bool _isLoadingMore = false;
-
-  static bool _isSameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
-
-  static GateNotificationEntity _itemOf(StaffNotificationEntity notification) {
-    final isToday = _isSameDay(notification.createdAt, DateTime.now());
-    return GateNotificationEntity(
-      id: notification.id,
-      icon: notification.type.contains('walkin') ||
-              notification.type.contains('gate')
-          ? AppIcons.userCheck
-          : notification.type.contains('parcel')
-              ? AppIcons.package
-              : notification.type.contains('emergency') ||
-                      notification.type.contains('sos')
-                  ? AppIcons.siren
-                  : AppIcons.bell,
-      title: notification.title ??
-          notification.type.replaceAll(RegExp(r'[._]'), ' '),
-      line: notification.body ?? '',
-      time: isToday
-          ? GateBackendTexts.timeAgo(notification.createdAt)
-          : formatClock(clockOf(notification.createdAt)),
-      isUnread: notification.isUnread,
-    );
-  }
-
-  Future<void> _loadMore(String lastId) async {
-    if (_isLoadingMore) return;
-    setState(() => _isLoadingMore = true);
-    final result = await serviceLocator<GetMyNotifications>()(
-      GetMyNotificationsParams(before: lastId, limit: _pageSize),
-    );
-    if (!mounted) return;
-    setState(() => _isLoadingMore = false);
-    result.match(
-      context.showFailureMessage,
-      (page) => setState(() {
-        _extraPages.addAll(page);
-        if (page.length < _pageSize) _hasMore = false;
-      }),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final backRow = AppBackRow(title: LocaleKeys.commonNotifications.tr());
-    return AppLoadView<List<StaffNotificationEntity>>(
-      load: () => serviceLocator<GetMyNotifications>()(
-        const GetMyNotificationsParams(limit: _pageSize),
-      ),
-      backRow: backRow,
-      hasTabBar: true,
-      builder: (context, firstPage, reload) {
-        final notifications = [...firstPage, ..._extraPages];
-        final canLoadMore = _hasMore &&
-            (firstPage.length >= _pageSize || _extraPages.isNotEmpty) &&
-            notifications.isNotEmpty;
-        final now = DateTime.now();
-        final today = [
-          for (final notification in notifications)
-            if (_isSameDay(notification.createdAt, now)) _itemOf(notification),
-        ];
-        final earlier = [
-          for (final notification in notifications)
-            if (!_isSameDay(notification.createdAt, now)) _itemOf(notification),
-        ];
-        final unread =
-            notifications.where((notification) => notification.isUnread).length;
-        return AppScaffold(
-          backRow: backRow,
-          hasTabBar: true,
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              GateNotificationsBody(
-                filters: [
-                  LocaleKeys.commonAll.tr(),
-                  LocaleKeys.notificationsUnread
-                      .tr(namedArgs: {'count': ltrIsolate('$unread')}),
-                ],
-                sections: [
-                  if (today.isNotEmpty)
-                    GateNotificationSectionEntity(
-                      title: LocaleKeys.commonToday.tr(),
-                      linkLabel: LocaleKeys.notificationsMarkAllRead.tr(),
-                      items: today,
-                    ),
-                  if (earlier.isNotEmpty)
-                    GateNotificationSectionEntity(
-                      title: LocaleKeys.notificationsBackendEarlier.tr(),
-                      linkLabel: today.isEmpty
-                          ? LocaleKeys.notificationsMarkAllRead.tr()
-                          : null,
-                      items: earlier,
-                    ),
-                ],
-                onMarkAllReadPressed: () async {
-                  final result =
-                      await serviceLocator<MarkAllNotificationsRead>()(
-                          const NoParams());
-                  if (!context.mounted) return;
-                  result.match(context.showFailureMessage, (_) {
-                    _extraPages.clear();
-                    _hasMore = true;
-                    reload();
-                  });
-                },
-                onNotificationPressed: (item) async {
-                  final id = item.id;
-                  if (!item.isUnread || id == null || id.isEmpty) return;
-                  final result =
-                      await serviceLocator<MarkNotificationsRead>()([id]);
-                  if (!context.mounted) return;
-                  result.match(context.showFailureMessage, (_) {
-                    _extraPages.clear();
-                    _hasMore = true;
-                    reload();
-                  });
-                },
-              ),
-              if (canLoadMore) ...[
-                Gap.h16,
-                Padding(
-                  padding: AppSpace.screenHorizontal,
-                  child: AppSecondaryButton(
-                    label: LocaleKeys.notificationsBackendLoadMore.tr(),
-                    icon: AppIcons.history,
-                    onPressed: _isLoadingMore
-                        ? null
-                        : () => _loadMore(notifications.last.id),
-                  ),
-                ),
-              ],
-              if (notifications.isEmpty)
-                AppStatusBody.message(
-                  icon: AppIcons.bell,
-                  title: LocaleKeys.notificationsBackendEmpty.tr(),
-                  line: LocaleKeys.notificationsBackendEmptyLine.tr(),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class StaffGatePatrolRecordedArgs {
-  const StaffGatePatrolRecordedArgs({
-    required this.pointNumber,
-    required this.pointName,
-    required this.recordedAt,
-    required this.nextPointName,
-    required this.doneCount,
-    required this.totalCount,
-  });
-
-  final int pointNumber;
-  final String pointName;
-  final String recordedAt;
-  final String nextPointName;
-  final int doneCount;
-  final int totalCount;
-}
-
-class StaffGatePatrolRecordedScreen extends StatelessWidget {
-  const StaffGatePatrolRecordedScreen({super.key, required this.args});
-
-  final StaffGatePatrolRecordedArgs args;
-
-  @override
-  Widget build(BuildContext context) {
-    final remaining = args.totalCount - args.doneCount;
-    return AppScaffold(
-      surface: AppSurface.light,
-      backRow: AppBackRow(
-        title: LocaleKeys.gatePatrolTitle.tr(),
-        trailingAction: GatePatrolProgressChipWidget(
-          doneCount: args.doneCount,
-          totalCount: args.totalCount,
-        ),
-      ),
-      body: GatePatrolRecordedBody(
-        pointNumber: args.pointNumber,
-        pointName: args.pointName,
-        recordedAt: args.recordedAt,
-        nextPointName: args.nextPointName,
-        distanceMeters: 0,
-        remainingPoints: remaining < 0 ? 0 : remaining,
-      ),
-      pinned: GatePatrolRecordedActionsWidget(
-        onNextPressed: () => context.pop(),
-        onIssuePressed: () => context.push(GateRoutes.reportIssue),
-      ),
-    );
-  }
-}
-
-/// The night patrol with a backend: `start_patrol` (or the run already
-/// going), then one `scan_patrol_point` per tag, with `my_patrol` showing
-/// the next point. The tag's code is typed until NFC reading is built.
-class StaffGatePatrolScreen extends StatefulWidget {
-  const StaffGatePatrolScreen({super.key});
-
-  /// The only route on the dev compound.
-  static const String routeKey = 'night';
-
-  @override
-  State<StaffGatePatrolScreen> createState() => _StaffGatePatrolScreenState();
-}
-
-class _StaffGatePatrolScreenState extends State<StaffGatePatrolScreen> {
-  GatePatrolProgressEntity? _progress;
-  bool _isBusy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _run(() => serviceLocator<StartPatrol>()(StaffGatePatrolScreen.routeKey));
-  }
-
-  /// Runs one call; its new progress replaces the old one.
-  Future<void> _run(
-      ResultFuture<GatePatrolProgressEntity> Function() call) async {
-    if (_isBusy) return;
-    setState(() => _isBusy = true);
-    final result = await call();
-    if (!mounted) return;
-    setState(() => _isBusy = false);
-    result.match(
-      context.showFailureMessage,
-      (progress) {
-        final previous = _progress;
-        setState(() => _progress = progress);
-        if (progress.isFinished) {
-          context.showAppMessage(LocaleKeys.gateBackendPatrolDone.tr());
-          context.pop();
-        } else if (previous != null) {
-          context.push(
-            GateRoutes.patrolRecorded,
-            extra: StaffGatePatrolRecordedArgs(
-              pointNumber: progress.doneCount,
-              pointName: previous.nextPointName ?? '',
-              recordedAt: clockOf(DateTime.now()),
-              nextPointName: progress.nextPointName ?? '',
-              doneCount: progress.doneCount,
-              totalCount: progress.totalCount,
-            ),
-          );
-        }
-      },
-    );
-  }
-
-  void _submitTagCode(GatePatrolProgressEntity progress, String tagCode) {
-    _run(() => serviceLocator<ScanPatrolPoint>()(
-          ScanPatrolPointParams(runId: progress.runId, tagCode: tagCode),
-        ));
-  }
-
-  void _openQrScanner(GatePatrolProgressEntity progress) {
-    showAppFloatingSheet<void>(
-      context,
-      builder: (sheetContext) => GatePatrolQrSheetWidget(
-        onCodeScanned: (tagCode) {
-          Navigator.pop(sheetContext);
-          _submitTagCode(progress, tagCode);
-        },
-        onManualEntryPressed: () {
-          Navigator.pop(sheetContext);
-          _openTagEntry(progress);
-        },
-      ),
-    );
-  }
-
-  void _openTagEntry(GatePatrolProgressEntity progress) {
-    showAppFloatingSheet<void>(
-      context,
-      builder: (sheetContext) => GateManualCodeSheetWidget(
-        onCodeSubmitted: (tagCode) {
-          Navigator.pop(sheetContext);
-          _submitTagCode(progress, tagCode);
-        },
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final progress = _progress;
-    final backRow = AppBackRow(
-      title: LocaleKeys.gatePatrolTitle.tr(),
-      trailingAction: progress == null
-          ? null
-          : GatePatrolProgressChipWidget(
-              doneCount: progress.doneCount,
-              totalCount: progress.totalCount,
-            ),
-    );
-    if (progress == null || progress.isFinished) {
-      return AppScaffold(
-        surface: AppSurface.light,
-        backRow: backRow,
-        body: const AppStatusBody.loading(),
-      );
-    }
-    return AppScaffold(
-      surface: AppSurface.light,
-      backRow: backRow,
-      body: GatePatrolBody(
-        point: GatePatrolPointEntity(
-          number: progress.doneCount + 1,
-          name: progress.nextPointName ?? '',
-          checkFor: progress.nextPointCheck ?? '',
-          doneCount: progress.doneCount,
-          totalCount: progress.totalCount,
-        ),
-      ),
-      pinned: GatePatrolActionsWidget(
-        onScanPressed: _isBusy ? null : () => _openQrScanner(progress),
-        onCantFindPressed: null,
-      ),
-    );
-  }
-}
-
-class StaffGatePlateResultArgs {
-  const StaffGatePlateResultArgs({
-    required this.outcome,
-    required this.plate,
-    required this.result,
-  });
-
-  final GateScanOutcomeEntity outcome;
-  final GatePlateEntity plate;
-  final GatePlateResult result;
-}
-
-class StaffGatePlateResultScreen extends StatelessWidget {
-  const StaffGatePlateResultScreen({super.key, required this.args});
-
-  final StaffGatePlateResultArgs args;
-
-  @override
-  Widget build(BuildContext context) {
-    final isRegistered = args.result == GatePlateResult.registered;
-    final outcome = args.outcome;
-    final ownerName = outcome.personName ?? '';
-    final owner = GateResidentEntity(
-      letter: firstLetter(ownerName.isEmpty ? '#' : ownerName),
-      name: ownerName,
-      line: outcome.unitName ?? '',
-    );
-    final facts = <GateFactEntity>[
-      if (outcome.parkingBay case final bay?)
-        GateFactEntity(
-          icon: AppIcons.squareParking,
-          label: LocaleKeys.gateResultParkingSpot.tr(),
-          value: bay,
-        ),
-      if (outcome.otherCarsToday.isNotEmpty)
-        GateFactEntity(
-          icon: AppIcons.car,
-          label: LocaleKeys.gateBackendOtherCarsToday.tr(),
-          value: outcome.otherCarsToday.join(' · '),
-        ),
-    ];
-    return AppScaffold(
-      backRow: AppBackRow(title: LocaleKeys.gatePlateResultTitle.tr()),
-      body: GatePlateResultBody(
-        result: args.result,
-        plate: args.plate,
-        carName: outcome.unitName ?? '',
-        owner: owner,
-        facts: facts,
-      ),
-      pinned: GatePlateResultActionsWidget(
-        result: args.result,
-        ownerName: owner.name,
-        onPrimaryPressed: isRegistered
-            ? () => context.go(GateRoutes.home)
-            : () => context.pushReplacement(GateRoutes.walkIn),
-        onSecondaryPressed: () => context.pop(),
-      ),
-    );
-  }
-}
-
-/// «لوحة سيارة» with a backend: recent plates as chips (`recent_plates`),
-/// and the typed plate checked through `gate-scan` /plate. An unknown plate
-/// opens the designed «لوحة غير مسجلة» screen (ask the resident).
-class StaffGatePlateScreen extends StatefulWidget {
-  const StaffGatePlateScreen({super.key});
-
-  @override
-  State<StaffGatePlateScreen> createState() => _StaffGatePlateScreenState();
-}
-
-class _StaffGatePlateScreenState extends State<StaffGatePlateScreen> {
-  final TextEditingController _lettersController = TextEditingController();
-  final TextEditingController _digitsController = TextEditingController();
-
-  @override
-  void dispose() {
-    _lettersController.dispose();
-    _digitsController.dispose();
-    super.dispose();
-  }
-
-  void _openOutcome(
-    BuildContext context,
-    GateScanOutcomeEntity outcome,
-    GatePlateEntity plate,
-  ) {
-    final isUnknown = outcome.decision == GateScanDecision.refused &&
-        outcome.reasonCode == 'unknown_plate';
-    if (isUnknown) {
-      context.push(
-        GateRoutes.plateResult(GatePlateResult.unknown),
-        extra: StaffGatePlateResultArgs(
-          outcome: outcome,
-          plate: plate,
-          result: GatePlateResult.unknown,
-        ),
-      );
-      return;
-    }
-    if (outcome.decision == GateScanDecision.residentLogged ||
-        (outcome.decision == GateScanDecision.valid &&
-            outcome.passKind == 'resident')) {
-      context.push(
-        GateRoutes.plateResult(GatePlateResult.registered),
-        extra: StaffGatePlateResultArgs(
-          outcome: outcome,
-          plate: plate,
-          result: GatePlateResult.registered,
-        ),
-      );
-      return;
-    }
-    openScanOutcome(context, outcome);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final backRow = AppBackRow(title: LocaleKeys.gatePlateTitle.tr());
-    return AppLoadView<List<GateRecentPlateEntity>>(
-      load: () => GateBackendContext.withGate(
-          (gateId) => serviceLocator<GetRecentPlates>()(gateId)),
-      backRow: backRow,
-      builder: (context, plates, reload) => AppBackendAction(
-        builder: (context, isBusy, send) => AppScaffold(
-          backRow: backRow,
-          body: GatePlateBody(
-            recentPlates: [
-              for (final plate in plates)
-                GatePlateEntity(letters: plate.letters, digits: plate.digits),
-            ],
-            lettersController: _lettersController,
-            digitsController: _digitsController,
-          ),
-          pinned: GatePlateSearchActionsWidget(
-            onSearchPressed: () {
-              final letters = _lettersController.text.trim();
-              final digits = _digitsController.text.trim();
-              if (letters.isEmpty || digits.isEmpty) {
-                context.showAppMessage(LocaleKeys.gateBackendTypePlate.tr());
-                return;
-              }
-              send(
-                () => GateBackendContext.withGate(
-                  (gateId) => serviceLocator<CheckPlate>()(CheckPlateParams(
-                    gateId: gateId,
-                    letters: letters,
-                    digits: digits,
-                  )),
-                ),
-                onSuccess: (GateScanOutcomeEntity outcome) => _openOutcome(
-                  context,
-                  outcome,
-                  GatePlateEntity(letters: letters, digits: digits),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// «لماذا ترفض الدخول؟» with a backend: `refuse_entry` with id_mismatch,
-/// resident_asked_block or other, and the optional note.
-class StaffGateRefuseReasonScreen extends StatefulWidget {
-  const StaffGateRefuseReasonScreen({super.key, required this.outcome});
-
-  final GateScanOutcomeEntity outcome;
-
-  @override
-  State<StaffGateRefuseReasonScreen> createState() =>
-      _StaffGateRefuseReasonScreenState();
-}
-
-class _StaffGateRefuseReasonScreenState
-    extends State<StaffGateRefuseReasonScreen> {
-  static const List<String> _reasonCodes = [
-    'id_mismatch',
-    'resident_asked_block',
-    'other',
-  ];
-
-  final TextEditingController _noteController = TextEditingController();
-  int _reasonIndex = 0;
-
-  @override
-  void dispose() {
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  List<AppChoiceData> get _reasons => [
-        AppChoiceData(
-          icon: AppIcons.idCard,
-          title: LocaleKeys.gateRefuseReasonIdMismatch.tr(),
-          line: LocaleKeys.gateRefuseReasonIdMismatchLine.tr(),
-        ),
-        AppChoiceData(
-          icon: AppIcons.userX,
-          title: LocaleKeys.gateRefuseReasonResidentBlocked.tr(),
-          line: LocaleKeys.gateRefuseReasonResidentBlockedLine.tr(),
-        ),
-        AppChoiceData(
-          icon: AppIcons.circleEllipsis,
-          title: LocaleKeys.gateRefuseReasonOther.tr(),
-          line: LocaleKeys.gateRefuseReasonOtherLine.tr(),
-        ),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    final outcome = widget.outcome;
-    final name = outcome.personName ?? '';
-    return AppBackendAction(
-      builder: (context, isBusy, send) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.gateRefuseReasonTitle.tr()),
-        body: GateRefuseReasonBody(
-          personLetter: firstLetter(name),
-          personName: name,
-          personLine:
-              GateBackendTexts.kindAndUnit(outcome.passKind, outcome.unitName),
-          reasons: _reasons,
-          onReasonChanged: (index) => _reasonIndex = index,
-          noteController: _noteController,
-        ),
-        pinned: GateRefuseReasonActionsWidget(
-          residentName: outcome.hostName ?? '',
-          onLogPressed: () => send(
-            () => serviceLocator<RefuseScannedEntry>()(
-              RefuseScannedEntryParams(
-                scanId: outcome.scanId,
-                reasonCode: _reasonCodes[_reasonIndex],
-                note: _noteController.text,
-              ),
-            ),
-            onSuccess: (_) {
-              context.showAppMessage(LocaleKeys.gateBackendRefusalLogged.tr());
-              context.go(GateRoutes.home);
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// «الإبلاغ عن مشكلة» with a backend: `report_incident` at the guard's
-/// post, with up to three photos; the report reaches the security
-/// supervisor.
-class StaffGateReportIssueScreen extends StatefulWidget {
-  const StaffGateReportIssueScreen({super.key});
-
-  @override
-  State<StaffGateReportIssueScreen> createState() =>
-      _StaffGateReportIssueScreenState();
-}
-
-class _StaffGateReportIssueScreenState
-    extends State<StaffGateReportIssueScreen> {
-  final TextEditingController _descriptionController = TextEditingController();
-  int _issueIndex = 0;
-  final List<Uint8List> _photos = [];
-
-  static const int _maxPhotos = 3;
-
-  /// The design's choices and the server's type for each.
-  static const List<GateIncidentType> _types = [
-    GateIncidentType.otherProblem,
-    GateIncidentType.damage,
-    GateIncidentType.suspiciousPerson,
-    GateIncidentType.otherProblem,
-  ];
-
-  List<AppChoiceData> get _issues => [
-        AppChoiceData(
-          icon: AppIcons.doorOpen,
-          title: LocaleKeys.gateReportOpenDoor.tr(),
-          line: LocaleKeys.gateReportOpenDoorLine.tr(),
-        ),
-        AppChoiceData(
-          icon: AppIcons.lightbulbOff,
-          title: LocaleKeys.gateReportLightOut.tr(),
-          line: LocaleKeys.gateReportLightOutLine.tr(),
-        ),
-        AppChoiceData(
-          icon: AppIcons.eye,
-          title: LocaleKeys.gateReportSuspicious.tr(),
-          line: LocaleKeys.gateReportSuspiciousLine.tr(),
-        ),
-        AppChoiceData(
-          icon: AppIcons.circleEllipsis,
-          title: LocaleKeys.gateReportOther.tr(),
-          line: LocaleKeys.gateReportOtherLine.tr(),
-        ),
-      ];
-
-  @override
-  void dispose() {
-    _descriptionController.dispose();
-    super.dispose();
-  }
-
-  /// Takes a photo with the camera; where there is no camera (a simulator)
-  /// it falls back to the photo library.
-  Future<void> _attachPhoto() async {
-    if (_photos.length >= _maxPhotos) {
-      context.showAppMessage(LocaleKeys.gateReportPhotoLimit.tr());
-      return;
-    }
-    final picker = ImagePicker();
-    XFile? photo;
-    try {
-      photo = await picker.pickImage(
-        source: ImageSource.camera,
-        maxWidth: 1600,
-        imageQuality: 70,
-      );
-    } catch (_) {
-      try {
-        photo = await picker.pickImage(
-          source: ImageSource.gallery,
-          maxWidth: 1600,
-          imageQuality: 70,
-        );
-      } catch (_) {
-        if (mounted) {
-          context.showAppMessage(LocaleKeys.gateReportPhotoFailed.tr());
-        }
-        return;
-      }
-    }
-    if (photo == null) return;
-    final bytes = await photo.readAsBytes();
-    if (!mounted) return;
-    setState(() => _photos.add(bytes));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final issues = _issues;
-    final place = GateBackendContext.gateName ?? LocaleKeys.gateGateName.tr();
-    return AppBackendAction(
-      builder: (context, isBusy, send) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.gateReportTitle.tr()),
-        body: GateReportIssueBody(
-          locationName: place,
-          issues: issues,
-          onIssueChanged: (index) => _issueIndex = index,
-          descriptionController: _descriptionController,
-          photos: _photos,
-          onAttachPhotoPressed: isBusy ? null : _attachPhoto,
-          onRemovePhoto: isBusy
-              ? null
-              : (index) => setState(() => _photos.removeAt(index)),
-        ),
-        pinned: GateReportIssueActionsWidget(
-          supervisorName: LocaleKeys.rolesSecurityTitle.tr(),
-          onSendPressed: isBusy
-              ? null
-              : () => send(
-                    () => StaffCompound.run(
-                      (compoundId) => serviceLocator<ReportIncident>()(
-                        ReportIncidentParams(
-                          compoundId: compoundId,
-                          type: _types[_issueIndex],
-                          place: place,
-                          // The chosen issue is kept in words: the server
-                          // types are broader than the design's choices.
-                          description: [
-                            issues[_issueIndex].title,
-                            _descriptionController.text.trim(),
-                          ].where((part) => part.isNotEmpty).join(': '),
-                          gateId: GateBackendContext.gateId,
-                          photos: List.of(_photos),
-                        ),
-                      ),
-                    ),
-                    onSuccess: (_) {
-                      context.showAppMessage(
-                          LocaleKeys.gateBackendReportSent.tr());
-                      context.pop();
-                    },
-                  ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The resident's answer with a backend. Approved: `admit_walkin`.
-/// Refused: already logged by the server. No answer: after calling the
-/// resident, «تسجيل الرفض» calls `log_walkin_no_answer`.
-class StaffGateResidentAnswerScreen extends StatelessWidget {
-  const StaffGateResidentAnswerScreen({
-    super.key,
-    required this.answer,
-    required this.session,
-  });
-
-  final GateResidentAnswer answer;
-  final GateWalkinSession session;
-
-  GateVisitRequestEntity get _request => GateVisitRequestEntity(
-        visitorLetter: firstLetter(session.visitorName),
-        visitorName: session.visitorName,
-        visitorLine: session.resident.unitName ?? '',
-        residentName: session.resident.name,
-        residentPhone:
-            session.request.hostPhone ?? session.resident.maskedPhone ?? '',
-        unit: session.resident.unitName ?? '',
-        note: session.note ?? '',
-      );
-
-  List<GateFactEntity> _facts(GateVisitRequestEntity request) {
-    final now = formatClock(clockOf(DateTime.now()));
-    return switch (answer) {
-      GateResidentAnswer.approved => [
-          GateFactEntity(
-              icon: AppIcons.clock,
-              label: LocaleKeys.gateAnswerApprovalTime.tr(),
-              value: now),
-          if (request.note.isNotEmpty)
-            GateFactEntity(
-                icon: AppIcons.pencil,
-                label: LocaleKeys.gateWaitingNote.tr(),
-                value: request.note),
-        ],
-      GateResidentAnswer.refused => [
-          GateFactEntity(
-              icon: AppIcons.clock,
-              label: LocaleKeys.gateAnswerRefusalTime.tr(),
-              value: now),
-          GateFactEntity(
-              icon: AppIcons.house,
-              label: LocaleKeys.gateWaitingUnit.tr(),
-              value: request.unit),
-        ],
-      GateResidentAnswer.noAnswer => [
-          GateFactEntity(
-              icon: AppIcons.user,
-              label: LocaleKeys.gateWaitingVisitor.tr(),
-              value: request.visitorName),
-          GateFactEntity(
-              icon: AppIcons.house,
-              label: LocaleKeys.gateWaitingUnit.tr(),
-              value: request.unit),
-          if (request.residentPhone.isNotEmpty)
-            GateFactEntity(
-              icon: AppIcons.phone,
-              label: LocaleKeys.gateAnswerResidentPhone.tr(),
-              value: formatPhone(request.residentPhone),
-            ),
-        ],
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final request = _request;
-    final requestId = session.request.requestId;
-    return AppBackendAction(
-      builder: (context, isBusy, send) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.gateAnswerTitle.tr()),
-        body: GateResidentAnswerBody(
-            answer: answer, request: request, facts: _facts(request)),
-        pinned: GateResidentAnswerActionsWidget(
-          answer: answer,
-          residentName: request.residentName,
-          onPrimaryPressed: switch (answer) {
-            GateResidentAnswer.approved => () => send(
-                  () => serviceLocator<AdmitWalkin>()(requestId),
-                  onSuccess: (_) {
-                    context.showAppMessage(LocaleKeys.gateBackendAdmitted.tr());
-                    context.go(GateRoutes.home);
-                  },
-                ),
-            GateResidentAnswer.refused => () => context.go(GateRoutes.home),
-            GateResidentAnswer.noAnswer => () {},
-          },
-          onSecondaryPressed: () => send(
-            () => serviceLocator<LogWalkinNoAnswer>()(requestId),
-            onSuccess: (_) {
-              context.showAppMessage(LocaleKeys.gateBackendRefusalLogged.tr());
-              context.go(GateRoutes.home);
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The answer of a scan with a backend: «السماح بالدخول» calls
-/// `admit_entry`, «تسجيل الرفض» calls `refuse_entry` with the scan's own
-/// reason, «رفض الدخول» opens the reason screen.
-class StaffGateScanResultScreen extends StatelessWidget {
-  const StaffGateScanResultScreen({super.key, required this.outcome});
-
-  final GateScanOutcomeEntity outcome;
-
-  GateScanStatus get _status => gateScanStatusOf(outcome);
-
-  GateFactEntity? get _gateFact {
-    final gateName = GateBackendContext.gateName;
-    if (gateName == null) return null;
-    return GateFactEntity(
-      icon: AppIcons.mapPin,
-      label: LocaleKeys.gateResultGateLabel.tr(),
-      value: gateName,
-    );
-  }
-
-  GateScanResultEntity _resultFor(String languageCode) {
-    final status = _status;
-    final name = outcome.personName;
-    final hasWindow =
-        outcome.windowStartsAt != null && outcome.windowEndsAt != null;
-    final gateFact = _gateFact;
-    final facts = switch (status) {
-      GateScanStatus.allowed => [
-          if (hasWindow)
-            GateFactEntity(
-              icon: AppIcons.clock,
-              label: LocaleKeys.gateResultAllowedTime.tr(),
-              value: GateBackendTexts.window(
-                  outcome.windowStartsAt, outcome.windowEndsAt),
-            ),
-          if (gateFact != null) gateFact,
-        ],
-      GateScanStatus.refused => [
-          if (outcome.windowEndsAt case final endedAt?)
-            GateFactEntity(
-              icon: AppIcons.calendarX,
-              label: LocaleKeys.gateResultPassEnded.tr(),
-              value: formatClock(clockOf(endedAt)),
-            ),
-          if (gateFact != null) gateFact,
-        ],
-      GateScanStatus.worker => [
-          if (outcome.workDays case final days?)
-            GateFactEntity(
-              icon: AppIcons.calendarDays,
-              label: LocaleKeys.gateResultWorkDays.tr(),
-              value: days,
-            ),
-          if (hasWindow)
-            GateFactEntity(
-              icon: AppIcons.clock,
-              label: LocaleKeys.gateResultWorkHours.tr(),
-              value: GateBackendTexts.window(
-                  outcome.windowStartsAt, outcome.windowEndsAt),
-            ),
-          if (outcome.validUntil case final until?)
-            GateFactEntity(
-              icon: AppIcons.calendarCheck,
-              label: LocaleKeys.gateResultValidUntil.tr(),
-              value: dayAndDateOf(until, languageCode),
-            ),
-        ],
-      GateScanStatus.resident => [
-          if (outcome.parkingBay case final bay?)
-            GateFactEntity(
-              icon: AppIcons.squareParking,
-              label: LocaleKeys.gateResultParkingSpot.tr(),
-              value: bay,
-            ),
-        ],
-      GateScanStatus.lockdown => [
-          if (outcome.emergencyDeclaredAt case final at?)
-            GateFactEntity(
-              icon: AppIcons.clock,
-              label: LocaleKeys.gateResultLockdownStarted.tr(),
-              value: formatClock(clockOf(at)),
-            ),
-          if (outcome.emergencyDeclaredBy case final by?)
-            GateFactEntity(
-              icon: AppIcons.user,
-              label: LocaleKeys.gateResultLockdownBy.tr(),
-              value: by,
-            ),
-        ],
-    };
-    return GateScanResultEntity(
-      status: status,
-      reason: switch (status) {
-        GateScanStatus.refused ||
-        GateScanStatus.lockdown =>
-          GateBackendTexts.reason(outcome.reasonCode),
-        _ => GateBackendTexts.kindAndUnit(outcome.passKind, outcome.unitName),
-      },
-      personLetter: name == null ? null : firstLetter(name),
-      personName: name,
-      personLine:
-          GateBackendTexts.kindAndUnit(outcome.passKind, outcome.unitName),
-      residentName: outcome.hostName,
-      facts: facts,
-    );
-  }
-
-  String _explanation(GateScanResultEntity result) => switch (_status) {
-        GateScanStatus.allowed => LocaleKeys.gateResultAllowedHint
-            .tr(namedArgs: {'name': result.residentName ?? ''}),
-        GateScanStatus.refused => GateBackendTexts.reason(outcome.reasonCode),
-        GateScanStatus.worker => LocaleKeys.gateSampleWorkerHint.tr(),
-        GateScanStatus.resident => LocaleKeys.gateResultResidentHint.tr(),
-        GateScanStatus.lockdown => LocaleKeys.gateResultLockdownHint.tr(),
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final result = _resultFor(context.locale.languageCode);
-    final status = _status;
-    return AppBackendAction(
-      builder: (context, isBusy, send) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.gateResultTitle.tr()),
-        body: GateScanResultBody(result: result),
-        pinned: GateScanResultActionsWidget(
-          status: status,
-          explanation: _explanation(result),
-          residentName: result.residentName,
-          onPrimaryPressed: switch (status) {
-            GateScanStatus.allowed || GateScanStatus.worker => () => send(
-                  () => serviceLocator<AdmitScannedEntry>()(outcome.scanId),
-                  onSuccess: (_) {
-                    context.showAppMessage(LocaleKeys.gateBackendAdmitted.tr());
-                    context.go(GateRoutes.home);
-                  },
-                ),
-            GateScanStatus.refused => () => send(
-                  () => serviceLocator<RefuseScannedEntry>()(
-                    RefuseScannedEntryParams(
-                      scanId: outcome.scanId,
-                      reasonCode: outcome.reasonCode ?? 'other',
-                    ),
-                  ),
-                  onSuccess: (_) {
-                    context.showAppMessage(
-                        LocaleKeys.gateBackendRefusalLogged.tr());
-                    context.go(GateRoutes.home);
-                  },
-                ),
-            GateScanStatus.resident || GateScanStatus.lockdown => () =>
-                context.pop(),
-          },
-          onSecondaryPressed: status.isAllowed
-              ? () => context.push(GateRoutes.refuseReason, extra: outcome)
-              : () {},
-        ),
-      ),
-    );
-  }
-}
-
-/// The scanner with a backend. A QR read by the camera goes to
-/// `gate-scan/scan`; a typed code goes to `gate-scan/code`.
-class StaffGateScannerScreen extends StatefulWidget {
-  const StaffGateScannerScreen({super.key});
-
-  @override
-  State<StaffGateScannerScreen> createState() => _StaffGateScannerScreenState();
-}
-
-class _StaffGateScannerScreenState extends State<StaffGateScannerScreen> {
-  final MobileScannerController _camera = AppQrCamera.newController();
-  bool _isChecking = false;
-
-  @override
-  void dispose() {
-    _camera.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      surface: AppSurface.dark,
-      backRow: AppBackRow(
-        title: LocaleKeys.gateScannerTitle.tr(),
-        trailingAction:
-            AppFlashlightButton(onChanged: (_) => _camera.toggleTorch()),
-      ),
-      body: GateScannerBody(
-        camera: AppQrCamera(controller: _camera, onCode: _onTokenScanned),
-        onManualEntryPressed: _openManualEntry,
-      ),
-    );
-  }
-
-  void _openManualEntry() {
-    showAppFloatingSheet<void>(
-      context,
-      builder: (sheetContext) => GateManualCodeSheetWidget(
-        onCodeSubmitted: (code) {
-          Navigator.pop(sheetContext);
-          _check(() => GateBackendContext.withGate(
-                (gateId) => serviceLocator<CheckPassCode>()(
-                    CheckPassCodeParams(gateId: gateId, code: code)),
-              ));
-        },
-      ),
-    );
-  }
-
-  void _onTokenScanned(String token) {
-    _check(() => GateBackendContext.withGate(
-          (gateId) => serviceLocator<ScanPassToken>()(
-              ScanPassTokenParams(gateId: gateId, token: token)),
-        ));
-  }
-
-  /// Checks one scan at a time, with the camera paused until the guard
-  /// comes back from the result screen.
-  Future<void> _check(
-      ResultFuture<GateScanOutcomeEntity> Function() scan) async {
-    if (_isChecking) return;
-    _isChecking = true;
-    await _camera.stop();
-    final result = await scan();
-    if (!mounted) return;
-    switch (result) {
-      case Left(value: final failure):
-        context.showFailureMessage(failure);
-      case Right(value: final outcome):
-        await context.push<void>(GateRoutes.result(gateScanStatusOf(outcome)),
-            extra: outcome);
-    }
-    if (!mounted) return;
-    _isChecking = false;
-    await _camera.start();
-  }
-}
-
-/// Opens the result screen of a scan, a code or a plate.
-void openScanOutcome(BuildContext context, GateScanOutcomeEntity outcome) {
-  context.push(GateRoutes.result(gateScanStatusOf(outcome)), extra: outcome);
-}
-
-/// Resident search with a backend (`search_residents`): the residents
-/// found, then each one's family and the people registered under them.
-class StaffGateSearchScreen extends StatefulWidget {
-  const StaffGateSearchScreen({super.key});
-
-  @override
-  State<StaffGateSearchScreen> createState() => _StaffGateSearchScreenState();
-}
-
-class _StaffGateSearchScreenState extends State<StaffGateSearchScreen> {
-  Timer? _debounce;
-  List<GateResidentMatchEntity> _matches = const [];
-  String _message = LocaleKeys.gateBackendTypeToSearch.tr();
-  bool _isSearching = false;
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    super.dispose();
-  }
-
-  void _onQueryChanged(String query) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), () => _search(query));
-  }
-
-  Future<void> _search(String query) async {
-    if (query.trim().length < 2) {
-      setState(() {
-        _matches = const [];
-        _message = LocaleKeys.gateBackendTypeToSearch.tr();
-      });
-      return;
-    }
-    setState(() => _isSearching = true);
-    final result = await GateBackendContext.withCompound(
-      (compoundId) => serviceLocator<SearchResidents>()(
-        SearchResidentsParams(compoundId: compoundId, query: query),
-      ),
-    );
-    if (!mounted) return;
-    setState(() {
-      _isSearching = false;
-      result.match(
-        (failure) {
-          _matches = const [];
-          _message = failure.toLocalizedMessage();
-        },
-        (matches) {
-          _matches = matches;
-          _message = LocaleKeys.commonNoResults.tr();
-        },
-      );
-    });
-  }
-
-  List<GateSearchSectionEntity> get _sections {
-    if (_matches.isEmpty) return const [];
-    return [
-      GateSearchSectionEntity(
-        title: LocaleKeys.gateSearchResidentsSection.tr(),
-        people: [
-          for (final match in _matches)
-            GateResidentEntity(
-              letter: firstLetter(match.name),
-              name: match.name,
-              line: [match.unitName, match.maskedPhone]
-                  .whereType<String>()
-                  .join('، '),
-            ),
-        ],
-      ),
-      for (final match in _matches)
-        if (match.household.isNotEmpty)
-          GateSearchSectionEntity(
-            title: LocaleKeys.gateSearchFamilySection
-                .tr(namedArgs: {'name': match.name}),
-            people: [
-              for (final person in match.household)
-                GateResidentEntity(
-                  letter: firstLetter(person.name),
-                  name: person.name,
-                  line: person.line ?? match.unitName ?? '',
-                ),
-            ],
-          ),
-      if (_matches.any((match) => match.passHolders.isNotEmpty))
-        GateSearchSectionEntity(
-          title: LocaleKeys.gateSearchRegisteredSection.tr(),
-          people: [
-            for (final match in _matches)
-              for (final person in match.passHolders)
-                GateResidentEntity(
-                  letter: firstLetter(person.name),
-                  name: person.name,
-                  line: person.line ?? match.unitName ?? '',
-                ),
-          ],
-        ),
-    ];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      hasTabBar: true,
-      backRow: AppBackRow(title: LocaleKeys.gateSearchTitle.tr()),
-      body: GateSearchBody(
-        filters: [
-          LocaleKeys.gateSearchFilterResidents.tr(),
-          LocaleKeys.gateSearchFilterVisitors.tr(),
-          LocaleKeys.gateSearchFilterCars.tr(),
-        ],
-        sections: _sections,
-        onQueryChanged: _onQueryChanged,
-        emptyState: _isSearching
-            ? const AppStatusBody.loading()
-            : AppStatusBody.message(
-                icon: AppIcons.search,
-                title: _message,
-                line: '',
-              ),
-      ),
-    );
-  }
-}
-
-class StaffGateShiftLogScreen extends StatelessWidget {
-  const StaffGateShiftLogScreen({super.key});
-
-  static DateTime get _from {
-    final started = GateBackendContext.shiftStartedAt;
-    if (started != null) return started;
-    final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day);
-  }
-
-  static GateVisitEntity _visitOf(GateLogEventEntity event) {
-    final title = event.label ?? event.unitName ?? '';
-    final subtitle = event.isRefusal
-        ? GateBackendTexts.reason(event.reasonCode)
-        : [event.unitName, event.officerName].whereType<String>().join('، ');
-    return GateVisitEntity(
-      icon: event.isRefusal
-          ? AppIcons.ban
-          : event.method == 'plate'
-              ? AppIcons.car
-              : AppIcons.logIn,
-      title: title,
-      subtitle: subtitle,
-      time: clockOf(event.occurredAt),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final from = _from;
-    return AppLoadView<List<GateLogEventEntity>>(
-      load: () => GateBackendContext.withGate(
-        (gateId) => serviceLocator<GetGateLog>()(
-          GetGateLogParams(gateId: gateId, from: from, to: DateTime.now()),
-        ),
-      ),
-      hasTabBar: true,
-      builder: (context, events, reload) => AppScaffold(
-        hasTabBar: true,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            GateShiftLogBody(
-              entriesCount: events.where((event) => !event.isRefusal).length,
-              refusalsCount: events.where((event) => event.isRefusal).length,
-              shiftStartTime: clockOf(from),
-              filters: [
-                LocaleKeys.commonAll.tr(),
-                LocaleKeys.gateLogFilterEntries.tr(),
-                LocaleKeys.gateLogFilterRefusals.tr(),
-                LocaleKeys.gateLogFilterManual.tr(),
-              ],
-              entries: [for (final event in events) _visitOf(event)],
-            ),
-            if (events.isEmpty)
-              AppStatusBody.message(
-                icon: AppIcons.history,
-                title: LocaleKeys.gateBackendEmptyLog.tr(),
-                line: LocaleKeys.gateBackendEmptyLogLine.tr(),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Waiting for the resident with a backend: reads `pending_walkins` every
-/// 3 seconds. That list holds only the requests still waiting, so when the
-/// request leaves it the answer is read from `gate_log` (see
-/// [GateWalkinAnswer]). A timeout is never an admit.
-class StaffGateWaitingScreen extends StatefulWidget {
-  const StaffGateWaitingScreen({super.key, required this.session});
-
-  final GateWalkinSession session;
-
-  /// `walkin_answer_seconds` default.
-  static const int answerSeconds = 78;
-
-  @override
-  State<StaffGateWaitingScreen> createState() => _StaffGateWaitingScreenState();
-}
-
-class _StaffGateWaitingScreenState extends State<StaffGateWaitingScreen> {
-  bool _hasLeft = false;
-
-  /// The request was sent just before this screen opened.
-  final DateTime _sentAt = DateTime.now();
-
-  /// When the server will time the request out, from its `seconds_left`
-  /// (the server's clock, not the phone's).
-  late DateTime _timesOutAt = _sentAt
-      .add(const Duration(seconds: StaffGateWaitingScreen.answerSeconds));
-
-  /// A request that leaves the list this close to its timeout timed out.
-  static const Duration _timeoutMargin = Duration(seconds: 5);
-
-  bool _isReadingAnswer = false;
-  bool _isCancelling = false;
-
-  GateVisitRequestEntity get _request {
-    final session = widget.session;
-    return GateVisitRequestEntity(
-      visitorLetter: firstLetter(session.visitorName),
-      visitorName: session.visitorName,
-      visitorLine: session.resident.unitName ?? '',
-      residentName: session.resident.name,
-      residentPhone:
-          session.request.hostPhone ?? session.resident.maskedPhone ?? '',
-      unit: session.resident.unitName ?? '',
-      note: session.note ?? '',
-    );
-  }
-
-  void _openAnswer(GateResidentAnswer answer) {
-    if (_hasLeft || !mounted) return;
-    _hasLeft = true;
-    context.pushReplacement(
-      GateRoutes.residentAnswer(answer),
-      extra: widget.session,
-    );
-  }
-
-  void _onWalkinsRead(
-    BuildContext context,
-    LoadState<List<GatePendingWalkinEntity>> state,
-  ) {
-    if (state.status != LoadStatus.ready ||
-        _hasLeft ||
-        _isReadingAnswer ||
-        _isCancelling) {
-      return;
-    }
-    final requestId = widget.session.request.requestId;
-    for (final walkin in state.data ?? const <GatePendingWalkinEntity>[]) {
-      if (walkin.requestId == requestId) {
-        _timesOutAt = DateTime.now().add(Duration(seconds: walkin.secondsLeft));
-        return;
-      }
-    }
-    _readAnswer();
-  }
-
-  /// The request is no longer waiting: it timed out or was answered.
-  Future<void> _readAnswer() async {
-    if (!DateTime.now().isBefore(_timesOutAt.subtract(_timeoutMargin))) {
-      _openAnswer(GateResidentAnswer.noAnswer);
-      return;
-    }
-    _isReadingAnswer = true;
-    final result = await GateWalkinAnswer.read(
-      unitId: widget.session.resident.unitId,
-      sentAt: _sentAt,
-    );
-    _isReadingAnswer = false;
-    if (!mounted || _isCancelling) return;
-    // A failed read is tried again with the next list.
-    result.match((_) {}, _openAnswer);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final request = _request;
-    return BlocProvider(
-      create: (_) => LoadCubit<List<GatePendingWalkinEntity>>(
-        () => GateBackendContext.withGate(
-            (gateId) => serviceLocator<GetPendingWalkins>()(gateId)),
-        refreshEvery: const Duration(seconds: 3),
-      )..load(),
-      child: BlocListener<LoadCubit<List<GatePendingWalkinEntity>>,
-          LoadState<List<GatePendingWalkinEntity>>>(
-        listener: _onWalkinsRead,
-        child: AppBackendAction(
-          builder: (context, isBusy, send) => AppScaffold(
-            backRow: AppBackRow(title: LocaleKeys.gateWaitingTitle.tr()),
-            body: GateWaitingBody(
-              request: request,
-              deliveredLine: LocaleKeys.gateSampleOmarDelivered.tr(),
-              totalSeconds: StaffGateWaitingScreen.answerSeconds,
-              initialSeconds: StaffGateWaitingScreen.answerSeconds,
-              onTimeUp: () => _openAnswer(GateResidentAnswer.noAnswer),
-            ),
-            pinned: GateWaitingActionsWidget(
-              residentName: request.residentName,
-              onCallPressed: () {},
-              onCancelPressed: () async {
-                // Cancelling also takes the request off the list, which
-                // must not be read as an answer.
-                _isCancelling = true;
-                await send(
-                  () => serviceLocator<CancelWalkin>()(
-                      widget.session.request.requestId),
-                  onSuccess: (_) {
-                    _hasLeft = true;
-                    context.showAppMessage(
-                        LocaleKeys.gateBackendRequestCancelled.tr());
-                    context.go(GateRoutes.home);
-                  },
-                );
-                if (!_hasLeft) _isCancelling = false;
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// «زائر جديد» with a backend: search for the resident (`search_residents`), type
-/// the visitor's name (earlier visitors as chips, `recent_walkin_visitors`)
-/// and send `request_walkin`; the waiting screen follows the answer.
-class StaffGateWalkInScreen extends StatefulWidget {
-  const StaffGateWalkInScreen({super.key});
-
-  @override
-  State<StaffGateWalkInScreen> createState() => _StaffGateWalkInScreenState();
-}
-
-class _StaffGateWalkInScreenState extends State<StaffGateWalkInScreen> {
-  final TextEditingController _visitorNameController = TextEditingController();
-  final TextEditingController _noteController = TextEditingController();
-  GateResidentMatchEntity? _resident;
-  List<String> _previousVisitors = const [];
-
-  @override
-  void dispose() {
-    _visitorNameController.dispose();
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  void _pickResident() {
-    if (!mounted) return;
-    showAppFloatingSheet<void>(
-      context,
-      builder: (sheetContext) => GateResidentPickerSheetWidget(
-        onPicked: (match) {
-          Navigator.pop(sheetContext);
-          setState(() {
-            _resident = match;
-            _previousVisitors = const [];
-          });
-          _loadPreviousVisitors(match.unitId);
-        },
-      ),
-    );
-  }
-
-  Future<void> _loadPreviousVisitors(int unitId) async {
-    final result = await serviceLocator<GetRecentWalkinVisitors>()(unitId);
-    if (!mounted) return;
-    result.match((_) {}, (names) => setState(() => _previousVisitors = names));
-  }
-
-  Future<void> _callResident() async {
-    final resident = _resident;
-    if (resident == null) return;
-    final phone = resident.maskedPhone;
-    if (phone == null || phone.trim().isEmpty) {
-      context.showAppMessage(LocaleKeys.gateBackendNoPhone.tr());
-      return;
-    }
-    if (isMaskedPhone(phone)) {
-      context.showAppMessage(LocaleKeys.gateBackendPhoneHidden.tr());
-      return;
-    }
-    final opened = await callPhoneNumber(phone);
-    if (!opened && mounted) {
-      context.showAppMessage(LocaleKeys.gateBackendCallFailed.tr());
-    }
-  }
-
-  GateResidentEntity get _residentToShow {
-    final resident = _resident;
-    if (resident == null) {
-      final title = LocaleKeys.gateBackendChooseResident.tr();
-      return GateResidentEntity(
-        letter: firstLetter(title),
-        name: title,
-        line: LocaleKeys.gateBackendChooseResidentLine.tr(),
-      );
-    }
-    return GateResidentEntity(
-      letter: firstLetter(resident.name),
-      name: resident.name,
-      line: resident.unitName ?? '',
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final resident = _residentToShow;
-    return AppBackendAction(
-      builder: (context, isBusy, send) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.gateWalkInTitle.tr()),
-        body: GateWalkInBody(
-          resident: resident,
-          previousVisitors: _previousVisitors,
-          visitorNameController: _visitorNameController,
-          noteController: _noteController,
-          onChangeResidentPressed: _pickResident,
-          onCallResidentPressed: _callResident,
-          isResidentChosen: _resident != null,
-        ),
-        pinned: GateWalkInSendActionsWidget(
-          residentName: resident.name,
-          explanation: _resident == null
-              ? LocaleKeys.gateBackendSendHintNoResident.tr()
-              : null,
-          onSendPressed: () {
-            final resident = _resident;
-            final visitorName = _visitorNameController.text.trim();
-            if (resident == null) {
-              context.showAppMessage(
-                  LocaleKeys.gateBackendChooseResidentFirst.tr());
-              return;
-            }
-            if (visitorName.isEmpty) {
-              context
-                  .showAppMessage(LocaleKeys.gateBackendTypeVisitorName.tr());
-              return;
-            }
-            send(
-              () => GateBackendContext.withGate(
-                (gateId) => serviceLocator<RequestWalkin>()(
-                  RequestWalkinParams(
-                    gateId: gateId,
-                    unitId: resident.unitId,
-                    visitorName: visitorName,
-                    hostProfileId:
-                        resident.profileId == 0 ? null : resident.profileId,
-                    note: _noteController.text,
-                  ),
-                ),
-              ),
-              onSuccess: (GateWalkinRequestEntity request) =>
-                  context.pushReplacement(
-                GateRoutes.waiting,
-                extra: GateWalkinSession(
-                  request: request,
-                  visitorName: visitorName,
-                  resident: resident,
-                  note: _noteController.text.trim(),
-                ),
-              ),
-            );
-          },
-        ),
       ),
     );
   }

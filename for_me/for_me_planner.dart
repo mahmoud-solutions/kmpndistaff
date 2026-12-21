@@ -1,15 +1,22 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:kmpndi_staff/core/config/app_env.dart';
 import 'package:kmpndi_staff/core/di/service_locator.dart';
 import 'package:kmpndi_staff/core/extensions/context_extensions.dart';
+import 'package:kmpndi_staff/core/helpers/call_contact.dart';
 import 'package:kmpndi_staff/core/helpers/helper_functions.dart';
 import 'package:kmpndi_staff/core/localization/locale_keys.dart';
+import 'package:kmpndi_staff/core/location/location_choice.dart';
+import 'package:kmpndi_staff/core/location/picked_location.dart';
 import 'package:kmpndi_staff/core/network/rpc_client.dart';
+import 'package:kmpndi_staff/core/network/storage_files.dart';
+import 'package:kmpndi_staff/core/presentation/selection_cubit.dart';
 import 'package:kmpndi_staff/core/result/result.dart';
 import 'package:kmpndi_staff/core/theme/app_dimensions.dart';
 import 'package:kmpndi_staff/core/theme/app_icons.dart';
@@ -32,6 +39,7 @@ import 'package:kmpndi_staff/core/widgets/app_load_view.dart';
 import 'package:kmpndi_staff/core/widgets/app_messages.dart';
 import 'package:kmpndi_staff/core/widgets/app_note_field.dart';
 import 'package:kmpndi_staff/core/widgets/app_page_header.dart';
+import 'package:kmpndi_staff/core/widgets/app_photo_viewer_screen.dart';
 import 'package:kmpndi_staff/core/widgets/app_pinned_actions.dart';
 import 'package:kmpndi_staff/core/widgets/app_primary_button.dart';
 import 'package:kmpndi_staff/core/widgets/app_scaffold.dart';
@@ -40,15 +48,21 @@ import 'package:kmpndi_staff/core/widgets/app_section_header.dart';
 import 'package:kmpndi_staff/core/widgets/app_selectable_chip_wrap.dart';
 import 'package:kmpndi_staff/core/widgets/app_selectable_filter_chip_row.dart';
 import 'package:kmpndi_staff/core/widgets/app_selectable_toggle_row.dart';
+import 'package:kmpndi_staff/core/widgets/app_sheet_list_row.dart';
 import 'package:kmpndi_staff/core/widgets/app_small_pill_button.dart';
 import 'package:kmpndi_staff/core/widgets/app_spaced_column.dart';
+import 'package:kmpndi_staff/core/widgets/app_status_body.dart';
 import 'package:kmpndi_staff/core/widgets/app_status_chip.dart';
 import 'package:kmpndi_staff/core/widgets/app_surface_scope.dart';
 import 'package:kmpndi_staff/core/widgets/app_text_field.dart';
 import 'package:kmpndi_staff/core/widgets/app_top_sheet.dart';
 import 'package:kmpndi_staff/features/auth/presentation/navigation/staff_entry_navigation.dart';
 import 'package:kmpndi_staff/features/auth/presentation/staff_compound.dart';
+import 'package:kmpndi_staff/features/gate/presentation/screens/gate_notifications_screen.dart';
+import 'package:kmpndi_staff/features/gate/presentation/screens/staff_gate_notifications_screen.dart';
+import 'package:kmpndi_staff/features/notifications/domain/usecases/get_unread_notification_count.dart';
 import 'package:kmpndi_staff/features/shift/presentation/helpers/shift_time_formatting.dart';
+import 'package:kmpndi_staff/features/tech/domain/entities/tech_work_order_entity.dart';
 import 'package:kmpndi_staff/features/tech/presentation/backend/tech_backend_texts.dart';
 
 /// Everything the Planner feature needs, created on first use.
@@ -67,6 +81,8 @@ void registerPlannerFeature() {
     ..registerLazySingleton(
         () => GetTechniciansOnShift(serviceLocator<PlannerRepository>()))
     ..registerLazySingleton(
+        () => GetPlannerDueTasks(serviceLocator<PlannerRepository>()))
+    ..registerLazySingleton(
         () => CreatePlannedTask(serviceLocator<PlannerRepository>()))
     ..registerLazySingleton(
         () => ClosePlannerOrder(serviceLocator<PlannerRepository>()))
@@ -83,7 +99,13 @@ void registerPlannerFeature() {
     ..registerLazySingleton(
         () => AssignPlannerContractor(serviceLocator<PlannerRepository>()))
     ..registerLazySingleton(
-        () => CompletePlannerContractor(serviceLocator<PlannerRepository>()));
+        () => CompletePlannerContractor(serviceLocator<PlannerRepository>()))
+    ..registerLazySingleton(
+        () => GetAssignableTechnicians(serviceLocator<PlannerRepository>()))
+    ..registerLazySingleton(
+        () => AssignPlannerTechnician(serviceLocator<PlannerRepository>()))
+    ..registerLazySingleton(
+        () => SchedulePlannerTask(serviceLocator<PlannerRepository>()));
 }
 
 /// `planner_home`: running and waiting orders, and the orders that need the
@@ -125,6 +147,11 @@ class PlannerTaskRowEntity extends Equatable {
     this.place,
     this.technicianProfileId,
     this.trade,
+    this.title,
+    this.unitName,
+    this.technicianName,
+    this.isUrgent = false,
+    this.dueAt,
   });
 
   final String id;
@@ -132,9 +159,39 @@ class PlannerTaskRowEntity extends Equatable {
   final String? place;
   final int? technicianProfileId;
   final String? trade;
+  final String? title;
+  final String? unitName;
+  final String? technicianName;
+  final bool isUrgent;
+  final DateTime? dueAt;
 
   @override
-  List<Object?> get props => [id, status, technicianProfileId];
+  List<Object?> get props => [id, status, technicianProfileId, title];
+}
+
+class PlannerDueRowEntity extends Equatable {
+  const PlannerDueRowEntity({
+    required this.id,
+    required this.minutesLeft,
+    this.title,
+    this.trade,
+    this.place,
+    this.unitName,
+    this.technicianName,
+    this.isUrgent = false,
+  });
+
+  final String id;
+  final int minutesLeft;
+  final String? title;
+  final String? trade;
+  final String? place;
+  final String? unitName;
+  final String? technicianName;
+  final bool isUrgent;
+
+  @override
+  List<Object?> get props => [id, minutesLeft];
 }
 
 /// A technician on shift (`technicians_on_shift`) with the name from
@@ -206,11 +263,26 @@ class PlannerTaskDetailEntity extends Equatable {
     this.technicianPhone,
     this.technicianTrade,
     this.technicianStatus,
+    this.preferredDate,
+    this.preferredWindow,
+    this.photoPaths = const [],
   });
 
   final String id;
   final String status;
   final int version;
+  final DateTime? preferredDate;
+  final String? preferredWindow;
+  final List<String> photoPaths;
+
+  bool get canAssign =>
+      status == 'new' ||
+      status == 'no_technician' ||
+      status == 'not_solved' ||
+      status == 'reopened';
+
+  bool get canSchedule =>
+      status != 'done' && status != 'cancelled' && status != 'closed';
   final String? trade;
   final String? place;
   final String? unitName;
@@ -237,6 +309,27 @@ class PlannerTaskDetailEntity extends Equatable {
         technicianProfileId,
         technicianName,
       ];
+}
+
+class PlannerAssignableTechnicianEntity extends Equatable {
+  const PlannerAssignableTechnicianEntity({
+    required this.profileId,
+    required this.name,
+    this.phone,
+    this.trade,
+    this.openTasks = 0,
+    this.isOnShift = false,
+  });
+
+  final int profileId;
+  final String name;
+  final String? phone;
+  final String? trade;
+  final int openTasks;
+  final bool isOnShift;
+
+  @override
+  List<Object?> get props => [profileId, name, phone, trade, openTasks, isOnShift];
 }
 
 class PlannerTaskEntity {
@@ -285,7 +378,9 @@ abstract interface class PlannerRepository {
       required String trade,
       required String place,
       required String description,
-      required bool urgent});
+      required bool urgent,
+      double? latitude,
+      double? longitude});
 
   /// plan_close: closes a not-solved order with a reason for the resident.
   ResultVoid closeOrder(
@@ -319,6 +414,22 @@ abstract interface class PlannerRepository {
   /// plan_contractor_done.
   ResultVoid completeContractor(
       {required String orderId, required String note, required int version});
+
+  ResultFuture<List<PlannerDueRowEntity>> getDueTasks(int compoundId);
+
+  ResultFuture<List<PlannerAssignableTechnicianEntity>>
+      getAssignableTechnicians(int compoundId);
+
+  ResultVoid assignTechnician(
+      {required String orderId,
+      required int technicianProfileId,
+      required int version});
+
+  ResultVoid scheduleTask(
+      {required String orderId,
+      required DateTime date,
+      required String window,
+      required int version});
 }
 
 class AssignPlannerContractorParams extends Equatable {
@@ -351,6 +462,35 @@ class AssignPlannerContractor
           orderId: params.orderId,
           expectedOn: params.expectedOn,
           note: params.note,
+          version: params.version);
+}
+
+class AssignPlannerTechnicianParams extends Equatable {
+  const AssignPlannerTechnicianParams({
+    required this.orderId,
+    required this.technicianProfileId,
+    required this.version,
+  });
+
+  final String orderId;
+  final int technicianProfileId;
+  final int version;
+
+  @override
+  List<Object?> get props => [orderId, technicianProfileId, version];
+}
+
+class AssignPlannerTechnician
+    extends UseCase<void, AssignPlannerTechnicianParams> {
+  const AssignPlannerTechnician(this._repository);
+
+  final PlannerRepository _repository;
+
+  @override
+  ResultVoid call(AssignPlannerTechnicianParams params) =>
+      _repository.assignTechnician(
+          orderId: params.orderId,
+          technicianProfileId: params.technicianProfileId,
           version: params.version);
 }
 
@@ -415,6 +555,8 @@ class CreatePlannedTaskParams extends Equatable {
     required this.place,
     required this.description,
     required this.urgent,
+    this.latitude,
+    this.longitude,
   });
 
   final int compoundId;
@@ -422,9 +564,12 @@ class CreatePlannedTaskParams extends Equatable {
   final String place;
   final String description;
   final bool urgent;
+  final double? latitude;
+  final double? longitude;
 
   @override
-  List<Object?> get props => [compoundId, trade, place, description, urgent];
+  List<Object?> get props =>
+      [compoundId, trade, place, description, urgent, latitude, longitude];
 }
 
 /// create_planned_task.
@@ -440,7 +585,20 @@ class CreatePlannedTask extends UseCase<void, CreatePlannedTaskParams> {
           trade: params.trade,
           place: params.place,
           description: params.description,
-          urgent: params.urgent);
+          urgent: params.urgent,
+          latitude: params.latitude,
+          longitude: params.longitude);
+}
+
+class GetAssignableTechnicians
+    extends UseCase<List<PlannerAssignableTechnicianEntity>, int> {
+  const GetAssignableTechnicians(this._repository);
+
+  final PlannerRepository _repository;
+
+  @override
+  ResultFuture<List<PlannerAssignableTechnicianEntity>> call(int params) =>
+      _repository.getAssignableTechnicians(params);
 }
 
 /// The order's version from task_detail, sent back with every decision.
@@ -451,6 +609,16 @@ class GetOrderVersion extends UseCase<int, String> {
 
   @override
   ResultFuture<int> call(String params) => _repository.getOrderVersion(params);
+}
+
+class GetPlannerDueTasks extends UseCase<List<PlannerDueRowEntity>, int> {
+  const GetPlannerDueTasks(this._repository);
+
+  final PlannerRepository _repository;
+
+  @override
+  ResultFuture<List<PlannerDueRowEntity>> call(int params) =>
+      _repository.getDueTasks(params);
 }
 
 /// planner_home.
@@ -524,6 +692,37 @@ class GetTechniciansOnShift
       _repository.getTechnicians(params);
 }
 
+class SchedulePlannerTaskParams extends Equatable {
+  const SchedulePlannerTaskParams({
+    required this.orderId,
+    required this.date,
+    required this.window,
+    required this.version,
+  });
+
+  final String orderId;
+  final DateTime date;
+  final String window;
+  final int version;
+
+  @override
+  List<Object?> get props => [orderId, date, window, version];
+}
+
+class SchedulePlannerTask extends UseCase<void, SchedulePlannerTaskParams> {
+  const SchedulePlannerTask(this._repository);
+
+  final PlannerRepository _repository;
+
+  @override
+  ResultVoid call(SchedulePlannerTaskParams params) =>
+      _repository.scheduleTask(
+          orderId: params.orderId,
+          date: params.date,
+          window: params.window,
+          version: params.version);
+}
+
 class SendAnotherTechnicianParams extends Equatable {
   const SendAnotherTechnicianParams({
     required this.orderId,
@@ -588,7 +787,9 @@ abstract interface class PlannerRemoteDataSource {
       required String trade,
       required String place,
       required String description,
-      required bool urgent});
+      required bool urgent,
+      double? latitude,
+      double? longitude});
 
   Future<void> closeOrder(
       {required String orderId, required String reason, required int version});
@@ -613,6 +814,22 @@ abstract interface class PlannerRemoteDataSource {
 
   Future<void> completeContractor(
       {required String orderId, required String note, required int version});
+
+  Future<List<PlannerDueRowEntity>> getDueTasks(int compoundId);
+
+  Future<List<PlannerAssignableTechnicianEntity>> getAssignableTechnicians(
+      int compoundId);
+
+  Future<void> assignTechnician(
+      {required String orderId,
+      required int technicianProfileId,
+      required int version});
+
+  Future<void> scheduleTask(
+      {required String orderId,
+      required DateTime date,
+      required String window,
+      required int version});
 }
 
 /// Section W4-02 of the API guide (the maintenance planner).
@@ -636,7 +853,6 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
     );
   }
 
-  /// planner_tasks: (id, status, place, technician_profile_id, trade).
   @override
   Future<List<PlannerTaskRowEntity>> getTasks({
     required int compoundId,
@@ -654,7 +870,38 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
           place: row.readStringOrNull('place'),
           technicianProfileId: row.readIntOrNull('technician_profile_id'),
           trade: row.readStringOrNull('trade'),
+          title: row.readStringOrNull('title'),
+          unitName: row.readStringOrNull('unit_name'),
+          technicianName: row.readStringOrNull('technician_name'),
+          isUrgent: row.readBoolOrDefault('urgent'),
+          dueAt: row.readLocalDateTimeOrNull('due_at'),
         ),
+    ];
+  }
+
+  @override
+  Future<List<PlannerDueRowEntity>> getDueTasks(int compoundId) async {
+    final result = await _rpc.callRpcFunction(
+      'planner_due_tasks',
+      {'p_compound_id': compoundId},
+    );
+    return [
+      if (result is List)
+        for (final item in result)
+          if (item is Map)
+            () {
+              final row = Map<String, dynamic>.from(item);
+              return PlannerDueRowEntity(
+                id: row.readStringOrDefault('id'),
+                minutesLeft: row.readIntOrNull('minutes_left') ?? 0,
+                title: row.readStringOrNull('title'),
+                trade: row.readStringOrNull('trade'),
+                place: row.readStringOrNull('place'),
+                unitName: row.readStringOrNull('unit_name'),
+                technicianName: row.readStringOrNull('technician_name'),
+                isUrgent: row.readBoolOrDefault('urgent'),
+              );
+            }(),
     ];
   }
 
@@ -679,7 +926,8 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
           profileId: row.readIntOrNull('profile_id') ?? 0,
           openTasks: row.readIntOrNull('open_tasks') ?? 0,
           status: row.readStringOrDefault('status', 'available'),
-          name: names[row.readIntOrNull('profile_id')],
+          name: row.readStringOrNull('name') ??
+              names[row.readIntOrNull('profile_id')],
           trade: row.readStringOrNull('trade'),
         ),
     ];
@@ -692,6 +940,8 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
     required String place,
     required String description,
     required bool urgent,
+    double? latitude,
+    double? longitude,
   }) =>
       _rpc.callRpcFunction('create_planned_task', {
         'p_id': const Uuid().v7(),
@@ -700,6 +950,10 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
         'p_place': place.trim(),
         'p_description': description.trim(),
         'p_urgent': urgent,
+        if (latitude != null && longitude != null) ...{
+          'p_latitude': latitude,
+          'p_longitude': longitude,
+        },
       });
 
   @override
@@ -801,6 +1055,9 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
       technicianTrade:
           tech.readStringOrNull('trade') ?? detail.readStringOrNull('trade'),
       technicianStatus: tech.readStringOrNull('status'),
+      preferredDate: detail.readLocalDateTimeOrNull('preferred_date'),
+      preferredWindow: detail.readStringOrNull('preferred_window'),
+      photoPaths: detail.readListOfStrings('photo_paths'),
     );
   }
 
@@ -832,6 +1089,53 @@ class PlannerRemoteDataSourceImpl implements PlannerRemoteDataSource {
         'p_note': note.trim(),
         'p_expected_version': version,
       });
+
+  @override
+  Future<List<PlannerAssignableTechnicianEntity>> getAssignableTechnicians(
+      int compoundId) async {
+    final rows = await _rpc.callRpcFunctionReturningList(
+        'planner_technicians', {'p_compound_id': compoundId});
+    return [
+      for (final row in rows)
+        PlannerAssignableTechnicianEntity(
+          profileId: row.readIntOrNull('profile_id') ?? 0,
+          name: row.readStringOrDefault('name'),
+          phone: row.readStringOrNull('phone'),
+          trade: row.readStringOrNull('trade'),
+          openTasks: row.readIntOrNull('open_tasks') ?? 0,
+          isOnShift: row.readBoolOrDefault('is_on_shift'),
+        ),
+    ];
+  }
+
+  @override
+  Future<void> assignTechnician({
+    required String orderId,
+    required int technicianProfileId,
+    required int version,
+  }) =>
+      _rpc.callRpcFunction('plan_assign_technician', {
+        'p_id': orderId,
+        'p_technician_profile_id': technicianProfileId,
+        'p_expected_version': version,
+      });
+
+  @override
+  Future<void> scheduleTask({
+    required String orderId,
+    required DateTime date,
+    required String window,
+    required int version,
+  }) {
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return _rpc.callRpcFunction('plan_schedule', {
+      'p_id': orderId,
+      'p_preferred_date': '${date.year}-$month-$day',
+      'p_preferred_window': window,
+      'p_expected_version': version,
+    });
+  }
 }
 
 class PlannerRepositoryImpl implements PlannerRepository {
@@ -860,13 +1164,17 @@ class PlannerRepositoryImpl implements PlannerRepository {
           required String trade,
           required String place,
           required String description,
-          required bool urgent}) =>
+          required bool urgent,
+          double? latitude,
+          double? longitude}) =>
       runAndCatchFailure(() => _remote.createPlannedTask(
           compoundId: compoundId,
           trade: trade,
           place: place,
           description: description,
-          urgent: urgent));
+          urgent: urgent,
+          latitude: latitude,
+          longitude: longitude));
 
   @override
   ResultVoid closeOrder(
@@ -920,6 +1228,196 @@ class PlannerRepositoryImpl implements PlannerRepository {
           required int version}) =>
       runAndCatchFailure(() => _remote.completeContractor(
           orderId: orderId, note: note, version: version));
+
+  @override
+  ResultFuture<List<PlannerDueRowEntity>> getDueTasks(int compoundId) =>
+      runAndCatchFailure(() => _remote.getDueTasks(compoundId));
+
+  @override
+  ResultFuture<List<PlannerAssignableTechnicianEntity>> getAssignableTechnicians(
+          int compoundId) =>
+      runAndCatchFailure(() => _remote.getAssignableTechnicians(compoundId));
+
+  @override
+  ResultVoid assignTechnician(
+          {required String orderId,
+          required int technicianProfileId,
+          required int version}) =>
+      runAndCatchFailure(() => _remote.assignTechnician(
+          orderId: orderId,
+          technicianProfileId: technicianProfileId,
+          version: version));
+
+  @override
+  ResultVoid scheduleTask(
+          {required String orderId,
+          required DateTime date,
+          required String window,
+          required int version}) =>
+      runAndCatchFailure(() => _remote.scheduleTask(
+          orderId: orderId, date: date, window: window, version: version));
+}
+
+class PlannerDecisionState extends Equatable {
+  const PlannerDecisionState({this.optionIndex = 0, this.dayIndex = 1});
+
+  final int optionIndex;
+  final int dayIndex;
+
+  @override
+  List<Object?> get props => [optionIndex, dayIndex];
+}
+
+class PlannerDecisionCubit extends Cubit<PlannerDecisionState> {
+  PlannerDecisionCubit() : super(const PlannerDecisionState());
+
+  static const List<int> contractorDays = [1, 2, 3, 7];
+
+  final TextEditingController noteController = TextEditingController();
+  final TextEditingController reasonController = TextEditingController();
+
+  DateTime get contractorDate {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day)
+        .add(Duration(days: contractorDays[state.dayIndex]));
+  }
+
+  void selectOption(int index) =>
+      emit(PlannerDecisionState(optionIndex: index, dayIndex: state.dayIndex));
+
+  void selectDay(int index) =>
+      emit(PlannerDecisionState(optionIndex: state.optionIndex, dayIndex: index));
+
+  @override
+  Future<void> close() {
+    noteController.dispose();
+    reasonController.dispose();
+    return super.close();
+  }
+}
+
+class PlannerNewTaskState extends Equatable {
+  const PlannerNewTaskState({
+    this.tradeIndex = 0,
+    this.isUrgent = false,
+    this.location,
+  });
+
+  final int tradeIndex;
+  final bool isUrgent;
+  final PickedLocation? location;
+
+  @override
+  List<Object?> get props => [tradeIndex, isUrgent, location];
+}
+
+class PlannerNewTaskCubit extends Cubit<PlannerNewTaskState> {
+  PlannerNewTaskCubit() : super(const PlannerNewTaskState());
+
+  static const List<String> tradeCodes = [
+    'plumbing',
+    'electricity',
+    'ac',
+    'cleaning',
+  ];
+
+  final TextEditingController placeController = TextEditingController();
+  final TextEditingController descriptionController = TextEditingController();
+
+  String get tradeCode => tradeCodes[state.tradeIndex];
+
+  bool get isFilled =>
+      placeController.text.trim().isNotEmpty &&
+      descriptionController.text.trim().isNotEmpty;
+
+  void selectTrade(int index) => emit(PlannerNewTaskState(
+        tradeIndex: index,
+        isUrgent: state.isUrgent,
+        location: state.location,
+      ));
+
+  void setUrgent(bool isUrgent) => emit(PlannerNewTaskState(
+        tradeIndex: state.tradeIndex,
+        isUrgent: isUrgent,
+        location: state.location,
+      ));
+
+  void setLocation(PickedLocation location) {
+    placeController.text = location.label;
+    emit(PlannerNewTaskState(
+      tradeIndex: state.tradeIndex,
+      isUrgent: state.isUrgent,
+      location: location,
+    ));
+  }
+
+  @override
+  Future<void> close() {
+    placeController.dispose();
+    descriptionController.dispose();
+    return super.close();
+  }
+}
+
+class PlannerAppointment extends Equatable {
+  const PlannerAppointment({required this.date, required this.window});
+
+  final DateTime date;
+  final String window;
+
+  @override
+  List<Object?> get props => [date, window];
+}
+
+class PlannerScheduleState extends Equatable {
+  const PlannerScheduleState({this.dayIndex = 0, this.windowIndex = 0});
+
+  final int dayIndex;
+  final int windowIndex;
+
+  @override
+  List<Object?> get props => [dayIndex, windowIndex];
+}
+
+class PlannerScheduleCubit extends Cubit<PlannerScheduleState> {
+  PlannerScheduleCubit({DateTime? initialDate, String? initialWindow})
+      : days = _nextDays(),
+        super(const PlannerScheduleState()) {
+    final dayIndex = initialDate == null
+        ? 0
+        : days.indexWhere((day) =>
+            day.year == initialDate.year &&
+            day.month == initialDate.month &&
+            day.day == initialDate.day);
+    final windowIndex =
+        initialWindow == null ? 0 : windows.indexOf(initialWindow);
+    emit(PlannerScheduleState(
+      dayIndex: dayIndex < 0 ? 0 : dayIndex,
+      windowIndex: windowIndex < 0 ? 0 : windowIndex,
+    ));
+  }
+
+  static const int dayCount = 7;
+  static const List<String> windows = ['morning', 'afternoon', 'evening'];
+
+  final List<DateTime> days;
+
+  static List<DateTime> _nextDays() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return [for (var i = 0; i < dayCount; i++) today.add(Duration(days: i))];
+  }
+
+  PlannerAppointment get appointment => PlannerAppointment(
+        date: days[state.dayIndex],
+        window: windows[state.windowIndex],
+      );
+
+  void selectDay(int index) =>
+      emit(PlannerScheduleState(dayIndex: index, windowIndex: state.windowIndex));
+
+  void selectWindow(int index) =>
+      emit(PlannerScheduleState(dayIndex: state.dayIndex, windowIndex: index));
 }
 
 abstract final class PlannerRoutes {
@@ -928,6 +1426,9 @@ abstract final class PlannerRoutes {
   static const String more = '/planner/more';
   static const String newTaskSegment = 'new-task';
   static const String newTask = '$home/$newTaskSegment';
+  static const String notificationsSegment = 'notifications';
+  static const String notifications = '$home/$notificationsSegment';
+  static const String filterParam = 'filter';
   static const String dueTimesSegment = 'due-times';
   static const String dueTimes = '$more/$dueTimesSegment';
   static const String recurringSegment = 'recurring';
@@ -940,6 +1441,9 @@ abstract final class PlannerRoutes {
 
   static String task(String id) => '$tasks/task/$id';
 
+  static String tasksFiltered(int filterIndex) =>
+      '$tasks?$filterParam=$filterIndex';
+
   static Widget? tabScreen(String segment, GoRouterState state) {
     switch (segment) {
       case 'home':
@@ -948,7 +1452,11 @@ abstract final class PlannerRoutes {
             : const PlannerHomeScreen();
       case 'tasks':
         return AppEnv.hasBackend
-            ? const StaffPlannerTasksScreen()
+            ? StaffPlannerTasksScreen(
+                key: ValueKey(state.uri.queryParameters[filterParam]),
+                initialFilterIndex: int.tryParse(
+                        state.uri.queryParameters[filterParam] ?? '') ??
+                    0)
             : const PlannerTasksScreen();
       case 'technicians':
         return AppEnv.hasBackend
@@ -970,6 +1478,12 @@ abstract final class PlannerRoutes {
             builder: (context, state) => AppEnv.hasBackend
                 ? const StaffPlannerNewTaskScreen()
                 : const PlannerNewTaskScreen(),
+          ),
+          GoRoute(
+            path: notificationsSegment,
+            builder: (context, state) => AppEnv.hasBackend
+                ? const StaffGateNotificationsScreen()
+                : const GateNotificationsScreen(),
           ),
           GoRoute(
             path: decisionSegment,
@@ -996,7 +1510,9 @@ abstract final class PlannerRoutes {
           GoRoute(
             path: dueTimesSegment,
             parentNavigatorKey: rootNavigatorKey,
-            builder: (context, state) => const PlannerDueScreen(),
+            builder: (context, state) => AppEnv.hasBackend
+                ? const StaffPlannerDueScreen()
+                : const PlannerDueScreen(),
           ),
           GoRoute(
             path: recurringSegment,
@@ -1008,477 +1524,6 @@ abstract final class PlannerRoutes {
         ],
       _ => const [],
     };
-  }
-}
-
-class PlannerDecisionBody extends StatelessWidget {
-  const PlannerDecisionBody({
-    super.key,
-    required this.title,
-    required this.note,
-    required this.facts,
-    required this.options,
-    this.onOptionChanged,
-  });
-
-  final String title;
-  final String note;
-  final List<AppInfoLineData> facts;
-  final List<AppChoiceData> options;
-  final ValueChanged<int>? onOptionChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppDetailCard(
-            chipIcon: AppIcons.circleX,
-            chipLabel: LocaleKeys.plannerHomeNotSolved.tr(),
-            title: title,
-            description: note,
-            facts: facts,
-          ),
-          Gap.h24,
-          Text(LocaleKeys.plannerDecisionYourDecision.tr(),
-              style: AppTextStyles.label.tint(context.palette.textSecondary)),
-          Gap.h8,
-          AppChoiceList(choices: options, onChanged: onOptionChanged),
-        ],
-      ),
-    );
-  }
-}
-
-class PlannerDueBody extends StatelessWidget {
-  const PlannerDueBody({super.key, required this.filters, required this.tasks});
-
-  final List<String> filters;
-  final List<(PlannerTaskEntity, String)> tasks;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppSelectableFilterChipRow(labels: filters),
-        Gap.h20,
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: AppSpacedColumn(
-            children: [
-              for (final (task, timeLeft) in tasks)
-                PlannerDueRowWidget(task: task, timeLeft: timeLeft)
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class PlannerDueRowWidget extends StatelessWidget {
-  const PlannerDueRowWidget(
-      {super.key, required this.task, required this.timeLeft, this.onPressed});
-
-  final PlannerTaskEntity task;
-  final String timeLeft;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppListRowCard(
-      icon: task.icon,
-      title: task.title,
-      subtitle: task.line,
-      onTap: onPressed ?? () {},
-      trailing: SizedBox(
-        width: AppSizes.timeLeftColumn,
-        child: Text(
-          timeLeft,
-          textAlign: TextAlign.end,
-          style: AppTextStyles.labelStrong.tint(context.palette.text),
-        ),
-      ),
-    );
-  }
-}
-
-class PlannerHomeBody extends StatelessWidget {
-  const PlannerHomeBody({
-    super.key,
-    required this.staffName,
-    required this.roleLine,
-    required this.inProgressCount,
-    required this.waitingPartCount,
-    required this.decisionTitle,
-    required this.decisionLine,
-    this.onInProgressPressed,
-    this.onDecidePressed,
-    this.onNewTaskPressed,
-  });
-
-  final String staffName;
-  final String roleLine;
-  final int inProgressCount;
-  final int waitingPartCount;
-  final String decisionTitle;
-  final String decisionLine;
-  final VoidCallback? onInProgressPressed;
-  final VoidCallback? onDecidePressed;
-  final VoidCallback? onNewTaskPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppTopSheet(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppHomeHeader(
-                letter: firstLetter(staffName),
-                greeting: LocaleKeys.commonGoodMorning
-                    .tr(namedArgs: {'name': staffName.split(' ').first}),
-                line: roleLine,
-                onNotificationsPressed: () {},
-              ),
-              Gap.h24,
-              AppLimeTilePair(
-                startTile: AppLimeTile(
-                  number: '$inProgressCount',
-                  label: LocaleKeys.plannerHomeInProgress.tr(),
-                  onTap: onInProgressPressed,
-                ),
-                endTile: AppLimeTile(
-                    number: '$waitingPartCount',
-                    label: LocaleKeys.plannerHomeWaitingPart.tr()),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSectionHeader(
-                  title: LocaleKeys.securityHomeNeedsDecision.tr()),
-              AppActionCard(
-                chipIcon: AppIcons.circleX,
-                chipLabel: LocaleKeys.plannerHomeNotSolved.tr(),
-                title: decisionTitle,
-                line: decisionLine,
-                buttonLabel: LocaleKeys.plannerHomeDecide.tr(),
-                onPressed: onDecidePressed,
-              ),
-              Gap.h12,
-              AppSecondaryButton(
-                label: LocaleKeys.plannerHomeNewTask.tr(),
-                icon: AppIcons.plus,
-                onPressed: onNewTaskPressed,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class PlannerMoreBody extends StatelessWidget {
-  const PlannerMoreBody(
-      {super.key,
-      this.onDueTimesPressed,
-      this.onRecurringPressed,
-      this.onSignOutPressed});
-
-  final VoidCallback? onDueTimesPressed;
-  final VoidCallback? onRecurringPressed;
-  final VoidCallback? onSignOutPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(title: LocaleKeys.commonMore.tr()),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSpacedColumn(
-                children: [
-                  AppListRowCard(
-                      icon: AppIcons.clockAlert,
-                      title: LocaleKeys.plannerDueTitle.tr(),
-                      onTap: onDueTimesPressed),
-                  AppListRowCard(
-                    icon: AppIcons.calendarClock,
-                    title: LocaleKeys.plannerRecurringTitle.tr(),
-                    onTap: onRecurringPressed,
-                  ),
-                ],
-              ),
-              Gap.h24,
-              AppSecondaryButton(
-                label: LocaleKeys.commonSignOut.tr(),
-                icon: AppIcons.logOut,
-                onPressed: onSignOutPressed,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class PlannerNewTaskBody extends StatelessWidget {
-  const PlannerNewTaskBody({
-    super.key,
-    required this.trades,
-    required this.initialTradeIndex,
-    required this.initialPlace,
-    this.onTradeChanged,
-    this.onUrgentChanged,
-    this.placeController,
-    this.descriptionController,
-  });
-
-  final List<String> trades;
-  final int initialTradeIndex;
-  final String initialPlace;
-  final ValueChanged<int>? onTradeChanged;
-  final ValueChanged<bool>? onUrgentChanged;
-  final TextEditingController? placeController;
-  final TextEditingController? descriptionController;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(LocaleKeys.plannerNewTaskTrade.tr(),
-                    style: AppTextStyles.label.tint(palette.textSecondary)),
-                Gap.h8,
-                AppSelectableChipWrap(
-                    labels: trades,
-                    initialIndex: initialTradeIndex,
-                    onSelected: onTradeChanged,
-                    isOnCard: true),
-                Gap.h16,
-                AppTextField(
-                  label: LocaleKeys.plannerNewTaskPlace.tr(),
-                  icon: AppIcons.mapPin,
-                  controller: placeController,
-                  initialValue: placeController == null ? initialPlace : null,
-                  helper: LocaleKeys.plannerNewTaskPlaceHelper.tr(),
-                ),
-              ],
-            ),
-          ),
-          Gap.h12,
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppNoteField(
-                  label: LocaleKeys.plannerNewTaskDescription.tr(),
-                  hint: LocaleKeys.plannerNewTaskDescriptionHint.tr(),
-                  controller: descriptionController,
-                  isOnCard: true,
-                ),
-                Gap.h8,
-                AppSelectableToggleRow(
-                  title: LocaleKeys.plannerNewTaskUrgent.tr(),
-                  line: LocaleKeys.plannerNewTaskUrgentLine.tr(),
-                  onChanged: onUrgentChanged,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class PlannerRecurringBody extends StatelessWidget {
-  const PlannerRecurringBody(
-      {super.key, required this.items, this.onItemPressed});
-
-  final List<PlannerTaskEntity> items;
-  final ValueChanged<PlannerTaskEntity>? onItemPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: AppSpacedColumn(
-        children: [
-          for (final item in items)
-            AppListRowCard(
-              icon: item.icon,
-              title: item.title,
-              subtitle: item.line,
-              onTap: onItemPressed == null ? () {} : () => onItemPressed!(item),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class PlannerTaskBody extends StatelessWidget {
-  const PlannerTaskBody({
-    super.key,
-    required this.workingSince,
-    required this.title,
-    required this.description,
-    required this.facts,
-    required this.technicianLetter,
-    required this.technicianName,
-    required this.technicianLine,
-    this.onCallPressed,
-  });
-
-  final String workingSince;
-  final String title;
-  final String description;
-  final List<AppInfoLineData> facts;
-  final String technicianLetter;
-  final String technicianName;
-  final String technicianLine;
-  final VoidCallback? onCallPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpace.screenHorizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppDetailCard(
-            chipIcon: AppIcons.timer,
-            chipLabel: workingSince,
-            title: title,
-            description: description,
-            facts: facts,
-          ),
-          Gap.h12,
-          AppListRowCard(
-            letter: technicianLetter,
-            title: technicianName,
-            subtitle: technicianLine,
-            trailing: AppSmallPillButton(
-              label: LocaleKeys.commonCall.tr(),
-              icon: AppIcons.phone,
-              onPressed: onCallPressed ?? () {},
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class PlannerTasksBody extends StatelessWidget {
-  const PlannerTasksBody(
-      {super.key,
-      required this.filters,
-      this.onFilterChanged,
-      required this.tasks,
-      this.onTaskPressed});
-
-  final List<String> filters;
-  final ValueChanged<int>? onFilterChanged;
-  final List<PlannerTaskEntity> tasks;
-  final ValueChanged<PlannerTaskEntity>? onTaskPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(
-            title: LocaleKeys.plannerTasksTitle.tr(),
-            subtitle: LocaleKeys.plannerTasksSubtitle.tr()),
-        AppSelectableFilterChipRow(
-            labels: filters, onSelected: onFilterChanged),
-        Gap.h20,
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: AppSpacedColumn(
-            children: [
-              for (final task in tasks)
-                AppListRowCard(
-                  icon: task.icon,
-                  title: task.title,
-                  subtitle: task.line,
-                  onTap:
-                      onTaskPressed == null ? null : () => onTaskPressed!(task),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class PlannerTechniciansBody extends StatelessWidget {
-  const PlannerTechniciansBody(
-      {super.key,
-      required this.filters,
-      this.onFilterChanged,
-      required this.technicians});
-
-  final List<String> filters;
-  final ValueChanged<int>? onFilterChanged;
-  final List<PlannerTechnicianEntity> technicians;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(
-          title: LocaleKeys.plannerTechniciansTitle.tr(),
-          subtitle: LocaleKeys.plannerTechniciansSubtitle.tr(),
-        ),
-        AppSelectableFilterChipRow(
-            labels: filters, onSelected: onFilterChanged),
-        Gap.h20,
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: AppSpacedColumn(
-            children: [
-              for (final technician in technicians)
-                AppListRowCard(
-                  letter: technician.letter,
-                  title: technician.name,
-                  subtitle: technician.line,
-                  trailing: AppStatusChip(
-                      icon: technician.statusIcon,
-                      label: technician.statusLabel),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
   }
 }
 
@@ -1878,20 +1923,136 @@ class PlannerTechniciansScreen extends StatelessWidget {
   }
 }
 
-/// The planner's home with a backend (`planner_home`).
-class StaffPlannerHomeScreen extends StatelessWidget {
-  const StaffPlannerHomeScreen({super.key});
+class StaffPlannerDueScreen extends StatelessWidget {
+  const StaffPlannerDueScreen({super.key});
+
+  static const int _almostLateMinutes = 60;
+
+  static int _groupOf(PlannerDueRowEntity row) {
+    if (row.minutesLeft < 0) return 1;
+    if (row.minutesLeft <= _almostLateMinutes) return 0;
+    return 2;
+  }
+
+  static String _timeLabel(int minutes) {
+    final late = minutes < 0;
+    final value = minutes.abs();
+    if (value >= 120) {
+      final hours = ltrIsolate('${value ~/ 60}');
+      return late
+          ? LocaleKeys.plannerDueHoursLate.tr(namedArgs: {'count': hours})
+          : LocaleKeys.plannerDueHoursLeft.tr(namedArgs: {'count': hours});
+    }
+    if (!late && value >= 60) return LocaleKeys.plannerDueHourLeft.tr();
+    final count = ltrIsolate('$value');
+    return late
+        ? LocaleKeys.plannerDueMinutesLate.tr(namedArgs: {'count': count})
+        : LocaleKeys.plannerDueMinutesLeft.tr(namedArgs: {'count': count});
+  }
 
   @override
   Widget build(BuildContext context) {
-    return AppLoadView<PlannerSummaryEntity>(
+    final backRow = AppBackRow(title: LocaleKeys.plannerDueTitle.tr());
+    return AppLoadView<List<PlannerDueRowEntity>>(
       load: () => StaffCompound.run(
-          (compoundId) => serviceLocator<GetPlannerSummary>()(compoundId)),
+          (compoundId) => serviceLocator<GetPlannerDueTasks>()(compoundId)),
+      backRow: backRow,
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, rows, reload) => BlocProvider(
+        create: (_) => SelectionCubit(),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, groupIndex) {
+            final shown = [
+              for (final row in rows)
+                if (_groupOf(row) == groupIndex) row,
+            ];
+            int countOf(int group) =>
+                rows.where((row) => _groupOf(row) == group).length;
+            return AppScaffold(
+              backRow: backRow,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PlannerDueBody(
+                    selectedIndex: groupIndex,
+                    onFilterSelected: context.read<SelectionCubit>().select,
+                    filters: [
+                      for (final (index, key) in [
+                        LocaleKeys.plannerDueAlmostLate,
+                        LocaleKeys.plannerDueLate,
+                        LocaleKeys.plannerDueOnTime,
+                      ].indexed)
+                        '${key.tr()} ${ltrIsolate('${countOf(index)}')}',
+                    ],
+                    tasks: [
+                      for (final row in shown)
+                        (
+                          PlannerTaskEntity(
+                            id: row.id,
+                            icon: row.isUrgent
+                                ? AppIcons.triangleAlert
+                                : AppIcons.wrench,
+                            title:
+                                row.title ?? TechBackendTexts.trade(row.trade),
+                            line: [
+                              row.unitName ?? row.place,
+                              row.technicianName ??
+                                  LocaleKeys.plannerTasksNoTechnician.tr(),
+                            ].whereType<String>().join(' · '),
+                          ),
+                          _timeLabel(row.minutesLeft),
+                        ),
+                    ],
+                    onTaskPressed: (task) =>
+                        context.push(PlannerRoutes.task(task.id)),
+                  ),
+                  if (shown.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.clock,
+                      title: LocaleKeys.plannerDueEmpty.tr(),
+                      line: '',
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+typedef _PlannerHomeData = ({PlannerSummaryEntity summary, int unread});
+
+class StaffPlannerHomeScreen extends StatelessWidget {
+  const StaffPlannerHomeScreen({super.key});
+
+  static ResultFuture<_PlannerHomeData> _load() async {
+    final summaryFuture = StaffCompound.run(
+        (compoundId) => serviceLocator<GetPlannerSummary>()(compoundId));
+    final unreadFuture =
+        serviceLocator<GetUnreadNotificationCount>()(const NoParams());
+    final summary = await summaryFuture;
+    final unread = await unreadFuture;
+    return summary.map((value) =>
+        (summary: value, unread: unread.getOrElse((_) => 0)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppLoadView<_PlannerHomeData>(
+      load: _load,
       surface: AppSurface.dark,
       hasTabBar: true,
       refreshEvery: const Duration(minutes: 1),
-      builder: (context, summary, reload) {
+      builder: (context, data, reload) {
+        final summary = data.summary;
         final decisions = summary.decisionOrderIds;
+        Future<void> openAndReload(String location) async {
+          await context.push(location);
+          await reload();
+        }
+
         return AppScaffold(
           surface: AppSurface.dark,
           hasTabBar: true,
@@ -1908,15 +2069,21 @@ class StaffPlannerHomeScreen extends StatelessWidget {
             inProgressCount: summary.inProgressCount,
             waitingPartCount: summary.waitingForPartCount,
             decisionTitle: LocaleKeys.plannerBackendDecisionsTitle
-                .tr(namedArgs: {'count': '${decisions.length}'}),
+                .tr(namedArgs: {'count': ltrIsolate('${decisions.length}')}),
             decisionLine: decisions.isEmpty
                 ? LocaleKeys.plannerBackendNoDecisions.tr()
                 : LocaleKeys.plannerBackendDecisionsLine.tr(),
-            onInProgressPressed: () => context.go(PlannerRoutes.tasks),
+            hasUnreadNotifications: data.unread > 0,
+            onNotificationsPressed: () =>
+                openAndReload(PlannerRoutes.notifications),
+            onInProgressPressed: () =>
+                context.go(PlannerRoutes.tasksFiltered(0)),
+            onWaitingPartPressed: () =>
+                context.go(PlannerRoutes.tasksFiltered(1)),
             onDecidePressed: decisions.isEmpty
                 ? null
-                : () => context.push(PlannerRoutes.decision(decisions.first)),
-            onNewTaskPressed: () => context.push(PlannerRoutes.newTask),
+                : () => openAndReload(PlannerRoutes.decision(decisions.first)),
+            onNewTaskPressed: () => openAndReload(PlannerRoutes.newTask),
           ),
         );
       },
@@ -1924,55 +2091,94 @@ class StaffPlannerHomeScreen extends StatelessWidget {
   }
 }
 
-/// «المهام» with a backend: `planner_tasks` per filter.
-class StaffPlannerTasksScreen extends StatefulWidget {
-  const StaffPlannerTasksScreen({super.key});
+typedef _PlannerTaskLists = Map<PlannerTasksFilter, List<PlannerTaskRowEntity>>;
 
-  @override
-  State<StaffPlannerTasksScreen> createState() =>
-      _StaffPlannerTasksScreenState();
-}
+class StaffPlannerTasksScreen extends StatelessWidget {
+  const StaffPlannerTasksScreen({super.key, this.initialFilterIndex = 0});
 
-class _StaffPlannerTasksScreenState extends State<StaffPlannerTasksScreen> {
-  PlannerTasksFilter _filter = PlannerTasksFilter.inProgress;
+  final int initialFilterIndex;
+
+  static const List<String> _filterKeys = [
+    LocaleKeys.plannerTasksFilterInProgress,
+    LocaleKeys.plannerTasksFilterWaitingPart,
+    LocaleKeys.plannerTasksFilterNotSolved,
+    LocaleKeys.plannerTasksFilterNoTechnician,
+    LocaleKeys.plannerTasksFilterDone,
+  ];
+
+  static ResultFuture<_PlannerTaskLists> _loadAll() =>
+      StaffCompound.run((compoundId) async {
+        final results = await Future.wait([
+          for (final filter in PlannerTasksFilter.values)
+            serviceLocator<GetPlannerTasks>()(
+                GetPlannerTasksParams(compoundId: compoundId, filter: filter)),
+        ]);
+        final lists = <PlannerTasksFilter, List<PlannerTaskRowEntity>>{};
+        for (var i = 0; i < results.length; i++) {
+          final failure = results[i].getLeft().toNullable();
+          if (failure != null) return Left(failure);
+          lists[PlannerTasksFilter.values[i]] =
+              results[i].getOrElse((_) => const []);
+        }
+        return Right(lists);
+      });
+
+  static PlannerTaskEntity taskOf(PlannerTaskRowEntity row) => PlannerTaskEntity(
+        id: row.id,
+        icon: row.isUrgent ? AppIcons.triangleAlert : AppIcons.wrench,
+        title: row.title ?? TechBackendTexts.trade(row.trade),
+        line: [
+          row.unitName ?? row.place,
+          row.technicianName ?? LocaleKeys.plannerTasksNoTechnician.tr(),
+          if (row.isUrgent) LocaleKeys.plannerTasksUrgent.tr(),
+        ].whereType<String>().join(' · '),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final filter = _filter;
-    return AppLoadView<List<PlannerTaskRowEntity>>(
-      key: ValueKey(filter),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<GetPlannerTasks>()(
-            GetPlannerTasksParams(compoundId: compoundId, filter: filter)),
-      ),
+    return AppLoadView<_PlannerTaskLists>(
+      load: _loadAll,
       hasTabBar: true,
-      builder: (context, rows, reload) => AppScaffold(
-        hasTabBar: true,
-        body: PlannerTasksBody(
-          filters: [
-            LocaleKeys.plannerTasksFilterInProgress.tr(),
-            LocaleKeys.plannerTasksFilterWaitingPart.tr(),
-            LocaleKeys.plannerTasksFilterNotSolved.tr(),
-            LocaleKeys.plannerTasksFilterNoTechnician.tr(),
-            LocaleKeys.plannerTasksFilterDone.tr(),
-          ],
-          onFilterChanged: (index) =>
-              setState(() => _filter = PlannerTasksFilter.values[index]),
-          tasks: [
-            for (final row in rows)
-              PlannerTaskEntity(
-                id: row.id,
-                icon: AppIcons.wrench,
-                title: TechBackendTexts.trade(row.trade),
-                line: [
-                  row.place,
-                  if (row.technicianProfileId case final id?)
-                    LocaleKeys.plannerBackendTechnicianNumber
-                        .tr(namedArgs: {'id': '$id'}),
-                ].whereType<String>().join(' · '),
+      refreshEvery: const Duration(minutes: 1),
+      builder: (context, lists, reload) => BlocProvider(
+        create: (_) => SelectionCubit(
+            initialFilterIndex.clamp(0, PlannerTasksFilter.values.length - 1)),
+        child: BlocBuilder<SelectionCubit, int>(
+          builder: (context, filterIndex) {
+            final rows = lists[PlannerTasksFilter.values[filterIndex]] ??
+                const <PlannerTaskRowEntity>[];
+            return AppScaffold(
+              hasTabBar: true,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PlannerTasksBody(
+                    selectedIndex: filterIndex,
+                    filters: [
+                      for (var i = 0; i < _filterKeys.length; i++)
+                        LocaleKeys.plannerTasksFilterCount.tr(namedArgs: {
+                          'label': _filterKeys[i].tr(),
+                          'count': ltrIsolate(
+                              '${(lists[PlannerTasksFilter.values[i]] ?? const []).length}'),
+                        }),
+                    ],
+                    onFilterChanged: context.read<SelectionCubit>().select,
+                    tasks: [for (final row in rows) taskOf(row)],
+                    onTaskPressed: (task) async {
+                      await context.push(PlannerRoutes.task(task.id));
+                      await reload();
+                    },
+                  ),
+                  if (rows.isEmpty)
+                    AppStatusBody.message(
+                      icon: AppIcons.clipboardCheck,
+                      title: LocaleKeys.plannerTasksEmpty.tr(),
+                      line: '',
+                    ),
+                ],
               ),
-          ],
-          onTaskPressed: (task) => context.push(PlannerRoutes.task(task.id)),
+            );
+          },
         ),
       ),
     );
@@ -1992,7 +2198,10 @@ class StaffPlannerTechniciansScreen extends StatelessWidget {
       refreshEvery: const Duration(minutes: 1),
       builder: (context, technicians, reload) => AppScaffold(
         hasTabBar: true,
-        body: PlannerTechniciansBody(
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PlannerTechniciansBody(
           filters: [LocaleKeys.plannerBackendAllTechnicians.tr()],
           technicians: [
             for (final technician in technicians)
@@ -2021,244 +2230,276 @@ class StaffPlannerTechniciansScreen extends StatelessWidget {
               }(),
           ],
         ),
+            if (technicians.isEmpty)
+              AppStatusBody.message(
+                icon: AppIcons.users,
+                title: LocaleKeys.plannerTechniciansEmpty.tr(),
+                line: '',
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// «مهمة جديدة» with a backend: `create_planned_task`.
-class StaffPlannerNewTaskScreen extends StatefulWidget {
+class StaffPlannerNewTaskScreen extends StatelessWidget {
   const StaffPlannerNewTaskScreen({super.key});
 
   @override
-  State<StaffPlannerNewTaskScreen> createState() =>
-      _StaffPlannerNewTaskScreenState();
-}
-
-class _StaffPlannerNewTaskScreenState extends State<StaffPlannerNewTaskScreen> {
-  static const List<String> _tradeCodes = [
-    'plumbing',
-    'electricity',
-    'ac',
-    'cleaning',
-  ];
-
-  final TextEditingController _placeController = TextEditingController();
-  final TextEditingController _descriptionController = TextEditingController();
-  int _tradeIndex = 0;
-  bool _isUrgent = false;
-
-  @override
-  void dispose() {
-    _placeController.dispose();
-    _descriptionController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return AppBackendAction(
-      builder: (context, isBusy, send) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.plannerNewTaskTitle.tr()),
-        body: PlannerNewTaskBody(
-          trades: [
-            LocaleKeys.plannerNewTaskPlumbing.tr(),
-            LocaleKeys.plannerNewTaskElectricity.tr(),
-            LocaleKeys.plannerNewTaskAc.tr(),
-            LocaleKeys.plannerNewTaskCleaning.tr(),
-          ],
-          initialTradeIndex: _tradeIndex,
-          initialPlace: '',
-          onTradeChanged: (index) => _tradeIndex = index,
-          onUrgentChanged: (value) => _isUrgent = value,
-          placeController: _placeController,
-          descriptionController: _descriptionController,
-        ),
-        pinned: AppPinnedActions(
-          primary: AppPrimaryButton(
-            label: LocaleKeys.plannerNewTaskCreate.tr(),
-            icon: AppIcons.plus,
-            isLoading: isBusy,
-            onPressed: () {
-              if (_placeController.text.trim().isEmpty ||
-                  _descriptionController.text.trim().isEmpty) {
-                context.showAppMessage(
-                    LocaleKeys.plannerBackendFillPlaceAndDescription.tr());
-                return;
-              }
-              send(
-                () => StaffCompound.run(
-                  (compoundId) => serviceLocator<CreatePlannedTask>()(
-                    CreatePlannedTaskParams(
-                      compoundId: compoundId,
-                      trade: _tradeCodes[_tradeIndex],
-                      place: _placeController.text,
-                      description: _descriptionController.text,
-                      urgent: _isUrgent,
-                    ),
-                  ),
-                ),
-                onSuccess: (_) {
-                  context.showAppMessage(
-                      LocaleKeys.plannerBackendTaskCreated.tr());
-                  context.pop();
+    return BlocProvider(
+      create: (_) => PlannerNewTaskCubit(),
+      child: BlocBuilder<PlannerNewTaskCubit, PlannerNewTaskState>(
+        builder: (context, form) {
+          final cubit = context.read<PlannerNewTaskCubit>();
+          return AppBackendAction(
+            builder: (context, isBusy, send) => AppScaffold(
+              backRow: AppBackRow(title: LocaleKeys.plannerNewTaskTitle.tr()),
+              body: PlannerNewTaskBody(
+                trades: [
+                  LocaleKeys.plannerNewTaskPlumbing.tr(),
+                  LocaleKeys.plannerNewTaskElectricity.tr(),
+                  LocaleKeys.plannerNewTaskAc.tr(),
+                  LocaleKeys.plannerNewTaskCleaning.tr(),
+                ],
+                initialTradeIndex: form.tradeIndex,
+                initialPlace: '',
+                onTradeChanged: cubit.selectTrade,
+                onUrgentChanged: cubit.setUrgent,
+                placeController: cubit.placeController,
+                onPlacePressed: () async {
+                  final picked =
+                      await chooseLocation(context, initial: form.location);
+                  if (picked != null) cubit.setLocation(picked);
                 },
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class StaffPlannerDecisionScreen extends StatefulWidget {
-  const StaffPlannerDecisionScreen({super.key, required this.orderId});
-
-  final String orderId;
-
-  @override
-  State<StaffPlannerDecisionScreen> createState() =>
-      _StaffPlannerDecisionScreenState();
-}
-
-class _StaffPlannerDecisionScreenState
-    extends State<StaffPlannerDecisionScreen> {
-  int _selectedIndex = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final backRow = AppBackRow(title: LocaleKeys.plannerDecisionTitle.tr());
-    return AppLoadView<PlannerTaskDetailEntity>(
-      load: () => serviceLocator<GetPlannerTaskDetail>()(widget.orderId),
-      backRow: backRow,
-      builder: (context, detail, reload) => AppBackendAction(
-        builder: (context, isBusy, send) {
-          void done(String message) {
-            context.showAppMessage(message);
-            context.pop();
-          }
-
-          final isWithContractor = detail.status == 'contractor' ||
-              detail.status == 'with_contractor';
-          final options = <AppChoiceData>[
-            AppChoiceData(
-              icon: AppIcons.building2,
-              title: isWithContractor
-                  ? LocaleKeys.plannerBackendContractorDoneOption.tr()
-                  : LocaleKeys.plannerDecisionContractor.tr(),
-              line: isWithContractor
-                  ? LocaleKeys.plannerBackendContractorDoneLine.tr()
-                  : LocaleKeys.plannerDecisionContractorLine.tr(),
-            ),
-            AppChoiceData(
-              icon: AppIcons.repeat,
-              title: LocaleKeys.plannerDecisionAnotherTech.tr(),
-              line: LocaleKeys.plannerBackendAnotherTechnicianLine.tr(),
-            ),
-            AppChoiceData(
-              icon: AppIcons.circleX,
-              title: LocaleKeys.plannerDecisionClose.tr(),
-              line: LocaleKeys.plannerDecisionCloseLine.tr(),
-            ),
-          ];
-          final facts = <AppInfoLineData>[
-            if (detail.place != null)
-              AppInfoLineData(
-                icon: AppIcons.mapPin,
-                label: LocaleKeys.plannerTaskPlace.tr(),
-                value: detail.place!,
+                descriptionController: cubit.descriptionController,
               ),
-            if (detail.technicianName != null)
-              AppInfoLineData(
-                icon: AppIcons.user,
-                label: LocaleKeys.plannerDecisionTechnician.tr(),
-                value: detail.technicianName!,
-              ),
-          ];
-
-          return AppScaffold(
-            backRow: backRow,
-            body: PlannerDecisionBody(
-              title: detail.title ?? TechBackendTexts.trade(detail.trade),
-              note: detail.note ??
-                  detail.description ??
-                  LocaleKeys.plannerBackendDecisionLine.tr(),
-              facts: facts,
-              options: options,
-              onOptionChanged: (index) =>
-                  setState(() => _selectedIndex = index),
-            ),
-            pinned: AppPinnedActions(
-              explanation: LocaleKeys.plannerDecisionHint.tr(),
-              primary: AppPrimaryButton(
-                label: LocaleKeys.plannerDecisionExecute.tr(),
-                icon: AppIcons.check,
-                isLoading: isBusy,
-                onPressed: () {
-                  if (_selectedIndex == 0) {
-                    if (isWithContractor) {
-                      send(
-                        () => serviceLocator<CompletePlannerContractor>()(
-                          CompletePlannerContractorParams(
-                            orderId: widget.orderId,
-                            note: LocaleKeys.plannerBackendContractorDone.tr(),
-                            version: detail.version,
-                          ),
-                        ),
-                        onSuccess: (_) => done(
-                          LocaleKeys.plannerBackendContractorDone.tr(),
-                        ),
-                      );
-                    } else {
-                      send(
-                        () => serviceLocator<AssignPlannerContractor>()(
-                          AssignPlannerContractorParams(
-                            orderId: widget.orderId,
-                            expectedOn:
-                                DateTime.now().add(const Duration(days: 2)),
-                            note: LocaleKeys
-                                .plannerBackendContractorExpectedDays
-                                .tr(),
-                            version: detail.version,
-                          ),
-                        ),
-                        onSuccess: (_) => done(
-                          LocaleKeys.plannerBackendContractorAssigned.tr(),
-                        ),
-                      );
+              pinned: AppPinnedActions(
+                primary: AppPrimaryButton(
+                  label: LocaleKeys.plannerNewTaskCreate.tr(),
+                  icon: AppIcons.plus,
+                  isLoading: isBusy,
+                  onPressed: () {
+                    if (!cubit.isFilled) {
+                      context.showAppMessage(LocaleKeys
+                          .plannerBackendFillPlaceAndDescription
+                          .tr());
+                      return;
                     }
-                  } else if (_selectedIndex == 1) {
                     send(
-                      () => serviceLocator<SendAnotherTechnician>()(
-                        SendAnotherTechnicianParams(
-                          orderId: widget.orderId,
-                          version: detail.version,
+                      () => StaffCompound.run(
+                        (compoundId) => serviceLocator<CreatePlannedTask>()(
+                          CreatePlannedTaskParams(
+                            compoundId: compoundId,
+                            trade: cubit.tradeCode,
+                            place: cubit.placeController.text,
+                            description: cubit.descriptionController.text,
+                            urgent: form.isUrgent,
+                            latitude: form.location?.latitude,
+                            longitude: form.location?.longitude,
+                          ),
                         ),
                       ),
-                      onSuccess: (_) => done(
-                        LocaleKeys.plannerBackendTechnicianSent.tr(),
-                      ),
+                      onSuccess: (_) {
+                        context.showAppMessage(
+                            LocaleKeys.plannerBackendTaskCreated.tr());
+                        context.pop();
+                      },
                     );
-                  } else {
-                    send(
-                      () => serviceLocator<ClosePlannerOrder>()(
-                        ClosePlannerOrderParams(
-                          orderId: widget.orderId,
-                          reason: LocaleKeys.plannerBackendCloseReason.tr(),
-                          version: detail.version,
-                        ),
-                      ),
-                      onSuccess: (_) => done(
-                        LocaleKeys.plannerBackendOrderClosed.tr(),
-                      ),
-                    );
-                  }
-                },
+                  },
+                ),
               ),
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class StaffPlannerDecisionScreen extends StatelessWidget {
+  const StaffPlannerDecisionScreen({super.key, required this.orderId});
+
+  final String orderId;
+
+  static bool _isWithContractor(PlannerTaskDetailEntity detail) =>
+      detail.status == 'contractor' || detail.status == 'with_contractor';
+
+  @override
+  Widget build(BuildContext context) {
+    final backRow = AppBackRow(title: LocaleKeys.plannerDecisionTitle.tr());
+    final languageCode = context.locale.languageCode;
+    return AppLoadView<PlannerTaskDetailEntity>(
+      load: () => serviceLocator<GetPlannerTaskDetail>()(orderId),
+      backRow: backRow,
+      builder: (context, detail, reload) => BlocProvider(
+        create: (_) => PlannerDecisionCubit(),
+        child: BlocBuilder<PlannerDecisionCubit, PlannerDecisionState>(
+          builder: (context, decision) {
+            final cubit = context.read<PlannerDecisionCubit>();
+            final isWithContractor = _isWithContractor(detail);
+            return AppBackendAction(
+              builder: (context, isBusy, send) {
+                void done(String message) {
+                  context.showAppMessage(message);
+                  context.pop();
+                }
+
+                final options = <AppChoiceData>[
+                  AppChoiceData(
+                    icon: AppIcons.building2,
+                    title: isWithContractor
+                        ? LocaleKeys.plannerBackendContractorDoneOption.tr()
+                        : LocaleKeys.plannerDecisionContractor.tr(),
+                    line: isWithContractor
+                        ? LocaleKeys.plannerBackendContractorDoneLine.tr()
+                        : LocaleKeys.plannerDecisionContractorLine.tr(),
+                  ),
+                  AppChoiceData(
+                    icon: AppIcons.repeat,
+                    title: LocaleKeys.plannerDecisionAnotherTech.tr(),
+                    line: LocaleKeys.plannerBackendAnotherTechnicianLine.tr(),
+                  ),
+                  AppChoiceData(
+                    icon: AppIcons.circleX,
+                    title: LocaleKeys.plannerDecisionClose.tr(),
+                    line: LocaleKeys.plannerDecisionCloseLine.tr(),
+                  ),
+                ];
+                final facts = <AppInfoLineData>[
+                  if (detail.place != null)
+                    AppInfoLineData(
+                      icon: AppIcons.mapPin,
+                      label: LocaleKeys.plannerTaskPlace.tr(),
+                      value: detail.place!,
+                    ),
+                  if (detail.technicianName != null)
+                    AppInfoLineData(
+                      icon: AppIcons.user,
+                      label: LocaleKeys.plannerDecisionTechnician.tr(),
+                      value: detail.technicianName!,
+                    ),
+                ];
+                final details = switch (decision.optionIndex) {
+                  0 when !isWithContractor => PlannerDecisionDetailsWidget(
+                      dateLabel: LocaleKeys.plannerBackendContractorDate.tr(),
+                      dateLabels: [
+                        for (final days in PlannerDecisionCubit.contractorDays)
+                          dayAndDateOf(
+                              DateTime.now().add(Duration(days: days)),
+                              languageCode),
+                      ],
+                      dateIndex: decision.dayIndex,
+                      onDateChanged: cubit.selectDay,
+                      noteLabel: LocaleKeys.plannerBackendContractorNote.tr(),
+                      noteHint:
+                          LocaleKeys.plannerBackendContractorNoteHint.tr(),
+                      noteController: cubit.noteController,
+                    ),
+                  0 => PlannerDecisionDetailsWidget(
+                      noteLabel: LocaleKeys.plannerBackendDoneNote.tr(),
+                      noteController: cubit.noteController,
+                    ),
+                  2 => PlannerDecisionDetailsWidget(
+                      noteLabel: LocaleKeys.plannerBackendCloseReasonLabel.tr(),
+                      noteHint: LocaleKeys.plannerBackendCloseReasonHint.tr(),
+                      noteController: cubit.reasonController,
+                    ),
+                  _ => null,
+                };
+
+                void execute() {
+                  final note = cubit.noteController.text.trim();
+                  switch (decision.optionIndex) {
+                    case 0 when isWithContractor:
+                      send(
+                        () => serviceLocator<CompletePlannerContractor>()(
+                          CompletePlannerContractorParams(
+                            orderId: orderId,
+                            note: note.isEmpty
+                                ? LocaleKeys.plannerBackendContractorDone.tr()
+                                : note,
+                            version: detail.version,
+                          ),
+                        ),
+                        onSuccess: (_) => done(
+                            LocaleKeys.plannerBackendContractorDone.tr()),
+                      );
+                    case 0:
+                      send(
+                        () => serviceLocator<AssignPlannerContractor>()(
+                          AssignPlannerContractorParams(
+                            orderId: orderId,
+                            expectedOn: cubit.contractorDate,
+                            note: note.isEmpty
+                                ? LocaleKeys.plannerBackendContractorAssigned
+                                    .tr()
+                                : note,
+                            version: detail.version,
+                          ),
+                        ),
+                        onSuccess: (_) => done(
+                            LocaleKeys.plannerBackendContractorAssigned.tr()),
+                      );
+                    case 1:
+                      send(
+                        () => serviceLocator<SendAnotherTechnician>()(
+                          SendAnotherTechnicianParams(
+                            orderId: orderId,
+                            version: detail.version,
+                          ),
+                        ),
+                        onSuccess: (_) => done(
+                            LocaleKeys.plannerBackendTechnicianSent.tr()),
+                      );
+                    default:
+                      final reason = cubit.reasonController.text.trim();
+                      if (reason.isEmpty) {
+                        context.showAppMessage(
+                            LocaleKeys.plannerBackendFillCloseReason.tr());
+                        return;
+                      }
+                      send(
+                        () => serviceLocator<ClosePlannerOrder>()(
+                          ClosePlannerOrderParams(
+                            orderId: orderId,
+                            reason: reason,
+                            version: detail.version,
+                          ),
+                        ),
+                        onSuccess: (_) =>
+                            done(LocaleKeys.plannerBackendOrderClosed.tr()),
+                      );
+                  }
+                }
+
+                return AppScaffold(
+                  backRow: backRow,
+                  body: PlannerDecisionBody(
+                    title: detail.title ?? TechBackendTexts.trade(detail.trade),
+                    note: detail.note ??
+                        detail.description ??
+                        LocaleKeys.plannerBackendDecisionLine.tr(),
+                    facts: facts,
+                    options: options,
+                    onOptionChanged: cubit.selectOption,
+                    details: details,
+                  ),
+                  pinned: AppPinnedActions(
+                    explanation: LocaleKeys.plannerDecisionHint.tr(),
+                    primary: AppPrimaryButton(
+                      label: LocaleKeys.plannerDecisionExecute.tr(),
+                      icon: AppIcons.check,
+                      isLoading: isBusy,
+                      onPressed: execute,
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
@@ -2323,87 +2564,945 @@ class StaffPlannerTaskScreen extends StatelessWidget {
 
   final String taskId;
 
+  static Future<PlannerAssignableTechnicianEntity?> _chooseTechnician(
+    BuildContext context,
+    List<PlannerAssignableTechnicianEntity> technicians,
+  ) =>
+      showAppFloatingSheet<PlannerAssignableTechnicianEntity>(
+        context,
+        builder: (sheetContext) => PlannerTechnicianSheetWidget(
+          options: [
+            for (final technician in technicians)
+              PlannerTechnicianSheetOption(
+                letter: firstLetter(technician.name),
+                name: technician.name,
+                line: LocaleKeys.plannerBackendTechnicianOption.tr(namedArgs: {
+                  'trade': TechBackendTexts.trade(technician.trade),
+                  'count': ltrIsolate('${technician.openTasks}'),
+                  'shift': technician.isOnShift
+                      ? LocaleKeys.plannerBackendOnShift.tr()
+                      : LocaleKeys.plannerBackendOffShift.tr(),
+                }),
+              ),
+          ],
+          onSelected: (index) =>
+              Navigator.pop(sheetContext, technicians[index]),
+        ),
+      );
+
+  static Future<PlannerAppointment?> _chooseAppointment(
+    BuildContext context,
+    PlannerTaskDetailEntity detail,
+  ) {
+    final languageCode = context.locale.languageCode;
+    return showAppFloatingSheet<PlannerAppointment>(
+      context,
+      builder: (sheetContext) => BlocProvider(
+        create: (_) => PlannerScheduleCubit(
+          initialDate: detail.preferredDate,
+          initialWindow: detail.preferredWindow,
+        ),
+        child: BlocBuilder<PlannerScheduleCubit, PlannerScheduleState>(
+          builder: (cubitContext, schedule) {
+            final cubit = cubitContext.read<PlannerScheduleCubit>();
+            return PlannerScheduleSheetWidget(
+              dayLabels: [
+                for (final day in cubit.days) dayAndDateOf(day, languageCode),
+              ],
+              windowLabels: [
+                for (final window in PlannerScheduleCubit.windows)
+                  TechBackendTexts.windowLabel(window),
+              ],
+              dayIndex: schedule.dayIndex,
+              windowIndex: schedule.windowIndex,
+              onDayChanged: cubit.selectDay,
+              onWindowChanged: cubit.selectWindow,
+              onSavePressed: () =>
+                  Navigator.pop(sheetContext, cubit.appointment),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final backRow = AppBackRow(title: LocaleKeys.plannerTaskTitle.tr());
+    final languageCode = context.locale.languageCode;
     return AppLoadView<PlannerTaskDetailEntity>(
       load: () => serviceLocator<GetPlannerTaskDetail>()(taskId),
       backRow: backRow,
-      builder: (context, detail, reload) {
-        final trade = TechBackendTexts.trade(detail.trade);
-        final place = detail.place ?? detail.unitName ?? '';
-        final techName = detail.technicianName ??
-            (detail.technicianProfileId != null
-                ? LocaleKeys.plannerBackendTechnicianNumber
-                    .tr(namedArgs: {'id': '${detail.technicianProfileId}'})
-                : LocaleKeys.plannerBackendNoTechnicianAssigned.tr());
-        final workingSince = detail.startedAt != null
-            ? LocaleKeys.plannerTaskWorkingSince.tr(
-                namedArgs: {
-                  'time': formatClock(clockOf(detail.startedAt!)),
-                },
+      builder: (context, detail, reload) => AppBackendAction(
+        builder: (context, isBusy, send) {
+          final trade = TechBackendTexts.trade(detail.trade);
+          final place = detail.place ?? detail.unitName ?? '';
+          final status =
+              TechBackendTexts.status(WorkOrderStatus.fromCode(detail.status));
+          final techName = detail.technicianName ??
+              (detail.technicianProfileId != null
+                  ? LocaleKeys.plannerBackendTechnicianNumber
+                      .tr(namedArgs: {'id': '${detail.technicianProfileId}'})
+                  : LocaleKeys.plannerBackendNoTechnicianAssigned.tr());
+          final workingSince = detail.startedAt != null
+              ? LocaleKeys.plannerTaskWorkingSince.tr(
+                  namedArgs: {'time': formatClock(clockOf(detail.startedAt!))},
+                )
+              : status;
+          final appointment = detail.preferredDate == null
+              ? null
+              : LocaleKeys.plannerBackendAppointmentValue.tr(namedArgs: {
+                  'date': dayAndDateOf(detail.preferredDate!, languageCode),
+                  'window': detail.preferredWindow == null
+                      ? ''
+                      : TechBackendTexts.windowLabel(detail.preferredWindow!),
+                });
+          final facts = <AppInfoLineData>[
+            AppInfoLineData(
+              icon: AppIcons.circleDot,
+              label: LocaleKeys.plannerBackendStatus.tr(),
+              value: status,
+            ),
+            if (place.isNotEmpty)
+              AppInfoLineData(
+                icon: AppIcons.mapPin,
+                label: LocaleKeys.plannerTaskPlace.tr(),
+                value: place,
+              ),
+            AppInfoLineData(
+              icon: AppIcons.wrench,
+              label: LocaleKeys.plannerTaskTrade.tr(),
+              value: trade,
+            ),
+            if (appointment != null)
+              AppInfoLineData(
+                icon: AppIcons.calendar,
+                label: LocaleKeys.plannerBackendVisitWindow.tr(),
+                value: appointment,
               )
-            : detail.status;
-        final facts = <AppInfoLineData>[
-          if (place.isNotEmpty)
-            AppInfoLineData(
-              icon: AppIcons.mapPin,
-              label: LocaleKeys.plannerTaskPlace.tr(),
-              value: place,
-            ),
-          AppInfoLineData(
-            icon: AppIcons.wrench,
-            label: LocaleKeys.plannerTaskTrade.tr(),
-            value: trade,
-          ),
-          if (detail.visitWindow != null)
-            AppInfoLineData(
-              icon: AppIcons.calendar,
-              label: LocaleKeys.plannerBackendVisitWindow.tr(),
-              value: detail.visitWindow!,
-            ),
-          if (detail.createdAt != null)
-            AppInfoLineData(
-              icon: AppIcons.clock,
-              label: LocaleKeys.plannerTaskCreated.tr(),
-              value: formatClock(clockOf(detail.createdAt!)),
-            ),
-        ];
-        final needsDecision = detail.status == 'not_solved' ||
-            detail.status == 'contractor' ||
-            detail.status == 'with_contractor';
-        return AppScaffold(
-          backRow: backRow,
-          body: PlannerTaskBody(
-            workingSince: workingSince,
-            title: detail.title ?? trade,
-            description: detail.description ?? detail.note ?? '',
-            facts: facts,
-            technicianLetter: firstLetter(techName),
-            technicianName: techName,
-            technicianLine: [
-              TechBackendTexts.trade(detail.technicianTrade ?? detail.trade),
-              if (detail.technicianPhone != null)
-                ltrIsolate(detail.technicianPhone!),
-            ].join(' · '),
-            onCallPressed: detail.technicianPhone == null
-                ? null
-                : () => context.showAppMessage(detail.technicianPhone!),
-          ),
-          pinned: needsDecision
-              ? AppPinnedActions(
-                  primary: AppPrimaryButton(
-                    label: LocaleKeys.plannerBackendDecisionTitle.tr(),
-                    icon: AppIcons.check,
-                    onPressed: () async {
-                      await context.push(PlannerRoutes.decision(detail.id));
+            else if (detail.visitWindow != null)
+              AppInfoLineData(
+                icon: AppIcons.calendar,
+                label: LocaleKeys.plannerBackendVisitWindow.tr(),
+                value: TechBackendTexts.windowLabel(detail.visitWindow!),
+              ),
+            if (detail.createdAt != null)
+              AppInfoLineData(
+                icon: AppIcons.clock,
+                label: LocaleKeys.plannerTaskCreated.tr(),
+                value: formatClock(clockOf(detail.createdAt!)),
+              ),
+          ];
+          final needsDecision = detail.status == 'not_solved' ||
+              detail.status == 'contractor' ||
+              detail.status == 'with_contractor';
+
+          Future<void> openDecision() async {
+            await context.push(PlannerRoutes.decision(detail.id));
+            await reload();
+          }
+
+          void assignTechnician() => send(
+                () => StaffCompound.run((compoundId) =>
+                    serviceLocator<GetAssignableTechnicians>()(compoundId)),
+                onSuccess: (technicians) async {
+                  final chosen = await _chooseTechnician(context, technicians);
+                  if (chosen == null || !context.mounted) return;
+                  await send(
+                    () => serviceLocator<AssignPlannerTechnician>()(
+                      AssignPlannerTechnicianParams(
+                        orderId: detail.id,
+                        technicianProfileId: chosen.profileId,
+                        version: detail.version,
+                      ),
+                    ),
+                    onSuccess: (_) {
+                      context.showAppMessage(
+                          LocaleKeys.plannerBackendTechnicianAssigned.tr());
                       reload();
                     },
+                  );
+                },
+              );
+
+          Future<void> changeAppointment() async {
+            final chosen = await _chooseAppointment(context, detail);
+            if (chosen == null || !context.mounted) return;
+            await send(
+              () => serviceLocator<SchedulePlannerTask>()(
+                SchedulePlannerTaskParams(
+                  orderId: detail.id,
+                  date: chosen.date,
+                  window: chosen.window,
+                  version: detail.version,
+                ),
+              ),
+              onSuccess: (_) {
+                context.showAppMessage(
+                    LocaleKeys.plannerBackendAppointmentSaved.tr());
+                reload();
+              },
+            );
+          }
+
+          final actions = <(String, IconData, VoidCallback)>[
+            if (needsDecision)
+              (
+                LocaleKeys.plannerBackendDecisionTitle.tr(),
+                AppIcons.check,
+                openDecision,
+              ),
+            if (detail.canAssign)
+              (
+                LocaleKeys.plannerBackendAssignTechnician.tr(),
+                AppIcons.userCheck,
+                assignTechnician,
+              ),
+            if (detail.canSchedule)
+              (
+                LocaleKeys.plannerBackendChangeAppointment.tr(),
+                AppIcons.calendar,
+                changeAppointment,
+              ),
+          ];
+
+          return AppScaffold(
+            backRow: backRow,
+            body: PlannerTaskBody(
+              workingSince: workingSince,
+              title: detail.title ?? trade,
+              description: detail.description ?? detail.note ?? '',
+              facts: facts,
+              technicianLetter: firstLetter(techName),
+              technicianName: techName,
+              technicianLine: [
+                TechBackendTexts.trade(detail.technicianTrade ?? detail.trade),
+                if (detail.technicianPhone != null)
+                  ltrIsolate(detail.technicianPhone!),
+              ].join(' · '),
+              onCallPressed: detail.technicianPhone == null
+                  ? null
+                  : () => callContact(context, detail.technicianPhone!),
+              photosLabel: detail.photoPaths.isEmpty
+                  ? null
+                  : TechBackendTexts.photosLabel(detail.photoPaths.length),
+              onPhotosPressed: () => openPhotoViewer(
+                context,
+                bucket: StorageFiles.maintenance,
+                paths: detail.photoPaths,
+              ),
+            ),
+            pinned: actions.isEmpty
+                ? null
+                : AppPinnedActions(
+                    primary: AppPrimaryButton(
+                      label: actions.first.$1,
+                      icon: actions.first.$2,
+                      isLoading: isBusy,
+                      onPressed: actions.first.$3,
+                    ),
+                    secondary: actions.length < 2
+                        ? null
+                        : AppSecondaryButton(
+                            label: actions[1].$1,
+                            icon: actions[1].$2,
+                            onPressed: isBusy ? null : actions[1].$3,
+                          ),
                   ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class PlannerDecisionBody extends StatelessWidget {
+  const PlannerDecisionBody({
+    super.key,
+    required this.title,
+    required this.note,
+    required this.facts,
+    required this.options,
+    this.onOptionChanged,
+    this.details,
+  });
+
+  final String title;
+  final String note;
+  final List<AppInfoLineData> facts;
+  final List<AppChoiceData> options;
+  final ValueChanged<int>? onOptionChanged;
+  final Widget? details;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppDetailCard(
+            chipIcon: AppIcons.circleX,
+            chipLabel: LocaleKeys.plannerHomeNotSolved.tr(),
+            title: title,
+            description: note,
+            facts: facts,
+          ),
+          Gap.h24,
+          Text(LocaleKeys.plannerDecisionYourDecision.tr(),
+              style: AppTextStyles.label.tint(context.palette.textSecondary)),
+          Gap.h8,
+          AppChoiceList(choices: options, onChanged: onOptionChanged),
+          if (details case final widget?) ...[Gap.h16, widget],
+        ],
+      ),
+    );
+  }
+}
+
+class PlannerDecisionDetailsWidget extends StatelessWidget {
+  const PlannerDecisionDetailsWidget({
+    super.key,
+    required this.noteLabel,
+    this.noteHint,
+    this.noteController,
+    this.dateLabel,
+    this.dateLabels = const [],
+    this.dateIndex = 0,
+    this.onDateChanged,
+  });
+
+  final String noteLabel;
+  final String? noteHint;
+  final TextEditingController? noteController;
+  final String? dateLabel;
+  final List<String> dateLabels;
+  final int dateIndex;
+  final ValueChanged<int>? onDateChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (dateLabel case final label? when dateLabels.isNotEmpty) ...[
+            Text(label, style: AppTextStyles.label.tint(palette.textSecondary)),
+            Gap.h8,
+            AppSelectableChipWrap(
+              labels: dateLabels,
+              initialIndex: dateIndex,
+              onSelected: onDateChanged,
+              isOnCard: true,
+            ),
+            Gap.h16,
+          ],
+          AppNoteField(
+            label: noteLabel,
+            hint: noteHint,
+            controller: noteController,
+            isOnCard: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PlannerDueBody extends StatelessWidget {
+  const PlannerDueBody(
+      {super.key,
+      required this.filters,
+      required this.tasks,
+      this.selectedIndex = 0,
+      this.onFilterSelected,
+      this.onTaskPressed});
+
+  final List<String> filters;
+  final List<(PlannerTaskEntity, String)> tasks;
+  final int selectedIndex;
+  final ValueChanged<int>? onFilterSelected;
+  final ValueChanged<PlannerTaskEntity>? onTaskPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSelectableFilterChipRow(
+            labels: filters,
+            initialIndex: selectedIndex,
+            onSelected: onFilterSelected),
+        Gap.h20,
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: AppSpacedColumn(
+            children: [
+              for (final (task, timeLeft) in tasks)
+                PlannerDueRowWidget(
+                  task: task,
+                  timeLeft: timeLeft,
+                  onPressed: onTaskPressed == null
+                      ? null
+                      : () => onTaskPressed!(task),
                 )
-              : null,
-        );
-      },
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class PlannerDueRowWidget extends StatelessWidget {
+  const PlannerDueRowWidget(
+      {super.key, required this.task, required this.timeLeft, this.onPressed});
+
+  final PlannerTaskEntity task;
+  final String timeLeft;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppListRowCard(
+      icon: task.icon,
+      title: task.title,
+      subtitle: task.line,
+      onTap: onPressed ?? () {},
+      trailing: SizedBox(
+        width: AppSizes.timeLeftColumn,
+        child: Text(
+          timeLeft,
+          textAlign: TextAlign.end,
+          style: AppTextStyles.labelStrong.tint(context.palette.text),
+        ),
+      ),
+    );
+  }
+}
+
+class PlannerHomeBody extends StatelessWidget {
+  const PlannerHomeBody({
+    super.key,
+    required this.staffName,
+    required this.roleLine,
+    required this.inProgressCount,
+    required this.waitingPartCount,
+    required this.decisionTitle,
+    required this.decisionLine,
+    this.onInProgressPressed,
+    this.onDecidePressed,
+    this.onNewTaskPressed,
+    this.onWaitingPartPressed,
+    this.onNotificationsPressed,
+    this.hasUnreadNotifications = false,
+  });
+
+  final String staffName;
+  final String roleLine;
+  final int inProgressCount;
+  final int waitingPartCount;
+  final String decisionTitle;
+  final String decisionLine;
+  final VoidCallback? onInProgressPressed;
+  final VoidCallback? onDecidePressed;
+  final VoidCallback? onNewTaskPressed;
+  final VoidCallback? onWaitingPartPressed;
+  final VoidCallback? onNotificationsPressed;
+  final bool hasUnreadNotifications;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppTopSheet(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppHomeHeader(
+                letter: firstLetter(staffName),
+                greeting: LocaleKeys.commonGoodMorning
+                    .tr(namedArgs: {'name': staffName.split(' ').first}),
+                line: roleLine,
+                onNotificationsPressed: onNotificationsPressed,
+                hasUnreadNotifications: hasUnreadNotifications,
+              ),
+              Gap.h24,
+              AppLimeTilePair(
+                startTile: AppLimeTile(
+                  number: ltrIsolate('$inProgressCount'),
+                  label: LocaleKeys.plannerHomeInProgress.tr(),
+                  onTap: onInProgressPressed,
+                ),
+                endTile: AppLimeTile(
+                    number: ltrIsolate('$waitingPartCount'),
+                    label: LocaleKeys.plannerHomeWaitingPart.tr(),
+                    onTap: onWaitingPartPressed),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSectionHeader(
+                  title: LocaleKeys.securityHomeNeedsDecision.tr()),
+              AppActionCard(
+                chipIcon: AppIcons.circleX,
+                chipLabel: LocaleKeys.plannerHomeNotSolved.tr(),
+                title: decisionTitle,
+                line: decisionLine,
+                buttonLabel: LocaleKeys.plannerHomeDecide.tr(),
+                onPressed: onDecidePressed,
+              ),
+              Gap.h12,
+              AppSecondaryButton(
+                label: LocaleKeys.plannerHomeNewTask.tr(),
+                icon: AppIcons.plus,
+                onPressed: onNewTaskPressed,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class PlannerMoreBody extends StatelessWidget {
+  const PlannerMoreBody(
+      {super.key,
+      this.onDueTimesPressed,
+      this.onRecurringPressed,
+      this.onSignOutPressed});
+
+  final VoidCallback? onDueTimesPressed;
+  final VoidCallback? onRecurringPressed;
+  final VoidCallback? onSignOutPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(title: LocaleKeys.commonMore.tr()),
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSpacedColumn(
+                children: [
+                  AppListRowCard(
+                      icon: AppIcons.clockAlert,
+                      title: LocaleKeys.plannerDueTitle.tr(),
+                      onTap: onDueTimesPressed),
+                  AppListRowCard(
+                    icon: AppIcons.calendarClock,
+                    title: LocaleKeys.plannerRecurringTitle.tr(),
+                    onTap: onRecurringPressed,
+                  ),
+                ],
+              ),
+              Gap.h24,
+              AppSecondaryButton(
+                label: LocaleKeys.commonSignOut.tr(),
+                icon: AppIcons.logOut,
+                onPressed: onSignOutPressed,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class PlannerNewTaskBody extends StatelessWidget {
+  const PlannerNewTaskBody({
+    super.key,
+    required this.trades,
+    required this.initialTradeIndex,
+    required this.initialPlace,
+    this.onTradeChanged,
+    this.onUrgentChanged,
+    this.placeController,
+    this.onPlacePressed,
+    this.descriptionController,
+  });
+
+  final List<String> trades;
+  final int initialTradeIndex;
+  final String initialPlace;
+  final ValueChanged<int>? onTradeChanged;
+  final ValueChanged<bool>? onUrgentChanged;
+  final TextEditingController? placeController;
+  final VoidCallback? onPlacePressed;
+  final TextEditingController? descriptionController;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(LocaleKeys.plannerNewTaskTrade.tr(),
+                    style: AppTextStyles.label.tint(palette.textSecondary)),
+                Gap.h8,
+                AppSelectableChipWrap(
+                    labels: trades,
+                    initialIndex: initialTradeIndex,
+                    onSelected: onTradeChanged,
+                    isOnCard: true),
+                Gap.h16,
+                AppTextField(
+                  label: LocaleKeys.plannerNewTaskPlace.tr(),
+                  icon: AppIcons.mapPin,
+                  controller: placeController,
+                  initialValue: placeController == null ? initialPlace : null,
+                  helper: LocaleKeys.plannerNewTaskPlaceHelper.tr(),
+                  isReadOnly: onPlacePressed != null,
+                  onTap: onPlacePressed,
+                ),
+              ],
+            ),
+          ),
+          Gap.h12,
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppNoteField(
+                  label: LocaleKeys.plannerNewTaskDescription.tr(),
+                  hint: LocaleKeys.plannerNewTaskDescriptionHint.tr(),
+                  controller: descriptionController,
+                  isOnCard: true,
+                ),
+                Gap.h8,
+                AppSelectableToggleRow(
+                  title: LocaleKeys.plannerNewTaskUrgent.tr(),
+                  line: LocaleKeys.plannerNewTaskUrgentLine.tr(),
+                  onChanged: onUrgentChanged,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PlannerRecurringBody extends StatelessWidget {
+  const PlannerRecurringBody(
+      {super.key, required this.items, this.onItemPressed});
+
+  final List<PlannerTaskEntity> items;
+  final ValueChanged<PlannerTaskEntity>? onItemPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: AppSpacedColumn(
+        children: [
+          for (final item in items)
+            AppListRowCard(
+              icon: item.icon,
+              title: item.title,
+              subtitle: item.line,
+              onTap: onItemPressed == null ? () {} : () => onItemPressed!(item),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class PlannerScheduleSheetWidget extends StatelessWidget {
+  const PlannerScheduleSheetWidget({
+    super.key,
+    required this.dayLabels,
+    required this.windowLabels,
+    required this.dayIndex,
+    required this.windowIndex,
+    this.onDayChanged,
+    this.onWindowChanged,
+    this.onSavePressed,
+  });
+
+  final List<String> dayLabels;
+  final List<String> windowLabels;
+  final int dayIndex;
+  final int windowIndex;
+  final ValueChanged<int>? onDayChanged;
+  final ValueChanged<int>? onWindowChanged;
+  final VoidCallback? onSavePressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(LocaleKeys.plannerBackendAppointmentTitle.tr(),
+            style: AppTextStyles.section.tint(palette.text)),
+        Gap.h16,
+        Text(LocaleKeys.plannerBackendChooseDay.tr(),
+            style: AppTextStyles.label.tint(palette.textSecondary)),
+        Gap.h8,
+        AppSelectableChipWrap(
+          labels: dayLabels,
+          initialIndex: dayIndex,
+          onSelected: onDayChanged,
+          isOnCard: true,
+        ),
+        Gap.h16,
+        Text(LocaleKeys.plannerBackendChooseWindow.tr(),
+            style: AppTextStyles.label.tint(palette.textSecondary)),
+        Gap.h8,
+        AppSelectableChipWrap(
+          labels: windowLabels,
+          initialIndex: windowIndex,
+          onSelected: onWindowChanged,
+          isOnCard: true,
+        ),
+        Gap.h24,
+        AppPrimaryButton(
+          label: LocaleKeys.plannerBackendSaveAppointment.tr(),
+          icon: AppIcons.calendar,
+          onPressed: onSavePressed,
+        ),
+      ],
+    );
+  }
+}
+
+class PlannerTaskBody extends StatelessWidget {
+  const PlannerTaskBody({
+    super.key,
+    required this.workingSince,
+    required this.title,
+    required this.description,
+    required this.facts,
+    required this.technicianLetter,
+    required this.technicianName,
+    required this.technicianLine,
+    this.onCallPressed,
+    this.photosLabel,
+    this.onPhotosPressed,
+  });
+
+  final String workingSince;
+  final String title;
+  final String description;
+  final List<AppInfoLineData> facts;
+  final String technicianLetter;
+  final String technicianName;
+  final String technicianLine;
+  final VoidCallback? onCallPressed;
+  final String? photosLabel;
+  final VoidCallback? onPhotosPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpace.screenHorizontal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppDetailCard(
+            chipIcon: AppIcons.timer,
+            chipLabel: workingSince,
+            title: title,
+            description: description,
+            facts: facts,
+          ),
+          Gap.h12,
+          AppListRowCard(
+            letter: technicianLetter,
+            title: technicianName,
+            subtitle: technicianLine,
+            trailing: AppSmallPillButton(
+              label: LocaleKeys.commonCall.tr(),
+              icon: AppIcons.phone,
+              onPressed: onCallPressed ?? () {},
+            ),
+          ),
+          if (photosLabel case final label?) ...[
+            Gap.h8,
+            AppListRowCard(
+              icon: AppIcons.images,
+              title: label,
+              subtitle: LocaleKeys.techTaskTapToView.tr(),
+              onTap: onPhotosPressed,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class PlannerTechnicianSheetOption {
+  const PlannerTechnicianSheetOption({
+    required this.letter,
+    required this.name,
+    required this.line,
+  });
+
+  final String letter;
+  final String name;
+  final String line;
+}
+
+class PlannerTechnicianSheetWidget extends StatelessWidget {
+  const PlannerTechnicianSheetWidget({
+    super.key,
+    required this.options,
+    this.onSelected,
+  });
+
+  final List<PlannerTechnicianSheetOption> options;
+  final ValueChanged<int>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(LocaleKeys.plannerBackendChooseTechnician.tr(),
+            style: AppTextStyles.section.tint(palette.text)),
+        Gap.h4,
+        Text(
+          options.isEmpty
+              ? LocaleKeys.plannerBackendTechniciansEmpty.tr()
+              : LocaleKeys.plannerBackendChooseTechnicianLine.tr(),
+          style: AppTextStyles.secondary.tint(palette.textSecondary),
+        ),
+        Gap.h16,
+        Flexible(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < options.length; i++)
+                  AppSheetListRow(
+                    letter: options[i].letter,
+                    title: options[i].name,
+                    subtitle: options[i].line,
+                    onTap: onSelected == null ? null : () => onSelected!(i),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class PlannerTasksBody extends StatelessWidget {
+  const PlannerTasksBody(
+      {super.key,
+      required this.filters,
+      this.onFilterChanged,
+      this.selectedIndex = 0,
+      required this.tasks,
+      this.onTaskPressed});
+
+  final List<String> filters;
+  final ValueChanged<int>? onFilterChanged;
+  final int selectedIndex;
+  final List<PlannerTaskEntity> tasks;
+  final ValueChanged<PlannerTaskEntity>? onTaskPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(
+            title: LocaleKeys.plannerTasksTitle.tr(),
+            subtitle: LocaleKeys.plannerTasksSubtitle.tr()),
+        AppSelectableFilterChipRow(
+            labels: filters,
+            initialIndex: selectedIndex,
+            onSelected: onFilterChanged),
+        Gap.h20,
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: AppSpacedColumn(
+            children: [
+              for (final task in tasks)
+                AppListRowCard(
+                  icon: task.icon,
+                  title: task.title,
+                  subtitle: task.line,
+                  onTap:
+                      onTaskPressed == null ? null : () => onTaskPressed!(task),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class PlannerTechniciansBody extends StatelessWidget {
+  const PlannerTechniciansBody(
+      {super.key,
+      required this.filters,
+      this.onFilterChanged,
+      required this.technicians});
+
+  final List<String> filters;
+  final ValueChanged<int>? onFilterChanged;
+  final List<PlannerTechnicianEntity> technicians;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPageHeader(
+          title: LocaleKeys.plannerTechniciansTitle.tr(),
+          subtitle: LocaleKeys.plannerTechniciansSubtitle.tr(),
+        ),
+        AppSelectableFilterChipRow(
+            labels: filters, onSelected: onFilterChanged),
+        Gap.h20,
+        Padding(
+          padding: AppSpace.screenHorizontal,
+          child: AppSpacedColumn(
+            children: [
+              for (final technician in technicians)
+                AppListRowCard(
+                  letter: technician.letter,
+                  title: technician.name,
+                  subtitle: technician.line,
+                  trailing: AppStatusChip(
+                      icon: technician.statusIcon,
+                      label: technician.statusLabel),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

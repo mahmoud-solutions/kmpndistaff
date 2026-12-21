@@ -13,8 +13,39 @@ import 'package:kmpndi_staff/core/widgets/app_page_header.dart';
 import 'package:kmpndi_staff/core/widgets/app_scaffold.dart';
 import 'package:kmpndi_staff/core/widgets/app_secondary_button.dart';
 import 'package:kmpndi_staff/core/widgets/app_spaced_column.dart';
-import 'package:kmpndi_staff/core/widgets/app_surface_scope.dart';
 import 'package:kmpndi_staff/features/auth/presentation/navigation/staff_entry_navigation.dart';
+
+class StaffMoreScreen extends StatelessWidget {
+  const StaffMoreScreen({super.key, required this.role});
+
+  final StaffRole role;
+
+  Future<void> _signOut(BuildContext context) async {
+    final isConfirmed = await showAppConfirmSheet(
+      context,
+      icon: AppIcons.logOut,
+      title: LocaleKeys.commonSignOutTitle.tr(),
+      message: LocaleKeys.commonSignOutLine.tr(),
+      confirmLabel: LocaleKeys.commonSignOut.tr(),
+      confirmIcon: AppIcons.logOut,
+    );
+    if (isConfirmed && context.mounted) {
+      await StaffEntryNavigation.signOutAndLeave(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      hasTabBar: true,
+      body: StaffMoreBody(
+        onBreakPressed: () => context.push(AppRoutes.breakFor(role)),
+        onEndShiftPressed: () => context.push(AppRoutes.shiftEndFor(role)),
+        onSignOutPressed: () => _signOut(context),
+      ),
+    );
+  }
+}
 
 class StaffMoreBody extends StatelessWidget {
   const StaffMoreBody(
@@ -64,39 +95,6 @@ class StaffMoreBody extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class StaffMoreScreen extends StatelessWidget {
-  const StaffMoreScreen({super.key, required this.role});
-
-  final StaffRole role;
-
-  Future<void> _signOut(BuildContext context) async {
-    final isConfirmed = await showAppConfirmSheet(
-      context,
-      icon: AppIcons.logOut,
-      title: LocaleKeys.commonSignOutTitle.tr(),
-      message: LocaleKeys.commonSignOutLine.tr(),
-      confirmLabel: LocaleKeys.commonSignOut.tr(),
-      confirmIcon: AppIcons.logOut,
-    );
-    if (isConfirmed && context.mounted) {
-      await StaffEntryNavigation.signOutAndLeave(context);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      surface: AppSurface.dark,
-      hasTabBar: true,
-      body: StaffMoreBody(
-        onBreakPressed: () => context.push(AppRoutes.breakFor(role)),
-        onEndShiftPressed: () => context.push(AppRoutes.shiftEndFor(role)),
-        onSignOutPressed: () => _signOut(context),
-      ),
     );
   }
 }

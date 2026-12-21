@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/call_contact.dart';
 import '../../../../core/helpers/helper_functions.dart';
+import '../../../../core/helpers/pick_photo.dart'; //
 import '../../../../core/localization/locale_keys.dart';
 import '../../../../core/location/location_choice.dart';
 import '../../../../core/presentation/selection_cubit.dart';
@@ -33,8 +34,10 @@ import '../../domain/usecases/get_desk_unit_household.dart';
 import '../../domain/usecases/get_parcels.dart';
 import '../../domain/usecases/get_stored_found_items.dart';
 import '../../domain/usecases/log_parcel_call_attempt.dart';
-import '../../domain/usecases/register_found_item.dart';
-import '../cubit/desk_found_item_cubit.dart';
+import '../../domain/usecases/post_found_item_use_case.dart'; //
+import '../manger/cubits/desk_found_item_cubit/desk_found_item_cubit.dart'; //
+import '../manger/cubits/desk_found_item_cubit/desk_found_item_state.dart'; //
+import '../../helpers/desk_lost_helpers.dart'; //
 import '../desk_routes.dart';
 import '../helpers/desk_found_item_texts.dart';
 import '../widgets/desk_found_item/desk_found_item_body.dart';
@@ -130,7 +133,10 @@ class StaffDeskHomeScreen extends StatelessWidget {
             onStoredItemsPressed: () => context.go(DeskRoutes.lost),
             onViewParcelPressed: () => context.go(DeskRoutes.parcels),
             onReceiveParcelPressed: () => context.push(DeskRoutes.newParcel),
-            onFoundSomethingPressed: () => context.push(DeskRoutes.foundItem),
+            onFoundSomethingPressed: () async { //
+              await context.push(DeskRoutes.foundItem); //
+              await reload(); //
+            }, //
           ),
         );
       },
@@ -350,62 +356,44 @@ class StaffDeskLostScreen extends StatelessWidget {
       load: () => StaffCompound.run(
           (compoundId) => serviceLocator<GetStoredFoundItems>()(compoundId)),
       hasTabBar: true,
-      builder: (context, items, reload) {
+      builder: (context, rows, reload) {
+        final items = getUniqueFoundItems(rows); //
         final matchedItems = items.where((item) => item.hasMatch).toList();
+        Future<void> openItem(DeskFoundItemRowEntity item) async { //
+          await context.push(DeskRoutes.lostItem(item.id), extra: item); //
+          await reload(); //
+        } //
         return AppScaffold(
           hasTabBar: true,
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               DeskLostBody(
-            requestTitle: LocaleKeys.deskBackendMatchesTitle
-                .tr(namedArgs: {'count': '${matchedItems.length}'}),
-            requestLine: LocaleKeys.deskBackendMatchesLine.tr(),
-            onMatchPressed: () {
-              final firstMatched = matchedItems.firstOrNull;
-              if (firstMatched != null) {
-                context.push(
-                  DeskRoutes.match(
-                      firstMatched.lostReportId ?? firstMatched.id),
-                  extra: firstMatched,
-                );
-              } else {
-                context.push(DeskRoutes.verifyIdentity);
-              }
-            },
-            onItemPressed: (entity) {
-              final item = items.firstWhere((row) => row.id == entity.id);
-              if (item.hasMatch) {
-                context.push(
-                  DeskRoutes.match(item.lostReportId ?? item.id),
-                  extra: item,
-                );
-              }
-            },
-            filters: [LocaleKeys.deskLostFilterStored.tr()],
-            items: [
-              for (final item in items)
-                DeskLostItemEntity(
-                  id: item.id,
-                  icon: AppIcons.archive,
-                  title: DeskFoundItemTexts.kind(item.what),
-                  line: [
-                    item.description,
-                    item.foundAtPlace,
-                    item.storagePlace,
-                  ]
-                      .whereType<String>()
-                      .where((part) => part.isNotEmpty)
-                      .join(' · '),
-                  foundWhen: item.hasMatch
-                      ? (item.reporterName == null
-                          ? LocaleKeys.deskBackendHasMatch.tr()
-                          : LocaleKeys.deskBackendMatchOf.tr(
-                              namedArgs: {'name': item.reporterName!}))
-                      : '',
-                ),
-            ],
-          ),
+                requestTitle: LocaleKeys.deskBackendMatchesTitle //
+                    .tr(namedArgs: {'count': '${matchedItems.length}'}), //
+                requestLine: LocaleKeys.deskBackendMatchesLine.tr(), //
+                onMatchPressed: matchedItems.isEmpty //
+                    ? null //
+                    : () => openItem(matchedItems.first), //
+                onItemPressed: (entity) => //
+                    openItem(items.firstWhere((row) => row.id == entity.id)), //
+                filters: [LocaleKeys.deskLostFilterStored.tr()], //
+                items: [ //
+                  for (final item in items) //
+                    DeskLostItemEntity( //
+                      id: item.id, //
+                      icon: AppIcons.archive, //
+                      title: DeskFoundItemTexts.kind(item.what), //
+                      line: getFoundItemLine(item), //
+                      foundWhen: item.hasMatch //
+                          ? (item.reporterName == null //
+                              ? LocaleKeys.deskBackendHasMatch.tr() //
+                              : LocaleKeys.deskBackendMatchOf.tr( //
+                                  namedArgs: {'name': item.reporterName!})) //
+                          : '', //
+                    ), //
+                ], //
+              ), //
               if (items.isEmpty)
                 AppStatusBody.message(
                   icon: AppIcons.archive,
@@ -425,73 +413,41 @@ class StaffDeskFoundItemScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final storagePlaces = [
-      LocaleKeys.deskFoundItemDrawer1.tr(),
-      LocaleKeys.deskFoundItemDrawer2.tr(),
-      LocaleKeys.deskFoundItemSafe.tr(),
-    ];
     return BlocProvider(
-      create: (_) => DeskFoundItemCubit(),
-      child: Builder(
-        builder: (context) {
+      create: (_) => //
+          DeskFoundItemCubit(serviceLocator<PostFoundItemUseCase>()), //
+      child: BlocConsumer<DeskFoundItemCubit, DeskFoundItemState>( //
+        listener: (context, state) { //
+          if (state is DeskFoundItemFailureState) { //
+            context.showAppMessage(state.message); //
+          } //
+          if (state is DeskFoundItemSuccessState) { //
+            context.showAppMessage(LocaleKeys.deskBackendItemSaved.tr()); //
+            context.pop(true); //
+          } //
+        }, //
+        builder: (context, state) { //
           final form = context.read<DeskFoundItemCubit>();
-          return AppBackendAction(
-            builder: (context, isBusy, send) => AppScaffold(
-              backRow:
-                  AppBackRow(title: LocaleKeys.deskHomeFoundSomething.tr()),
-              body: DeskFoundItemBody(
-                kinds: [
-                  for (final code in DeskFoundItemTexts.kindCodes)
-                    DeskFoundItemTexts.kind(code),
-                ],
-                initialKindIndex: form.state.kindIndex,
-                initialDescription: '',
-                initialPlace: '',
-                storagePlaces: storagePlaces,
-                initialStorageIndex: form.state.storageIndex,
-                onKindChanged: form.selectKind,
-                onStorageChanged: form.selectStorage,
-                descriptionController: form.descriptionController,
-                placeController: form.placeController,
-                onPlacePressed: () =>
-                    chooseLocationInto(context, form.placeController),
-              ),
-              pinned: AppPinnedActions(
-                explanation: LocaleKeys.deskFoundItemHint.tr(),
-                primary: AppPrimaryButton(
-                  label: LocaleKeys.deskFoundItemSave.tr(),
-                  icon: AppIcons.archive,
-                  isLoading: isBusy,
-                  onPressed: () {
-                    if (form.placeController.text.trim().isEmpty) {
-                      context.showAppMessage(
-                          LocaleKeys.deskBackendPlaceRequired.tr());
-                      return;
-                    }
-                    send(
-                      () => StaffCompound.run(
-                        (compoundId) => serviceLocator<RegisterFoundItem>()(
-                          RegisterFoundItemParams(
-                            compoundId: compoundId,
-                            what: DeskFoundItemTexts
-                                .kindCodes[form.state.kindIndex],
-                            description: form.descriptionController.text,
-                            foundAtPlace: form.placeController.text,
-                            storagePlace: storagePlaces[form.state.storageIndex],
-                          ),
-                        ),
-                      ),
-                      onSuccess: (_) {
-                        context.showAppMessage(
-                            LocaleKeys.deskBackendItemSaved.tr());
-                        context.pop();
-                      },
-                    );
-                  },
-                ),
-              ),
-            ),
-          );
+          return AppScaffold( //
+            backRow: AppBackRow(title: LocaleKeys.deskHomeFoundSomething.tr()), //
+            body: DeskFoundItemBody( //
+              onAddPhotoPressed: () async { //
+                final photoBytes = await attachPhoto(context); //
+                if (photoBytes != null) form.putPhoto(photoBytes); //
+              }, //
+              onPlacePressed: () => //
+                  chooseLocationInto(context, form.placeController), //
+            ), //
+            pinned: AppPinnedActions( //
+              explanation: LocaleKeys.deskFoundItemHint.tr(), //
+              primary: AppPrimaryButton( //
+                label: LocaleKeys.deskFoundItemSave.tr(), //
+                icon: AppIcons.archive, //
+                isLoading: state is DeskFoundItemLoadingState, //
+                onPressed: form.postFoundItem, //
+              ), //
+            ), //
+          ); //
         },
       ),
     );

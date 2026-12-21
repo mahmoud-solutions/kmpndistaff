@@ -2041,6 +2041,26 @@
       "filterStored": "Stored",
       "filterHandedOver": "Handed over"
     },
+    "lostItem": {
+      "handToResident": "Hand to a resident",
+      "handoverHint": "Choose the resident who reported losing it",
+      "viewPhoto": "View photo",
+      "maybeMatches": "May match a report",
+      "handoverTitle": "Hand over {item}",
+      "handedOver": "Handed over to {name}",
+      "reportsFailed": "Couldn't load the reports",
+      "noReports": "No open reports",
+      "noReportsLine": "No resident has reported a lost item right now",
+      "filterLikely": "Likely match ({count})",
+      "filterAll": "All ({count})",
+      "noLikelyReports": "No matching reports",
+      "noLikelyReportsLine": "Show all reports to pick the resident",
+      "likelyMatch": "Likely match: {item}",
+      "callResident": "Call the resident",
+      "confirmTitle": "Hand over {item} to {name}?",
+      "confirmLine": "The resident's report will be closed and the item marked handed over",
+      "confirmDone": "Handed over"
+    },
     "foundItem": {
       "whatIsIt": "What is it?",
       "bag": "Bag",
@@ -2059,7 +2079,13 @@
       "save": "Save to lost & found",
       "card": "Card",
       "jewellery": "Jewellery",
-      "childItem": "Child item"
+      "childItem": "Child item",
+      "moreKinds": "More",
+      "moreKindsTitle": "Choose the item type",
+      "storageRequired": "Write where the item will be kept",
+      "otherNeedsDescription": "Write a short description of the item",
+      "changePhoto": "Change photo",
+      "deletePhoto": "Delete photo"
     },
     "match": {
       "described": "What {name} described",
