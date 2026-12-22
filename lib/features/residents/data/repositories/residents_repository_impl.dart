@@ -1,5 +1,7 @@
 import '../../../../core/result/result.dart';
+import '../../domain/entities/resident_document_entity.dart'; //
 import '../../domain/entities/residents_backend_entities.dart';
+import '../../domain/entities/unit_suspension_entity.dart'; //
 import '../../domain/repositories/residents_repository.dart';
 import '../datasources/residents_remote_data_source.dart';
 
@@ -205,4 +207,13 @@ class ResidentsRepositoryImpl implements ResidentsRepository {
           String? reason}) =>
       runAndCatchFailure(() => _remote.decideHouseholdMember(
           invitationId: invitationId, approve: approve, reason: reason));
+
+  @override
+  ResultFuture<List<ResidentDocumentEntity>> getResidentDocuments( //
+          int profileId) => //
+      runAndCatchFailure(() => _remote.getResidentDocuments(profileId)); //
+
+  @override
+  ResultFuture<UnitSuspensionEntity?> getUnitActiveSuspension(int unitId) => //
+      runAndCatchFailure(() => _remote.getUnitActiveSuspension(unitId)); //
 }

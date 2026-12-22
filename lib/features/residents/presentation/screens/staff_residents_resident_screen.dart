@@ -15,6 +15,7 @@ import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/app_secondary_button.dart';
 import '../../domain/entities/residents_backend_entities.dart';
 import '../../domain/usecases/get_resident_profile.dart';
+import '../../helpers/residents_helpers.dart'; //
 import '../residents_routes.dart';
 import '../widgets/residents_shared/residents_profile_body_widget.dart';
 
@@ -32,14 +33,12 @@ class StaffResidentsResidentScreen extends StatelessWidget {
 
   List<AppInfoLineData> _factsOf(ResidentProfileEntity profile) {
     final phone = profile.phone;
-    final phoneMasked = profile.phoneMasked;
     final nationalId = profile.maskedNationalId;
     return [
       AppInfoLineData(
         icon: AppIcons.users,
         label: LocaleKeys.residentsResidentFamily.tr(),
-        value: LocaleKeys.residentsBackendProfileMembersCount.tr(
-            namedArgs: {'count': ltrIsolate('${profile.totalHouseholdCount}')}),
+        value: getMembersCountText(profile.totalHouseholdCount), //
       ),
       AppInfoLineData(
         icon: AppIcons.car,
@@ -53,18 +52,15 @@ class StaffResidentsResidentScreen extends StatelessWidget {
         value: LocaleKeys.residentsBackendProfileActivePassesCount
             .tr(namedArgs: {'count': ltrIsolate('${profile.activePasses}')}),
       ),
-      if (phone != null && phone.isNotEmpty)
-        AppInfoLineData(
-          icon: AppIcons.phone,
-          label: LocaleKeys.residentsRegistrationPhone.tr(),
-          value: formatPhone(phone),
-        )
-      else if (phoneMasked != null && phoneMasked.isNotEmpty)
-        AppInfoLineData(
-          icon: AppIcons.phone,
-          label: LocaleKeys.residentsRegistrationPhone.tr(),
-          value: ltrIsolate(phoneMasked),
-        ),
+      AppInfoLineData( //
+        icon: AppIcons.phone, //
+        label: LocaleKeys.residentsRegistrationPhone.tr(), //
+        value: phone == null || phone.isEmpty //
+            ? LocaleKeys.residentsBackendNoPhone.tr() //
+            : profile.isPhoneMasked //
+                ? ltrIsolate(phone) //
+                : formatPhone(phone), //
+      ), //
       if (nationalId != null && nationalId.isNotEmpty)
         AppInfoLineData(
           icon: AppIcons.idCard,

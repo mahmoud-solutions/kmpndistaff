@@ -2,7 +2,9 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/network/rpc_client.dart';
 import '../../../../core/utils/json_x.dart';
+import '../../domain/entities/resident_document_entity.dart'; //
 import '../../domain/entities/residents_backend_entities.dart';
+import '../../domain/entities/unit_suspension_entity.dart'; //
 import 'residents_remote_data_source.dart';
 
 /// Sections W2-02 to W2-07 and W4-07 of the API guide (resident services).
@@ -58,6 +60,9 @@ class ResidentsRemoteDataSourceImpl implements ResidentsRemoteDataSource {
       phone: json.readStringOrNull('phone'),
       developerMatch: json.readStringOrNull('developer_record'),
       otherProfilesCount: json.readIntOrNull('same_id_other_profiles') ?? 0,
+      idKind: json.readStringOrNull('id_kind'), //
+      frontPath: json.readStringOrNull('front_path'), //
+      backPath: json.readStringOrNull('back_path'), //
     );
   }
 
@@ -255,7 +260,7 @@ class ResidentsRemoteDataSourceImpl implements ResidentsRemoteDataSource {
       nameEn: json.readStringOrNull('name_en'),
       maskedNationalId: json.readStringOrNull('masked_national_id'),
       phone: json.readStringOrNull('phone'),
-      phoneMasked: json.readStringOrNull('phone_masked'),
+      isPhoneMasked: json.readBoolOrDefault('phone_masked'), //
       memberships: [
         for (final membership in json.readListOfMaps('memberships'))
           () {
@@ -533,4 +538,44 @@ class ResidentsRemoteDataSourceImpl implements ResidentsRemoteDataSource {
         'p_approve': approve,
         'p_reason': (reason?.trim().isEmpty ?? true) ? null : reason!.trim(),
       });
+
+  @override
+  Future<List<ResidentDocumentEntity>> getResidentDocuments( //
+      int profileId) async { //
+    final rows = await _rpc.callRpcFunctionReturningList( //
+      'resident_documents', //
+      {'p_profile_id': profileId}, //
+    ); //
+    return [ //
+      for (final row in rows) //
+        ResidentDocumentEntity( //
+          id: row.readIntOrNull('document_id') ?? 0, //
+          kind: row.readStringOrDefault('kind', 'other'), //
+          hasFile: row.readBoolOrDefault('has_file'), //
+          titleArabic: row.readStringOrNull('title_a'), //
+          titleEnglish: row.readStringOrNull('title_e'), //
+          unitName: row.readStringOrNull('unit_name'), //
+          docDate: row.readLocalDateTimeOrNull('doc_date'), //
+          expiryDate: row.readLocalDateTimeOrNull('expiry_date'), //
+          reviewStatus: row.readStringOrNull('review_status'), //
+          storagePath: row.readStringOrNull('storage_path'), //
+        ), //
+    ]; //
+  } //
+
+  @override
+  Future<UnitSuspensionEntity?> getUnitActiveSuspension(int unitId) async { //
+    final rows = await _rpc.callRpcFunctionReturningList( //
+      'unit_active_suspension', //
+      {'p_unit_id': unitId}, //
+    ); //
+    if (rows.isEmpty) return null; //
+    final row = rows.first; //
+    return UnitSuspensionEntity( //
+      id: row.readStringOrDefault('suspension_id'), //
+      kind: row.readStringOrDefault('kind'), //
+      startsOn: row.readLocalDateTimeOrNull('starts_on'), //
+      endsOn: row.readLocalDateTimeOrNull('ends_on'), //
+    ); //
+  } //
 }

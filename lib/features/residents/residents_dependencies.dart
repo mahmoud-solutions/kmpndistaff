@@ -3,6 +3,8 @@ import '../../core/network/rpc_client.dart';
 import 'data/datasources/residents_remote_data_source.dart';
 import 'data/datasources/residents_remote_data_source_impl.dart';
 import 'data/repositories/residents_repository_impl.dart';
+import 'domain/usecases/get_resident_documents_use_case.dart'; //
+import 'domain/usecases/get_unit_active_suspension_use_case.dart'; //
 import 'domain/repositories/residents_repository.dart';
 import 'domain/usecases/get_residents_inbox.dart';
 import 'domain/usecases/get_registration_review.dart';
@@ -101,5 +103,9 @@ void registerResidentsFeature() {
     ..registerLazySingleton(
         () => EndUnitLease(serviceLocator<ResidentsRepository>()))
     ..registerLazySingleton(
-        () => DecideHouseholdMember(serviceLocator<ResidentsRepository>()));
+        () => DecideHouseholdMember(serviceLocator<ResidentsRepository>()))
+    ..registerLazySingleton( //
+        () => GetResidentDocumentsUseCase(serviceLocator<ResidentsRepository>())) //
+    ..registerLazySingleton(() => //
+        GetUnitActiveSuspensionUseCase(serviceLocator<ResidentsRepository>())); //
 }

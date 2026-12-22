@@ -1,4 +1,6 @@
 import '../../domain/entities/residents_backend_entities.dart';
+import '../../domain/entities/resident_document_entity.dart'; //
+import '../../domain/entities/unit_suspension_entity.dart'; //
 
 /// Calls of the Residents feature to the backend. Errors are thrown and
 /// turned into a Failure by the repository.
@@ -102,4 +104,8 @@ abstract interface class ResidentsRemoteDataSource {
 
   Future<void> decideHouseholdMember(
       {required String invitationId, required bool approve, String? reason});
+
+  Future<List<ResidentDocumentEntity>> getResidentDocuments(int profileId); //
+
+  Future<UnitSuspensionEntity?> getUnitActiveSuspension(int unitId); //
 }

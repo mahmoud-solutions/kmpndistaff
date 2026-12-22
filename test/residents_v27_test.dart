@@ -69,15 +69,16 @@ void main() {
 
       expect(find.byType(ResidentsInboxScreen), findsOneWidget);
       expect(find.text('صباح الخير، سلمى'), findsOneWidget);
-      expect(find.text('تسجيلات للمراجعة'), findsOneWidget);
+      expect(find.text('طلبات للمراجعة'), findsOneWidget); //
       expect(find.text('شكاوى مفتوحة'), findsOneWidget);
-      expect(find.text('يحتاج إلى قرارك'), findsOneWidget);
-      expect(find.text('تسجيل يوسف نبيل'), findsOneWidget);
-      expect(find.text('إعلان مبوّب للموافقة'), findsOneWidget);
-      expect(find.text('بلاغ فقد بطاقة'), findsOneWidget);
-      expect(find.text('طلب إضافة مستأجر'), findsOneWidget);
+      expect(find.text('يحتاج إلى قرارك'), findsNothing); //
+      expect(find.text('طلبات التسجيل'), findsOneWidget); //
+      expect(find.text('طلبات المستأجرين'), findsOneWidget); //
+      expect(find.text('طلبات أفراد الأسرة'), findsOneWidget); //
+      expect(find.text('الإعلانات المبوبة'), findsOneWidget); //
 
-      await tester.tap(find.text('تسجيل يوسف نبيل'));
+      rootNavigatorKey.currentContext! //
+          .push(ResidentsRoutes.registration('youssef-nabil')); //
       await tester.pumpAndSettle();
 
       expect(find.byType(ResidentsRegistrationScreen), findsOneWidget);
@@ -125,7 +126,8 @@ void main() {
 
       expect(find.byType(ResidentsInboxScreen), findsOneWidget);
 
-      await tester.tap(find.text('تسجيل يوسف نبيل'));
+      rootNavigatorKey.currentContext! //
+          .push(ResidentsRoutes.registration('youssef-nabil')); //
       await tester.pumpAndSettle();
       await tester.tap(find.text('مراجعة البطاقة'));
       await tester.pumpAndSettle();

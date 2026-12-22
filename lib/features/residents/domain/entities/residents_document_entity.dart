@@ -6,10 +6,12 @@ class ResidentsDocumentEntity {
     required this.name,
     required this.status,
     required this.isAttached,
+    this.id = '', //
   });
 
   final IconData icon;
   final String name;
   final String status;
   final bool isAttached;
+  final String id; //
 }

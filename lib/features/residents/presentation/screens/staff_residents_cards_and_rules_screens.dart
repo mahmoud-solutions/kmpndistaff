@@ -30,6 +30,7 @@ import '../../domain/usecases/get_resident_profile.dart';
 import '../../domain/usecases/issue_resident_credential.dart';
 import '../../domain/usecases/preview_visitor_rules_impact.dart';
 import '../../domain/usecases/save_visitor_rules.dart';
+import '../../helpers/residents_helpers.dart'; //
 import '../residents_routes.dart';
 import '../widgets/residents_block_card/residents_block_card_body.dart';
 import '../widgets/residents_cards/residents_cards_body.dart';
@@ -40,13 +41,6 @@ class StaffResidentsCardsScreen extends StatelessWidget {
   const StaffResidentsCardsScreen({super.key});
 
   static const List<String> _filters = ['active', 'lost_reports', 'blocked'];
-
-  static IconData _iconOfKind(String kind) => switch (kind) {
-        'rfid_fob' => AppIcons.keyRound,
-        'printed_qr' => AppIcons.smartphone,
-        'plate' => AppIcons.car,
-        _ => AppIcons.creditCard,
-      };
 
   static ResultFuture<Map<String, List<ResidentCardRowEntity>>> _loadAll() =>
       StaffCompound.run((compoundId) async {
@@ -99,17 +93,14 @@ class StaffResidentsCardsScreen extends StatelessWidget {
                       for (final card in cards)
                         ResidentsCardEntity(
                           id: card.credentialId,
-                          icon: _iconOfKind(card.kind),
+                          icon: getCardIcon(card.kind), //
                           residentName: card.holderName,
-                          line: [card.unitName, card.serial]
-                              .whereType<String>()
-                              .where((part) => part.isNotEmpty)
-                              .join(' · '),
+                          line: getCardLine(card), //
                         ),
                     ],
                     onCardPressed: (card) async {
                       await context.push(
-                        ResidentsRoutes.blockCard(card.id),
+                        ResidentsRoutes.cardDetail(card.id), //
                         extra: cards
                             .firstWhere((row) => row.credentialId == card.id),
                       );
@@ -217,7 +208,7 @@ class _StaffResidentsBlockCardScreenState
               onSuccess: (_) {
                 context.showAppMessage(
                     LocaleKeys.residentsBackendCardBlocked.tr());
-                context.pop();
+                context.pop(true); //
               },
             ),
           ),

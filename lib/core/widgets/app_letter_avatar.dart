@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../extensions/context_extensions.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimensions.dart';
-import '../theme/app_text_styles.dart';
+import '../theme/app_icons.dart'; //
 
 class AppLetterAvatar extends StatelessWidget {
   const AppLetterAvatar(
@@ -17,9 +17,6 @@ class AppLetterAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final diameter = size ?? AppSizes.avatar;
-    final style = diameter >= AppSizes.avatarLarge
-        ? AppTextStyles.bigNumber
-        : AppTextStyles.rowTitle;
     return Container(
       width: diameter,
       height: diameter,
@@ -27,8 +24,9 @@ class AppLetterAvatar extends StatelessWidget {
       decoration: BoxDecoration(
           color: isOnCard ? palette.circle : palette.circleOnPage,
           shape: BoxShape.circle),
-      child: Text(letter,
-          style: style.tint(palette.isDark ? AppColors.lime : AppColors.ink)),
+      child: Icon(AppIcons.user, //
+          size: diameter * 0.45, //
+          color: palette.isDark ? AppColors.lime : AppColors.ink), //
     );
   }
 }

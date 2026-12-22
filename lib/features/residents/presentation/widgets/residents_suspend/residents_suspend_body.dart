@@ -23,6 +23,10 @@ class ResidentsSuspendBody extends StatelessWidget {
     this.onReasonSelected,
     this.fromController,
     this.toController,
+    this.initialReasonIndex = 0, //
+    this.toHint, //
+    this.onFromPressed, //
+    this.onToPressed, //
   });
 
   final String unitName;
@@ -33,6 +37,10 @@ class ResidentsSuspendBody extends StatelessWidget {
   final ValueChanged<int>? onReasonSelected;
   final TextEditingController? fromController;
   final TextEditingController? toController;
+  final int initialReasonIndex; //
+  final String? toHint; //
+  final VoidCallback? onFromPressed; //
+  final VoidCallback? onToPressed; //
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +59,9 @@ class ResidentsSuspendBody extends StatelessWidget {
               style: AppTextStyles.label.tint(context.palette.textSecondary)),
           Gap.h8,
           AppSelectableSelectionCardList(
-              options: reasons, onSelected: onReasonSelected),
+              options: reasons, //
+              initialIndex: initialReasonIndex, //
+              onSelected: onReasonSelected), //
           Gap.h12,
           AppCard(
             child: Row(
@@ -63,6 +73,8 @@ class ResidentsSuspendBody extends StatelessWidget {
                     controller: fromController,
                     initialValue: fromController == null ? fromDate : null,
                     isLeftToRight: fromController != null,
+                    isReadOnly: onFromPressed != null, //
+                    onTap: onFromPressed, //
                   ),
                 ),
                 Gap.w8,
@@ -73,6 +85,9 @@ class ResidentsSuspendBody extends StatelessWidget {
                     controller: toController,
                     initialValue: toController == null ? toDate : null,
                     isLeftToRight: toController != null,
+                    hint: toHint, //
+                    isReadOnly: onToPressed != null, //
+                    onTap: onToPressed, //
                   ),
                 ),
               ],

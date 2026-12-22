@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/network/storage_files.dart'; //
+import '../../../../core/result/result.dart'; //
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_backend_action.dart';
@@ -12,117 +14,51 @@ import '../../../../core/widgets/app_choice_data.dart';
 import '../../../../core/widgets/app_info_line_data.dart';
 import '../../../../core/widgets/app_load_view.dart';
 import '../../../../core/widgets/app_messages.dart';
+import '../../../../core/widgets/app_photo_viewer_screen.dart'; //
 import '../../../../core/widgets/app_pinned_actions.dart';
 import '../../../../core/widgets/app_primary_button.dart';
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/app_secondary_button.dart';
 import '../../../../core/widgets/app_status_body.dart';
-import '../../../auth/presentation/staff_compound.dart';
+import '../../domain/entities/resident_document_entity.dart'; //
 import '../../domain/entities/residents_backend_entities.dart';
 import '../../domain/entities/residents_permission_entity.dart';
 import '../../domain/entities/residents_person_entity.dart';
 import '../../domain/usecases/end_unit_lease.dart';
+import '../../domain/usecases/get_resident_documents_use_case.dart'; //
 import '../../domain/usecases/get_resident_profile.dart';
 import '../../domain/usecases/get_unit_household.dart';
 import '../../domain/usecases/lift_service_restriction.dart';
-import '../../domain/usecases/lift_unit_suspension.dart';
 import '../../domain/usecases/restrict_unit_services.dart';
-import '../../domain/usecases/search_compound_residents.dart';
 import '../../domain/usecases/set_member_permissions.dart';
-import '../../domain/usecases/suspend_unit.dart';
+import '../../helpers/residents_helpers.dart'; //
 import '../backend/residents_backend.dart';
 import '../residents_routes.dart';
-import '../widgets/residents_list/residents_list_body.dart';
 import '../widgets/residents_permissions/residents_permissions_body.dart';
 import '../widgets/residents_restrict/residents_restrict_body.dart';
 import '../widgets/residents_shared/residents_record_body_widget.dart';
-import '../widgets/residents_suspend/residents_suspend_body.dart';
 import '../widgets/residents_unit/residents_unit_body.dart';
 
-class StaffResidentsListScreen extends StatefulWidget {
-  const StaffResidentsListScreen({super.key});
+ResultFuture<(ResidentProfileEntity, List<ResidentDocumentEntity>)> //
+    _loadResidentRecord(int profileId) async { //
+  final profile = await serviceLocator<GetResidentProfile>()(profileId); //
+  final documents = //
+      await serviceLocator<GetResidentDocumentsUseCase>()(profileId); //
+  return profile.flatMap( //
+      (value) => documents.map((rows) => (value, rows))); //
+} //
 
-  @override
-  State<StaffResidentsListScreen> createState() =>
-      _StaffResidentsListScreenState();
-}
-
-class _StaffResidentsListScreenState extends State<StaffResidentsListScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  String _query = '';
-  int _filterIndex = 0;
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  bool _matchesFilter(ResidentSearchRowEntity row) => switch (_filterIndex) {
-        1 => row.role == 'owner',
-        2 => row.role == 'tenant',
-        3 => row.role == 'company',
-        _ => true,
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final lang = context.locale.languageCode;
-    return AppLoadView<List<ResidentSearchRowEntity>>(
-      key: ValueKey(_query),
-      load: () => StaffCompound.run(
-        (compoundId) => serviceLocator<SearchCompoundResidents>()(
-          SearchCompoundResidentsParams(compoundId: compoundId, query: _query),
-        ),
-      ),
-      hasTabBar: true,
-      builder: (context, rows, reload) {
-        final filtered = rows.where(_matchesFilter).toList();
-        return AppScaffold(
-          hasTabBar: true,
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ResidentsListBody(
-                filters: [
-                  LocaleKeys.commonAll.tr(),
-                  LocaleKeys.residentsListOwners.tr(),
-                  LocaleKeys.residentsListTenants.tr(),
-                  LocaleKeys.residentsListCompanies.tr(),
-                ],
-                searchController: _searchController,
-                onSearchChanged: (value) => setState(() => _query = value),
-                initialFilterIndex: _filterIndex,
-                onFilterSelected: (index) =>
-                    setState(() => _filterIndex = index),
-                residents: [
-                  for (final row in filtered)
-                    ResidentsPersonEntity(
-                      id: '${row.profileId}',
-                      letter: firstLetter(row.displayName(lang)),
-                      name: row.displayName(lang),
-                      line: [row.unitName, row.role]
-                          .whereType<String>()
-                          .where((part) => part.isNotEmpty)
-                          .join('، '),
-                    ),
-                ],
-                onResidentPressed: (person) =>
-                    context.push(ResidentsRoutes.resident(person.id)),
-              ),
-              if (filtered.isEmpty)
-                AppStatusBody.message(
-                  icon: AppIcons.users,
-                  title: LocaleKeys.residentsBackendNoResidents.tr(),
-                  line: '',
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
+void _openResidentDocument(BuildContext context, //
+    List<ResidentDocumentEntity> documents, String documentId) { //
+  final document = //
+      documents.where((row) => '${row.id}' == documentId).firstOrNull; //
+  final path = document?.storagePath; //
+  if (path == null || path.isEmpty) { //
+    context.showAppMessage(LocaleKeys.residentsBackendDocumentNoFile.tr()); //
+    return; //
+  } //
+  openPhotoViewer(context, bucket: StorageFiles.idDocuments, paths: [path]); //
+} //
 
 class StaffResidentsUnitScreen extends StatelessWidget {
   const StaffResidentsUnitScreen({
@@ -150,13 +86,8 @@ class StaffResidentsUnitScreen extends StatelessWidget {
             ? LocaleKeys.residentsUnitsSuspended.tr()
             : ResidentsBackend.occupancyLabel(unitRow?.occupancy) ??
                 LocaleKeys.residentsUnitsTitle.tr();
-        final owner = ownerRow == null
-            ? ResidentsPersonEntity(
-                id: '0',
-                letter: '#',
-                name: LocaleKeys.residentsRegistrationNone.tr(),
-                line: '',
-              )
+        final owner = ownerRow == null //
+            ? null //
             : ResidentsPersonEntity(
                 id: '${ownerRow.profileId}',
                 letter: firstLetter(ownerRow.name),
@@ -164,13 +95,8 @@ class StaffResidentsUnitScreen extends StatelessWidget {
                     .tr(namedArgs: {'name': ownerRow.name}),
                 line: ResidentsBackend.roleLabel(ownerRow.role),
               );
-        final tenant = tenantRow == null
-            ? ResidentsPersonEntity(
-                id: '0',
-                letter: '#',
-                name: LocaleKeys.residentsRegistrationNone.tr(),
-                line: '',
-              )
+        final tenant = tenantRow == null //
+            ? null //
             : ResidentsPersonEntity(
                 id: '${tenantRow.profileId}',
                 letter: firstLetter(tenantRow.name),
@@ -190,8 +116,7 @@ class StaffResidentsUnitScreen extends StatelessWidget {
               AppInfoLineData(
                 icon: AppIcons.users,
                 label: LocaleKeys.residentsUnitRegisteredResidents.tr(),
-                value: LocaleKeys.residentsBackendProfileMembersCount
-                    .tr(namedArgs: {'count': ltrIsolate('${members.length}')}),
+                value: getMembersCountText(members.length), //
               ),
             ],
             onOwnerPressed: ownerRow == null
@@ -211,10 +136,13 @@ class StaffResidentsUnitScreen extends StatelessWidget {
             primary: AppPrimaryButton(
               label: LocaleKeys.residentsUnitSuspend.tr(),
               icon: AppIcons.circlePause,
-              onPressed: () => context.push(
-                ResidentsRoutes.suspend('$unitId'),
-                extra: unitRow,
-              ),
+              onPressed: () async { //
+                await context.push( //
+                  ResidentsRoutes.suspend('$unitId'), //
+                  extra: unitRow, //
+                ); //
+                reload(); //
+              }, //
             ),
           ),
         );
@@ -470,124 +398,6 @@ class _StaffResidentsRestrictScreenState
   }
 }
 
-class StaffResidentsSuspendScreen extends StatefulWidget {
-  const StaffResidentsSuspendScreen({
-    super.key,
-    required this.unitId,
-    this.unitRow,
-    this.activeSuspensionId,
-  });
-
-  final int unitId;
-  final UnitRowEntity? unitRow;
-  final String? activeSuspensionId;
-
-  @override
-  State<StaffResidentsSuspendScreen> createState() =>
-      _StaffResidentsSuspendScreenState();
-}
-
-class _StaffResidentsSuspendScreenState
-    extends State<StaffResidentsSuspendScreen> {
-  static const List<String> _kinds = [
-    'finishing_works',
-    'legal_dispute',
-    'unsold',
-  ];
-
-  late final TextEditingController _fromController = TextEditingController(
-    text: DateTime.now().toIso8601String().substring(0, 10),
-  );
-  final TextEditingController _toController = TextEditingController();
-  int _kindIndex = 0;
-
-  @override
-  void dispose() {
-    _fromController.dispose();
-    _toController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final activeSuspensionId = widget.activeSuspensionId;
-    return AppBackendAction(
-      builder: (context, isBusy, send) => AppScaffold(
-        backRow: AppBackRow(title: LocaleKeys.residentsUnitSuspend.tr()),
-        body: ResidentsSuspendBody(
-          unitName: widget.unitRow?.name ?? '#${widget.unitId}',
-          unitLine: widget.unitRow?.primaryResident ?? '',
-          reasons: [
-            AppChoiceData(
-              icon: AppIcons.paintRoller,
-              title: LocaleKeys.residentsSuspendFinishing.tr(),
-              line: LocaleKeys.residentsSuspendFinishingLine.tr(),
-            ),
-            AppChoiceData(
-              icon: AppIcons.scale,
-              title: LocaleKeys.residentsSuspendDispute.tr(),
-              line: LocaleKeys.residentsSuspendDisputeLine.tr(),
-            ),
-            AppChoiceData(
-              icon: AppIcons.building2,
-              title: LocaleKeys.residentsSuspendUnsold.tr(),
-              line: LocaleKeys.residentsSuspendUnsoldLine.tr(),
-            ),
-          ],
-          fromDate: _fromController.text,
-          toDate: _toController.text,
-          onReasonSelected: (index) => _kindIndex = index,
-          fromController: _fromController,
-          toController: _toController,
-        ),
-        pinned: AppPinnedActions(
-          explanation: LocaleKeys.residentsSuspendHint.tr(),
-          secondary: activeSuspensionId == null
-              ? null
-              : AppSecondaryButton(
-                  label: LocaleKeys.residentsBackendLiftSuspension.tr(),
-                  icon: AppIcons.check,
-                  onPressed: isBusy
-                      ? null
-                      : () => send(
-                            () => serviceLocator<LiftUnitSuspension>()(
-                                activeSuspensionId),
-                            onSuccess: (_) {
-                              context.showAppMessage(LocaleKeys
-                                  .residentsBackendSuspensionLifted
-                                  .tr());
-                              context.pop();
-                            },
-                          ),
-                ),
-          primary: AppPrimaryButton(
-            label: LocaleKeys.residentsUnitSuspend.tr(),
-            icon: AppIcons.circlePause,
-            isLoading: isBusy,
-            onPressed: () => send(
-              () => serviceLocator<SuspendUnit>()(
-                SuspendUnitParams(
-                  unitId: widget.unitId,
-                  kind: _kinds[_kindIndex],
-                  startsOn: _fromController.text.trim(),
-                  endsOn: _toController.text.trim().isEmpty
-                      ? null
-                      : _toController.text.trim(),
-                ),
-              ),
-              onSuccess: (_) {
-                context.showAppMessage(
-                    LocaleKeys.residentsBackendUnitSuspended.tr());
-                context.pop();
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class StaffResidentsOwnerRecordScreen extends StatelessWidget {
   const StaffResidentsOwnerRecordScreen({super.key, required this.profileId});
 
@@ -597,14 +407,16 @@ class StaffResidentsOwnerRecordScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final backRow =
         AppBackRow(title: LocaleKeys.residentsRecordOwnerTitle.tr());
-    return AppLoadView<ResidentProfileEntity>(
-      load: () => serviceLocator<GetResidentProfile>()(profileId),
+    return AppLoadView<(ResidentProfileEntity, List<ResidentDocumentEntity>)>( //
+      load: () => _loadResidentRecord(profileId), //
       backRow: backRow,
-      builder: (context, profile, reload) {
+      builder: (context, data, reload) { //
+        final (profile, documents) = data; //
         final name = profile.displayName(context.locale.languageCode);
-        final membership =
-            profile.memberships.where((m) => m.role == 'owner').firstOrNull ??
-                profile.primaryMembership;
+        final membership = profile.memberships //
+                .where((m) => m.role?.startsWith('owner') ?? false) //
+                .firstOrNull ?? //
+            profile.primaryMembership; //
         return AppScaffold(
           backRow: backRow,
           body: ResidentsRecordBodyWidget(
@@ -631,7 +443,10 @@ class StaffResidentsOwnerRecordScreen extends StatelessWidget {
                   value: ltrIsolate(startsOn),
                 ),
             ],
-            documents: const [],
+            documents: getResidentsDocumentEntities( //
+                documents, context.locale.languageCode), //
+            onDocumentPressed: (document) => _openResidentDocument( //
+                context, documents, document.id), //
           ),
         );
       },
@@ -648,10 +463,11 @@ class StaffResidentsTenantRecordScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final backRow =
         AppBackRow(title: LocaleKeys.residentsRecordTenantTitle.tr());
-    return AppLoadView<ResidentProfileEntity>(
-      load: () => serviceLocator<GetResidentProfile>()(profileId),
+    return AppLoadView<(ResidentProfileEntity, List<ResidentDocumentEntity>)>( //
+      load: () => _loadResidentRecord(profileId), //
       backRow: backRow,
-      builder: (context, profile, reload) {
+      builder: (context, data, reload) { //
+        final (profile, documents) = data; //
         final name = profile.displayName(context.locale.languageCode);
         final membership =
             profile.memberships.where((m) => m.role == 'tenant').firstOrNull ??
@@ -689,13 +505,13 @@ class StaffResidentsTenantRecordScreen extends StatelessWidget {
                 AppInfoLineData(
                   icon: AppIcons.users,
                   label: LocaleKeys.residentsRecordFamilyMembers.tr(),
-                  value: LocaleKeys.residentsBackendProfileMembersCount.tr(
-                      namedArgs: {
-                        'count': ltrIsolate('${profile.totalHouseholdCount}')
-                      }),
+                  value: getMembersCountText(profile.totalHouseholdCount), //
                 ),
               ],
-              documents: const [],
+              documents: getResidentsDocumentEntities( //
+                  documents, context.locale.languageCode), //
+              onDocumentPressed: (document) => _openResidentDocument( //
+                  context, documents, document.id), //
             ),
             pinned: membership == null
                 ? null

@@ -1,5 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+import '../../gate/presentation/screens/staff_gate_notifications_screen.dart'; //
+import 'screens/residents_card_detail/residents_card_detail_page.dart'; //
+import 'screens/residents_inbox_category/residents_inbox_category_page.dart'; //
+import 'screens/residents_search/residents_search_page.dart'; //
+import 'screens/residents_unit_suspension/residents_unit_suspension_page.dart'; //
 import '../../../core/config/app_env.dart';
 import '../domain/entities/residents_backend_entities.dart';
 import 'screens/staff_residents_cards_and_rules_screens.dart';
@@ -46,6 +51,7 @@ abstract final class ResidentsRoutes {
   static const String issueCardSegment = 'issue';
   static const String issueCard = '$cards/$issueCardSegment';
   static const String blockCardSegment = 'block/:$idParam';
+  static const String cardDetailSegment = 'card/:$idParam'; //
   static const String complaintSegment = 'complaint/:$idParam';
   static const String rulesSegment = 'visitor-rules';
   static const String rules = '$more/$rulesSegment';
@@ -63,6 +69,9 @@ abstract final class ResidentsRoutes {
   static const String buyerSegment = 'buyer';
   static const String contractSegment = 'contract';
   static const String idParam = 'id';
+  static const String notificationsSegment = 'notifications'; //
+  static const String inboxCategorySegment = 'category/:$idParam'; //
+  static const String notifications = '$inbox/$notificationsSegment'; //
   static const String registrationSegment = 'registration/:$idParam';
   static const String idReviewSegment = 'id-review';
   static const String rejectSegment = 'reject';
@@ -91,9 +100,13 @@ abstract final class ResidentsRoutes {
 
   static String ad(String id) => '$inbox/ad/$id';
 
+  static String inboxCategory(String kind) => '$inbox/category/$kind'; //
+
   static String complaint(String id) => '$complaints/complaint/$id';
 
   static String blockCard(String id) => '$cards/block/$id';
+
+  static String cardDetail(String id) => '$cards/card/$id'; //
 
   static String inboxBlockCard(String id) => '$inbox/block/$id';
 
@@ -115,7 +128,7 @@ abstract final class ResidentsRoutes {
             : const ResidentsInboxScreen();
       case 'residents':
         return AppEnv.hasBackend
-            ? const StaffResidentsListScreen()
+            ? const ResidentsSearchPage() //
             : const ResidentsListScreen();
       case 'units':
         return AppEnv.hasBackend
@@ -136,6 +149,17 @@ abstract final class ResidentsRoutes {
     return switch (segment) {
       'inbox' => [
           _blockCardRoute(rootNavigatorKey),
+          GoRoute( //
+            path: inboxCategorySegment, //
+            parentNavigatorKey: rootNavigatorKey, //
+            builder: (context, state) => //
+                ResidentsInboxCategoryPage(kind: _id(state)), //
+          ), //
+          GoRoute( //
+            path: notificationsSegment, //
+            parentNavigatorKey: rootNavigatorKey, //
+            builder: (context, state) => const StaffGateNotificationsScreen(), //
+          ), //
           GoRoute(
             path: adSegment,
             parentNavigatorKey: rootNavigatorKey,
@@ -268,7 +292,7 @@ abstract final class ResidentsRoutes {
                   final unitId = int.tryParse(rawId);
                   final extra = state.extra;
                   if (AppEnv.hasBackend && unitId != null) {
-                    return StaffResidentsSuspendScreen(
+                    return ResidentsUnitSuspensionPage( //
                       unitId: unitId,
                       unitRow: extra is UnitRowEntity ? extra : null,
                     );
@@ -329,6 +353,12 @@ abstract final class ResidentsRoutes {
                     : const ResidentsIssueCardScreen(),
               ),
               _blockCardRoute(rootNavigatorKey),
+              GoRoute( //
+                path: cardDetailSegment, //
+                parentNavigatorKey: rootNavigatorKey, //
+                builder: (context, state) => ResidentsCardDetailPage( //
+                    card: state.extra! as ResidentCardRowEntity), //
+              ), //
             ],
           ),
           GoRoute(

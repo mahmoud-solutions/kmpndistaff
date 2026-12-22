@@ -27,6 +27,13 @@ class ResidentsDocumentsCardWidget extends StatelessWidget {
             label ?? LocaleKeys.residentsRecordDocuments.tr(),
             style: AppTextStyles.label.tint(context.palette.textSecondary),
           ),
+          if (documents.isEmpty) ...[ //
+            Gap.h8, //
+            Text( //
+              LocaleKeys.residentsBackendNoDocuments.tr(), //
+              style: AppTextStyles.secondary.tint(context.palette.textSecondary), //
+            ), //
+          ], //
           for (final document in documents) ...[
             Gap.h8,
             AppDocumentRow(

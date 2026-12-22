@@ -5,15 +5,14 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
-import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_load_view.dart';
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../../auth/presentation/staff_compound.dart';
-import '../../../gate/presentation/backend/gate_backend_texts.dart';
 import '../../domain/entities/residents_backend_entities.dart';
 import '../../domain/entities/residents_rule_entity.dart';
 import '../../domain/usecases/get_visitor_rules.dart';
+import '../../helpers/residents_helpers.dart'; //
 import '../residents_routes.dart';
 import '../widgets/residents_rules/residents_rules_body.dart';
 
@@ -53,24 +52,30 @@ class StaffResidentsRulesScreen extends StatelessWidget {
       load: () => StaffCompound.run(
           (compoundId) => serviceLocator<GetVisitorRules>()(compoundId)),
       backRow: backRow,
-      builder: (context, rules, reload) => AppScaffold(
-        backRow: backRow,
-        body: ResidentsRulesBody(
-          rules: [
-            for (final rule in rules)
-              ResidentsRuleEntity(
-                id: rule.kind,
-                icon: AppIcons.users,
-                title: GateBackendTexts.kind(rule.kind),
-                line: _line(rule),
-              ),
-          ],
-          onRulePressed: (entity) => context.push(
-            ResidentsRoutes.editRule(entity.id),
-            extra: rules.firstWhere((row) => row.kind == entity.id),
+      builder: (context, rows, reload) { //
+        final rules = getAllVisitorRules(rows); //
+        return AppScaffold( //
+          backRow: backRow,
+          body: ResidentsRulesBody(
+            rules: [
+              for (final rule in rules)
+                ResidentsRuleEntity(
+                  id: rule.kind,
+                  icon: getVisitorRuleIcon(rule.kind), //
+                  title: getVisitorRuleKindText(rule.kind), //
+                  line: _line(rule),
+                ),
+            ],
+            onRulePressed: (entity) async { //
+              await context.push( //
+                ResidentsRoutes.editRule(entity.id), //
+                extra: rules.firstWhere((row) => row.kind == entity.id), //
+              ); //
+              reload(); //
+            }, //
           ),
-        ),
-      ),
+        ); //
+      }, //
     );
   }
 }

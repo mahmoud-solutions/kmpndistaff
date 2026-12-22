@@ -1,5 +1,7 @@
 import '../../../../core/result/result.dart';
+import '../entities/resident_document_entity.dart'; //
 import '../entities/residents_backend_entities.dart';
+import '../entities/unit_suspension_entity.dart'; //
 
 abstract interface class ResidentsRepository {
   /// residents_inbox.
@@ -132,4 +134,9 @@ abstract interface class ResidentsRepository {
   /// decide_household_member.
   ResultVoid decideHouseholdMember(
       {required String invitationId, required bool approve, String? reason});
+
+  ResultFuture<List<ResidentDocumentEntity>> getResidentDocuments( //
+      int profileId); //
+
+  ResultFuture<UnitSuspensionEntity?> getUnitActiveSuspension(int unitId); //
 }

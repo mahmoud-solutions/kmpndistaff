@@ -38,11 +38,17 @@ class RegistrationReviewEntity extends Equatable {
     this.phone,
     this.developerMatch,
     this.otherProfilesCount = 0,
+    this.idKind, //
+    this.frontPath, //
+    this.backPath, //
   });
 
   final String id;
   final int version;
   final int? profileId;
+  final String? idKind; //
+  final String? frontPath; //
+  final String? backPath; //
   final String? name;
   final String? maskedNationalId;
   final String? phone;
@@ -297,7 +303,7 @@ class ResidentProfileEntity extends Equatable {
     this.nameEn,
     this.maskedNationalId,
     this.phone,
-    this.phoneMasked,
+    this.isPhoneMasked = false, //
     this.memberships = const [],
     this.vehicles = const [],
     this.activePasses = 0,
@@ -308,7 +314,7 @@ class ResidentProfileEntity extends Equatable {
   final String? nameEn;
   final String? maskedNationalId;
   final String? phone;
-  final String? phoneMasked;
+  final bool isPhoneMasked; //
   final List<ResidentMembershipEntity> memberships;
   final List<ResidentVehicleEntity> vehicles;
   final int activePasses;
@@ -347,7 +353,7 @@ class ResidentProfileEntity extends Equatable {
         nameEn,
         maskedNationalId,
         phone,
-        phoneMasked,
+        isPhoneMasked, //
         memberships,
         vehicles,
         activePasses,

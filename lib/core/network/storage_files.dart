@@ -14,6 +14,8 @@ class StorageFiles {
   static const String handoverAudio = 'handover-audio';
   static const String maintenance = 'maintenance';
   static const String foundItems = 'found-items'; //
+  static const String idDocuments = 'id-documents'; //
+  static const String listings = 'listings'; //
 
   /// Uploads [bytes] to [path] in [bucket] and returns the path.
   Future<String> upload({

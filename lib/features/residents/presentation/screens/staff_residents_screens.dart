@@ -7,9 +7,12 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/helpers/helper_functions.dart';
 import '../../../../core/localization/locale_keys.dart';
+import '../../../../core/widgets/app_photo_viewer_screen.dart'; //
+import '../../../../core/network/storage_files.dart'; //
 import '../../../../core/presentation/selection_cubit.dart';
 import '../../../../core/result/result.dart';
 import '../../../../core/theme/app_icons.dart';
+import '../../../../core/utils/json_x.dart'; //
 import '../../../../core/widgets/app_back_row.dart';
 import '../../../../core/widgets/app_backend_action.dart';
 import '../../../../core/widgets/app_choice_data.dart';
@@ -20,24 +23,23 @@ import '../../../../core/widgets/app_pinned_actions.dart';
 import '../../../../core/widgets/app_primary_button.dart';
 import '../../../../core/widgets/app_reply_bar.dart';
 import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../core/widgets/app_round_icon_button.dart'; //
 import '../../../../core/widgets/app_secondary_button.dart';
-import '../../../../core/widgets/app_small_pill_button.dart';
 import '../../../../core/widgets/app_status_body.dart';
 import '../../../../core/widgets/app_surface_scope.dart';
 import '../../../../core/widgets/app_text_link.dart';
 import '../../../auth/presentation/staff_compound.dart';
+import '../../../notifications/domain/usecases/get_unread_notification_count.dart'; //
+import '../../../../core/usecase/usecase.dart'; //
 import '../../../shift/presentation/helpers/shift_time_formatting.dart';
 import '../../domain/entities/residents_backend_entities.dart';
 import '../../domain/entities/residents_chat_message_entity.dart';
 import '../../domain/entities/residents_complaint_entity.dart';
-import '../../domain/entities/residents_inbox_item_entity.dart';
-import '../../domain/entities/residents_inbox_kind.dart';
 import '../../domain/entities/residents_unit_entity.dart';
 import '../../domain/usecases/approve_registration.dart';
 import '../../domain/usecases/approve_tenant_request.dart';
 import '../../domain/usecases/ask_owner_for_lease.dart';
 import '../../domain/usecases/close_complaint.dart';
-import '../../domain/usecases/decide_household_member.dart';
 import '../../domain/usecases/decide_listing.dart';
 import '../../domain/usecases/get_complaint_messages.dart';
 import '../../domain/usecases/get_complaints.dart';
@@ -45,6 +47,7 @@ import '../../domain/usecases/get_registration_review.dart';
 import '../../domain/usecases/get_units.dart';
 import '../../domain/usecases/post_complaint_message.dart';
 import '../../domain/usecases/reject_registration.dart';
+import '../../helpers/residents_helpers.dart'; //
 import '../backend/residents_backend.dart';
 import '../residents_routes.dart';
 import '../widgets/residents_ad/residents_ad_body.dart';
@@ -60,81 +63,36 @@ import '../widgets/residents_units/residents_units_body.dart';
 class StaffResidentsInboxScreen extends StatelessWidget {
   const StaffResidentsInboxScreen({super.key});
 
-  static ResultFuture<(List<ResidentsInboxRowEntity>, int)> _load() async {
+  static ResultFuture<(List<ResidentsInboxRowEntity>, int, int)> _load() //
+      async { //
     final inbox = await ResidentsBackend.loadInbox();
     final complaints = await StaffCompound.run(
       (compoundId) => serviceLocator<GetComplaints>()(
         GetComplaintsParams(compoundId: compoundId, status: 'open'),
       ),
     );
+    final unread = //
+        await serviceLocator<GetUnreadNotificationCount>()(const NoParams()); //
     return inbox.map(
       (rows) => (
         rows
             .where((row) => ResidentsBackend.shownInboxKinds.contains(row.kind))
             .toList(),
         complaints.getOrElse((_) => const []).length,
+        unread.getOrElse((_) => 0), //
       ),
     );
   }
 
-  Future<void> _open(
-    BuildContext context,
-    ResidentsInboxItemEntity item,
-    List<ResidentsInboxRowEntity> rows,
-    VoidCallback reload,
-  ) async {
-    final row = rows.where((r) => r.id == item.id).firstOrNull;
-    if (row?.kind == 'household_member') {
-      final isApproved = await showAppConfirmSheet(
-        context,
-        icon: AppIcons.userPlus,
-        title: item.title,
-        message: item.line,
-        confirmLabel: LocaleKeys.residentsTenantRequestApprove.tr(),
-        confirmIcon: AppIcons.check,
-        cancelLabel: LocaleKeys.residentsIdReviewReject.tr(),
-      );
-      if (!context.mounted) return;
-      final result = await serviceLocator<DecideHouseholdMember>()(
-        DecideHouseholdMemberParams(
-          invitationId: row!.id,
-          approve: isApproved,
-          reason: null,
-        ),
-      );
-      if (!context.mounted) return;
-      result.match(
-        context.showFailureMessage,
-        (_) {
-          context.showAppMessage(isApproved
-              ? LocaleKeys.residentsBackendHouseholdApproved.tr()
-              : LocaleKeys.residentsBackendHouseholdRejected.tr());
-          reload();
-        },
-      );
-      return;
-    }
-    switch (item.kind) {
-      case ResidentsInboxKind.registration:
-        context.push(ResidentsRoutes.registration(item.id));
-      case ResidentsInboxKind.tenantRequest:
-        context.push(ResidentsRoutes.tenantRequest(item.id));
-      case ResidentsInboxKind.classifiedAd:
-        context.push(ResidentsRoutes.ad(item.id));
-      case ResidentsInboxKind.lostCard:
-        context.push(ResidentsRoutes.inboxBlockCard(item.id));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    return AppLoadView<(List<ResidentsInboxRowEntity>, int)>(
+    return AppLoadView<(List<ResidentsInboxRowEntity>, int, int)>( //
       load: _load,
       surface: AppSurface.dark,
       hasTabBar: true,
       refreshEvery: const Duration(minutes: 1),
       builder: (context, data, reload) {
-        final (rows, openComplaints) = data;
+        final (rows, openComplaints, unreadCount) = data; //
         return AppScaffold(
           surface: AppSurface.dark,
           hasTabBar: true,
@@ -153,17 +111,20 @@ class StaffResidentsInboxScreen extends StatelessWidget {
                 }),
                 toReviewCount: rows.length,
                 openComplaintsCount: openComplaints,
-                items: [for (final row in rows) ResidentsBackend.itemOf(row)],
+                categories: getResidentsInboxCategories(rows), //
                 onOpenComplaintsPressed: () =>
                     context.go(ResidentsRoutes.complaints),
-                onItemPressed: (item) => _open(context, item, rows, reload),
+                onCategoryPressed: (category) async { //
+                  await context.push( //
+                      ResidentsRoutes.inboxCategory(category.kind)); //
+                  reload(); //
+                }, //
+                hasUnreadNotifications: unreadCount > 0, //
+                onNotificationsPressed: () async { //
+                  await context.push(ResidentsRoutes.notifications); //
+                  reload(); //
+                }, //
               ),
-              if (rows.isEmpty)
-                AppStatusBody.message(
-                  icon: AppIcons.inbox,
-                  title: LocaleKeys.residentsBackendNothingToReview.tr(),
-                  line: LocaleKeys.residentsBackendNothingToReviewLine.tr(),
-                ),
             ],
           ),
         );
@@ -193,16 +154,18 @@ class StaffResidentsIdReviewScreen extends StatelessWidget {
             title: LocaleKeys.residentsRegistrationReviewCard.tr(),
             trailingAction: review.profileId == null
                 ? null
-                : AppSmallPillButton(
-                    label: LocaleKeys.residentsBackendProfileOpenProfile.tr(),
-                    icon: AppIcons.user,
-                    isFilled: false,
-                    onPressed: () => context
-                        .push(ResidentsRoutes.resident('${review.profileId}')),
-                  ),
+                : AppRoundIconButton( //
+                    icon: AppIcons.user, //
+                    semanticLabel: //
+                        LocaleKeys.residentsBackendProfileOpenProfile.tr(), //
+                    onPressed: () => context //
+                        .push(ResidentsRoutes.resident('${review.profileId}')), //
+                  ), //
           ),
           body: ResidentsIdReviewBody(
-            sides: const [],
+            sides: getRegistrationPhotoSides(review), //
+            photoPaths: getRegistrationPhotoPaths(review), //
+            photoBucket: StorageFiles.idDocuments, //
             facts: [
               if (review.name case final name?)
                 AppInfoLineData(
@@ -261,7 +224,7 @@ class StaffResidentsIdReviewScreen extends StatelessWidget {
                 onSuccess: (_) {
                   context.showAppMessage(
                       LocaleKeys.residentsBackendActivated.tr());
-                  context.go(ResidentsRoutes.inbox);
+                  context.pop(); //
                 },
               ),
             ),
@@ -365,7 +328,8 @@ class StaffResidentsTenantRequestScreen extends StatelessWidget {
       load: () => ResidentsBackend.loadInboxRow(requestId),
       backRow: backRow,
       builder: (context, row, reload) {
-        final name = row.title ?? LocaleKeys.residentsBackendKindTenant.tr();
+        final name = row.summary.readStringOrNull('tenant_name') ?? //
+            LocaleKeys.residentsBackendKindTenant.tr(); //
         final version = row.version ?? 0;
         return AppBackendAction(
           builder: (context, isBusy, send) => AppScaffold(
@@ -373,9 +337,19 @@ class StaffResidentsTenantRequestScreen extends StatelessWidget {
             body: ResidentsRecordBodyWidget(
               letter: firstLetter(name),
               name: name,
-              line: row.line ?? '',
-              facts: const [],
-              documents: const [],
+              line: row.summary.readStringOrNull('unit_name') ?? '', //
+              facts: getTenantRequestFacts(row.summary), //
+              documents: getTenantRequestDocuments(row.summary), //
+              onDocumentPressed: (document) { //
+                final path = row.summary.readStringOrNull(document.id); //
+                if (path == null) { //
+                  context.showAppMessage( //
+                      LocaleKeys.residentsBackendDocumentNoFile.tr()); //
+                  return; //
+                } //
+                openPhotoViewer(context, //
+                    bucket: StorageFiles.idDocuments, paths: [path]); //
+              }, //
             ),
             pinned: AppPinnedActions(
               secondary: AppSecondaryButton(
@@ -405,7 +379,7 @@ class StaffResidentsTenantRequestScreen extends StatelessWidget {
                   onSuccess: (_) {
                     context.showAppMessage(
                         LocaleKeys.residentsBackendTenantApproved.tr());
-                    context.go(ResidentsRoutes.inbox);
+                    context.pop(); //
                   },
                 ),
               ),
@@ -444,7 +418,7 @@ class StaffResidentsAdScreen extends StatelessWidget {
                   context.showAppMessage(publish
                       ? LocaleKeys.residentsBackendAdPublished.tr()
                       : LocaleKeys.residentsBackendAdRejected.tr());
-                  context.go(ResidentsRoutes.inbox);
+                  context.pop(); //
                 },
               );
           return AppScaffold(
@@ -452,14 +426,10 @@ class StaffResidentsAdScreen extends StatelessWidget {
             body: ResidentsAdBody(
               title: row.title ?? LocaleKeys.residentsBackendKindListing.tr(),
               description: row.summary['description']?.toString() ?? '',
-              facts: [
-                if (row.line case final line?)
-                  AppInfoLineData(
-                    icon: AppIcons.banknote,
-                    label: LocaleKeys.residentsAdPrice.tr(),
-                    value: line,
-                  ),
-              ],
+              facts: getListingFacts(row.summary), //
+              photoPaths: row.summary.readListOfStrings('photo_paths'), //
+              photoBucket: StorageFiles.listings, //
+              explanation: LocaleKeys.residentsBackendAdExplain.tr(), //
             ),
             pinned: AppPinnedActions(
               explanation: LocaleKeys.residentsAdHint.tr(),
@@ -589,13 +559,13 @@ class StaffResidentsComplaintScreen extends StatelessWidget {
       title: LocaleKeys.residentsComplaintTitle.tr(),
       trailingAction: profileId == null
           ? null
-          : AppSmallPillButton(
-              label: LocaleKeys.residentsBackendProfileOpenProfile.tr(),
-              icon: AppIcons.user,
-              isFilled: false,
-              onPressed: () =>
-                  context.push(ResidentsRoutes.resident('$profileId')),
-            ),
+          : AppRoundIconButton( //
+              icon: AppIcons.user, //
+              semanticLabel: //
+                  LocaleKeys.residentsBackendProfileOpenProfile.tr(), //
+              onPressed: () => //
+                  context.push(ResidentsRoutes.resident('$profileId')), //
+            ), //
     );
     return AppLoadView<List<ComplaintMessageEntity>>(
       load: () => serviceLocator<GetComplaintMessages>()(complaint.id),

@@ -7,12 +7,10 @@ import '../../../../../core/theme/app_dimensions.dart';
 import '../../../../../core/widgets/app_home_header.dart';
 import '../../../../../core/widgets/app_lime_tile.dart';
 import '../../../../../core/widgets/app_lime_tile_pair.dart';
-import '../../../../../core/widgets/app_list_row_card.dart';
-import '../../../../../core/widgets/app_row_time_trailing.dart';
-import '../../../../../core/widgets/app_section_header.dart';
 import '../../../../../core/widgets/app_spaced_column.dart';
 import '../../../../../core/widgets/app_top_sheet.dart';
-import '../../../domain/entities/residents_inbox_item_entity.dart';
+import '../../../domain/entities/residents_inbox_category_entity.dart'; //
+import 'residents_inbox_category_tile_widget.dart'; //
 
 class ResidentsInboxBody extends StatelessWidget {
   const ResidentsInboxBody({
@@ -21,20 +19,24 @@ class ResidentsInboxBody extends StatelessWidget {
     required this.roleLine,
     required this.toReviewCount,
     required this.openComplaintsCount,
-    required this.items,
+    required this.categories, //
     this.onToReviewPressed,
     this.onOpenComplaintsPressed,
-    this.onItemPressed,
+    this.onCategoryPressed, //
+    this.onNotificationsPressed, //
+    this.hasUnreadNotifications = false, //
   });
 
   final String staffName;
   final String roleLine;
   final int toReviewCount;
   final int openComplaintsCount;
-  final List<ResidentsInboxItemEntity> items;
+  final List<ResidentsInboxCategoryEntity> categories; //
   final VoidCallback? onToReviewPressed;
   final VoidCallback? onOpenComplaintsPressed;
-  final ValueChanged<ResidentsInboxItemEntity>? onItemPressed;
+  final ValueChanged<ResidentsInboxCategoryEntity>? onCategoryPressed; //
+  final VoidCallback? onNotificationsPressed; //
+  final bool hasUnreadNotifications; //
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +52,8 @@ class ResidentsInboxBody extends StatelessWidget {
                 greeting: LocaleKeys.commonGoodMorning
                     .tr(namedArgs: {'name': staffName.split(' ').first}),
                 line: roleLine,
-                onNotificationsPressed: () {},
+                onNotificationsPressed: onNotificationsPressed, //
+                hasUnreadNotifications: hasUnreadNotifications, //
               ),
               Gap.h24,
               AppLimeTilePair(
@@ -68,30 +71,31 @@ class ResidentsInboxBody extends StatelessWidget {
             ],
           ),
         ),
-        Padding(
-          padding: AppSpace.screenHorizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSectionHeader(
-                  title: LocaleKeys.residentsInboxNeedsDecision.tr()),
-              AppSpacedColumn(
-                children: [
-                  for (final item in items)
-                    AppListRowCard(
-                      icon: item.icon,
-                      title: item.title,
-                      subtitle: item.line,
-                      trailing: AppRowTimeTrailing(time: item.time),
-                      onTap: onItemPressed == null
-                          ? null
-                          : () => onItemPressed!(item),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        Gap.h16, //
+        Padding( //
+          padding: AppSpace.screenHorizontal, //
+          child: AppSpacedColumn( //
+            children: [ //
+              for (var index = 0; index < categories.length; index += 2) //
+                Row( //
+                  crossAxisAlignment: CrossAxisAlignment.start, //
+                  children: [ //
+                    for (final category in categories.skip(index).take(2)) ...[ //
+                      if (category != categories[index]) Gap.w8, //
+                      Expanded( //
+                        child: ResidentsInboxCategoryTileWidget( //
+                          category: category, //
+                          onPressed: onCategoryPressed == null //
+                              ? null //
+                              : () => onCategoryPressed!(category), //
+                        ), //
+                      ), //
+                    ], //
+                  ], //
+                ), //
+            ], //
+          ), //
+        ), //
       ],
     );
   }

@@ -17,8 +17,8 @@ class ResidentsUnitBody extends StatelessWidget {
     required this.statusLabel,
     required this.name,
     required this.place,
-    required this.owner,
-    required this.tenant,
+    this.owner, //
+    this.tenant, //
     required this.facts,
     this.onOwnerPressed,
     this.onTenantPressed,
@@ -27,8 +27,8 @@ class ResidentsUnitBody extends StatelessWidget {
   final String statusLabel;
   final String name;
   final String place;
-  final ResidentsPersonEntity owner;
-  final ResidentsPersonEntity tenant;
+  final ResidentsPersonEntity? owner; //
+  final ResidentsPersonEntity? tenant; //
   final List<AppInfoLineData> facts;
   final VoidCallback? onOwnerPressed;
   final VoidCallback? onTenantPressed;
@@ -45,21 +45,25 @@ class ResidentsUnitBody extends StatelessWidget {
             title: name,
             line: place,
           ),
-          Gap.h12,
-          AppSpacedColumn(
-            children: [
-              AppListRowCard(
-                  letter: owner.letter,
-                  title: owner.name,
-                  subtitle: owner.line,
-                  onTap: onOwnerPressed),
-              AppListRowCard(
-                  letter: tenant.letter,
-                  title: tenant.name,
-                  subtitle: tenant.line,
-                  onTap: onTenantPressed),
-            ],
-          ),
+          if (owner != null || tenant != null) ...[ //
+            Gap.h12, //
+            AppSpacedColumn( //
+              children: [ //
+                if (owner case final person?) //
+                  AppListRowCard( //
+                      letter: person.letter, //
+                      title: person.name, //
+                      subtitle: person.line, //
+                      onTap: onOwnerPressed), //
+                if (tenant case final person?) //
+                  AppListRowCard( //
+                      letter: person.letter, //
+                      title: person.name, //
+                      subtitle: person.line, //
+                      onTap: onTenantPressed), //
+              ], //
+            ), //
+          ], //
           Gap.h12,
           AppCard(child: AppInfoList(lines: facts)),
         ],

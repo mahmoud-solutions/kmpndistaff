@@ -423,7 +423,7 @@ void main() {
         'name_en': 'Omar Mansour',
         'masked_national_id': '**********4417',
         'phone': '201012345627',
-        'phone_masked': '2010****5627',
+        'phone_masked': false, //
         'memberships': [
           {
             'membership_id': 'm-1',
