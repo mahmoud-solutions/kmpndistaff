@@ -25,6 +25,7 @@ import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/app_secondary_button.dart';
 import '../../../../core/widgets/app_status_body.dart';
 import '../../../auth/presentation/staff_compound.dart';
+import '../../../residents/domain/usecases/lift_service_restriction.dart'; //
 import '../../../residents/domain/usecases/restrict_unit_services.dart';
 import '../../domain/entities/finance_amount_row_entity.dart';
 import '../../domain/entities/finance_backend_entities.dart';
@@ -334,21 +335,42 @@ class StaffFinanceOverdueScreen extends StatelessWidget {
                           id: '${row.unitId}',
                           letter: firstLetter(title),
                           title: title,
-                          line: LocaleKeys.financeOverdueLine.tr(
-                            namedArgs: {
-                              'amount': formatMoney(row.overduePiastres / 100),
-                              'days': ltrIsolate('${row.daysOverdue}'),
-                            },
-                          ),
+                          restrictionId: row.restrictionId, //
+                          line: [ //
+                            LocaleKeys.financeOverdueLine.tr( //
+                              namedArgs: { //
+                                'amount': //
+                                    formatMoney(row.overduePiastres / 100), //
+                                'days': ltrIsolate('${row.daysOverdue}'), //
+                              }, //
+                            ), //
+                            if (row.restrictionId != null) //
+                              LocaleKeys.financeOverdueV2Restricted.tr(), //
+                          ].join(' · '), //
                         );
                       }(),
                   ],
+                  onLiftPressed: isBusy //
+                      ? null //
+                      : (owner) async { //
+                          final restrictionId = owner.restrictionId; //
+                          if (restrictionId == null) return; //
+                          await send( //
+                            () => serviceLocator<LiftServiceRestriction>()( //
+                                restrictionId), //
+                            onSuccess: (_) { //
+                              context.showAppMessage( //
+                                  LocaleKeys.financeOverdueV2Lifted.tr()); //
+                            }, //
+                          ); //
+                          await reload(); //
+                        }, //
                   onRemindPressed: isBusy
                       ? null
-                      : (owner) {
+                      : (owner) async { //
                           final unitId = int.tryParse(owner.id);
                           if (unitId == null) return;
-                          send(
+                          await send( //
                             () => serviceLocator<RestrictUnitServices>()(
                               RestrictUnitServicesParams(
                                 unitId: unitId,
@@ -366,9 +388,9 @@ class StaffFinanceOverdueScreen extends StatelessWidget {
                               context.showAppMessage(LocaleKeys
                                   .financeBackendServicesRestricted
                                   .tr());
-                              reload();
                             },
                           );
+                          await reload(); //
                         },
                 ),
                 if (rows.isEmpty)

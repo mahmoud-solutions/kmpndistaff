@@ -267,3 +267,19 @@ List<int> getToggledIds(List<int> ids, int id) => [
 
 String getChosenUnitsText(int count) => LocaleKeys.financeIssueV2ChosenCount
     .tr(namedArgs: {'count': ltrIsolate('$count')});
+
+List<(FinanceUnitTargetEntity, FinanceBuildingTargetEntity)> getMatchingUnits(
+  List<FinanceBuildingTargetEntity> buildings,
+  String query,
+) {
+  final text = query.trim().toLowerCase();
+  if (text.isEmpty) return const [];
+  return [
+    for (final building in buildings)
+      for (final unit in building.units)
+        if (unit.name.toLowerCase().contains(text) ||
+            (unit.ownerName ?? '').toLowerCase().contains(text) ||
+            building.number.toLowerCase().contains(text))
+          (unit, building),
+  ];
+}

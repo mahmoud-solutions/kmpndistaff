@@ -32,6 +32,7 @@ import 'package:kmpndi_staff/core/widgets/app_backend_action.dart';
 import 'package:kmpndi_staff/core/widgets/app_bar_chart.dart';
 import 'package:kmpndi_staff/core/widgets/app_bar_chart_bar_data.dart';
 import 'package:kmpndi_staff/core/widgets/app_card.dart';
+import 'package:kmpndi_staff/core/widgets/app_chip_scroll_row.dart';
 import 'package:kmpndi_staff/core/widgets/app_choice_data.dart';
 import 'package:kmpndi_staff/core/widgets/app_document_row.dart';
 import 'package:kmpndi_staff/core/widgets/app_fact_data.dart';
@@ -70,6 +71,7 @@ import 'package:kmpndi_staff/core/widgets/app_top_sheet.dart';
 import 'package:kmpndi_staff/features/auth/presentation/navigation/staff_entry_navigation.dart';
 import 'package:kmpndi_staff/features/auth/presentation/staff_compound.dart';
 import 'package:kmpndi_staff/features/gate/presentation/screens/staff_gate_notifications_screen.dart';
+import 'package:kmpndi_staff/features/residents/domain/usecases/lift_service_restriction.dart';
 import 'package:kmpndi_staff/features/residents/domain/usecases/restrict_unit_services.dart';
 import 'package:kmpndi_staff/features/shift/presentation/helpers/shift_time_formatting.dart';
 
@@ -343,9 +345,11 @@ class FinanceOverdueUnitRowEntity extends Equatable {
     this.overdueBills = 0,
     this.unitCount = 0,
     this.totalPiastres = 0,
+    this.restrictionId,
   });
 
   final int unitId;
+  final String? restrictionId;
   final String? unitName;
   final String? ownerName;
   final String? oldestDueOn;
@@ -356,7 +360,8 @@ class FinanceOverdueUnitRowEntity extends Equatable {
   final int totalPiastres;
 
   @override
-  List<Object?> get props => [unitId, overduePiastres, daysOverdue];
+  List<Object?> get props =>
+      [unitId, overduePiastres, daysOverdue, restrictionId];
 }
 
 class FinanceReportMonthEntity extends Equatable {
@@ -568,12 +573,14 @@ class FinanceOverdueOwnerEntity {
       {required this.id,
       required this.letter,
       required this.title,
-      required this.line});
+      required this.line,
+      this.restrictionId});
 
   final String id;
   final String letter;
   final String title;
   final String line;
+  final String? restrictionId;
 }
 
 class FinancePaymentDetailEntity {
@@ -1524,6 +1531,7 @@ class FinanceRemoteDataSourceImpl implements FinanceRemoteDataSource {
           overduePiastres: row.readIntOrNull('overdue_piastres') ?? 0,
           unitCount: row.readIntOrNull('unit_count') ?? 0,
           totalPiastres: row.readIntOrNull('total_piastres') ?? 0,
+          restrictionId: row.readStringOrNull('restriction_id'),
         ),
     ];
   }
@@ -2195,6 +2203,22 @@ List<int> getToggledIds(List<int> ids, int id) => [
 
 String getChosenUnitsText(int count) => LocaleKeys.financeIssueV2ChosenCount
     .tr(namedArgs: {'count': ltrIsolate('$count')});
+
+List<(FinanceUnitTargetEntity, FinanceBuildingTargetEntity)> getMatchingUnits(
+  List<FinanceBuildingTargetEntity> buildings,
+  String query,
+) {
+  final text = query.trim().toLowerCase();
+  if (text.isEmpty) return const [];
+  return [
+    for (final building in buildings)
+      for (final unit in building.units)
+        if (unit.name.toLowerCase().contains(text) ||
+            (unit.ownerName ?? '').toLowerCase().contains(text) ||
+            building.number.toLowerCase().contains(text))
+          (unit, building),
+  ];
+}
 
 class FinanceBillCubit extends Cubit<FinanceBillState> {
   FinanceBillCubit(
@@ -3655,63 +3679,74 @@ class FinanceIssueUnitsWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final building = getBuildingOf(form.buildings, form.buildingId);
-    final units =
-        building == null ? null : getVisibleUnits(building.units, form.query);
+    final isSearching = form.query.trim().isNotEmpty;
+    final matches = getMatchingUnits(form.buildings, form.query);
     final languageCode = context.locale.languageCode;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: AppSpace.s8,
-          runSpacing: AppSpace.s8,
+        AppTextField(
+          icon: AppIcons.search,
+          hint: LocaleKeys.financeIssueV2SearchUnits.tr(),
+          controller: searchController,
+          isOnPage: true,
+        ),
+        Gap.h12,
+        AppChipScrollRow(
           children: [
             for (final item in form.buildings)
               AppFilterChip(
                 label: getBuildingName(item.number),
-                isSelected: item.id == form.buildingId,
+                isSelected: !isSearching && item.id == form.buildingId,
                 onTap: () => onBuildingSelected(item.id),
               ),
           ],
         ),
-        Gap.h8,
+        Gap.h12,
         AppListRowCard(
           icon: AppIcons.building,
-          title: building == null
+          title: isSearching || building == null
               ? LocaleKeys.financeIssueV2PickBuilding.tr()
               : '${getBuildingName(building.number)} · '
                   '${getBuildingZoneText(building, languageCode)}',
           subtitle: getChosenUnitsText(form.unitIds.length),
           showsChevron: false,
         ),
-        if (units != null) ...[
-          Gap.h12,
-          AppTextField(
+        Gap.h12,
+        if (isSearching && matches.isEmpty)
+          AppListRowCard(
             icon: AppIcons.search,
-            hint: LocaleKeys.financeIssueV2SearchUnits.tr(),
-            controller: searchController,
-            isOnPage: true,
+            title: LocaleKeys.financeIssueV2NoUnits.tr(),
+            showsChevron: false,
+          )
+        else if (isSearching)
+          AppSpacedColumn(
+            children: [
+              for (final (unit, unitBuilding) in matches)
+                AppSelectionCard(
+                  icon: AppIcons.house,
+                  title: unit.name,
+                  subtitle: [unit.ownerName, getBuildingName(unitBuilding.number)]
+                      .whereType<String>()
+                      .join(' · '),
+                  isSelected: form.unitIds.contains(unit.id),
+                  onTap: () => onUnitPressed(unit.id),
+                ),
+            ],
+          )
+        else if (building != null)
+          AppSpacedColumn(
+            children: [
+              for (final unit in building.units)
+                AppSelectionCard(
+                  icon: AppIcons.house,
+                  title: unit.name,
+                  subtitle: unit.ownerName,
+                  isSelected: form.unitIds.contains(unit.id),
+                  onTap: () => onUnitPressed(unit.id),
+                ),
+            ],
           ),
-          Gap.h12,
-          if (units.isEmpty)
-            AppListRowCard(
-              icon: AppIcons.search,
-              title: LocaleKeys.financeIssueV2NoUnits.tr(),
-              showsChevron: false,
-            )
-          else
-            AppSpacedColumn(
-              children: [
-                for (final unit in units)
-                  AppSelectionCard(
-                    icon: AppIcons.house,
-                    title: unit.name,
-                    subtitle: unit.ownerName,
-                    isSelected: form.unitIds.contains(unit.id),
-                    onTap: () => onUnitPressed(unit.id),
-                  ),
-              ],
-            ),
-        ],
       ],
     );
   }
@@ -4792,21 +4827,42 @@ class StaffFinanceOverdueScreen extends StatelessWidget {
                           id: '${row.unitId}',
                           letter: firstLetter(title),
                           title: title,
-                          line: LocaleKeys.financeOverdueLine.tr(
-                            namedArgs: {
-                              'amount': formatMoney(row.overduePiastres / 100),
-                              'days': ltrIsolate('${row.daysOverdue}'),
-                            },
-                          ),
+                          restrictionId: row.restrictionId,
+                          line: [
+                            LocaleKeys.financeOverdueLine.tr(
+                              namedArgs: {
+                                'amount':
+                                    formatMoney(row.overduePiastres / 100),
+                                'days': ltrIsolate('${row.daysOverdue}'),
+                              },
+                            ),
+                            if (row.restrictionId != null)
+                              LocaleKeys.financeOverdueV2Restricted.tr(),
+                          ].join(' · '),
                         );
                       }(),
                   ],
+                  onLiftPressed: isBusy
+                      ? null
+                      : (owner) async {
+                          final restrictionId = owner.restrictionId;
+                          if (restrictionId == null) return;
+                          await send(
+                            () => serviceLocator<LiftServiceRestriction>()(
+                                restrictionId),
+                            onSuccess: (_) {
+                              context.showAppMessage(
+                                  LocaleKeys.financeOverdueV2Lifted.tr());
+                            },
+                          );
+                          await reload();
+                        },
                   onRemindPressed: isBusy
                       ? null
-                      : (owner) {
+                      : (owner) async {
                           final unitId = int.tryParse(owner.id);
                           if (unitId == null) return;
-                          send(
+                          await send(
                             () => serviceLocator<RestrictUnitServices>()(
                               RestrictUnitServicesParams(
                                 unitId: unitId,
@@ -4824,9 +4880,9 @@ class StaffFinanceOverdueScreen extends StatelessWidget {
                               context.showAppMessage(LocaleKeys
                                   .financeBackendServicesRestricted
                                   .tr());
-                              reload();
                             },
                           );
+                          await reload();
                         },
                 ),
                 if (rows.isEmpty)
@@ -5932,6 +5988,7 @@ class FinanceOverdueBody extends StatelessWidget {
     this.actionLabel,
     this.actionIcon,
     this.onRemindPressed,
+    this.onLiftPressed,
   });
 
   final List<String> ranges;
@@ -5942,6 +5999,7 @@ class FinanceOverdueBody extends StatelessWidget {
   final String? actionLabel;
   final IconData? actionIcon;
   final ValueChanged<FinanceOverdueOwnerEntity>? onRemindPressed;
+  final ValueChanged<FinanceOverdueOwnerEntity>? onLiftPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -5968,13 +6026,20 @@ class FinanceOverdueBody extends StatelessWidget {
                       letter: owner.letter,
                       title: owner.title,
                       subtitle: owner.line,
-                      trailing: AppSmallPillButton(
-                        label:
-                            actionLabel ?? LocaleKeys.financeOverdueRemind.tr(),
-                        icon: actionIcon ?? AppIcons.bell,
-                        isFilled: true,
-                        onPressed: () => onRemindPressed?.call(owner),
-                      ),
+                      trailing: owner.restrictionId != null
+                          ? AppSmallPillButton(
+                              label: LocaleKeys.financeOverdueV2Lift.tr(),
+                              icon: AppIcons.lockOpen,
+                              isFilled: false,
+                              onPressed: () => onLiftPressed?.call(owner),
+                            )
+                          : AppSmallPillButton(
+                              label: actionLabel ??
+                                  LocaleKeys.financeOverdueRemind.tr(),
+                              icon: actionIcon ?? AppIcons.bell,
+                              isFilled: true,
+                              onPressed: () => onRemindPressed?.call(owner),
+                            ),
                     ),
                 ],
               ),

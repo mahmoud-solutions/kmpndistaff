@@ -29,6 +29,7 @@ import 'package:kmpndi_staff/core/utils/json_x.dart';
 import 'package:kmpndi_staff/core/widgets/app_back_row.dart';
 import 'package:kmpndi_staff/core/widgets/app_backend_action.dart';
 import 'package:kmpndi_staff/core/widgets/app_card.dart';
+import 'package:kmpndi_staff/core/widgets/app_chip_scroll_row.dart';
 import 'package:kmpndi_staff/core/widgets/app_choice_data.dart';
 import 'package:kmpndi_staff/core/widgets/app_filter_chip.dart';
 import 'package:kmpndi_staff/core/widgets/app_home_header.dart';
@@ -1945,9 +1946,7 @@ class AnnouncementsAudienceBuildingsWidget extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: AppSpace.s8,
-          runSpacing: AppSpace.s8,
+        AppChipScrollRow(
           children: [
             for (final building in buildings)
               AppFilterChip(
@@ -2156,9 +2155,7 @@ class AnnouncementsAudienceZonesWidget extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: AppSpace.s8,
-          runSpacing: AppSpace.s8,
+        AppChipScrollRow(
           children: [
             for (final zone in zones)
               AppFilterChip(

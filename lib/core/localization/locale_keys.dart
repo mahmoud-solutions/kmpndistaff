@@ -1238,6 +1238,9 @@ abstract final class LocaleKeys {
   static const String announcementsHomePublishNow =
       'announcements.home.publishNow';
   static const String announcementsHomeNew = 'announcements.home.new';
+  static const String financeOverdueV2Lift = 'finance.overdueV2.lift'; //
+  static const String financeOverdueV2Lifted = 'finance.overdueV2.lifted'; //
+  static const String financeOverdueV2Restricted = 'finance.overdueV2.restricted'; //
   static const String financeIssueV2ChipMaintenance = 'finance.issueV2.chipMaintenance'; //
   static const String financeIssueV2ChipClub = 'finance.issueV2.chipClub'; //
   static const String financeIssueV2ChipParking = 'finance.issueV2.chipParking'; //

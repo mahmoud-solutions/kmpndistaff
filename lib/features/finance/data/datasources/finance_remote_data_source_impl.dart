@@ -256,6 +256,7 @@ class FinanceRemoteDataSourceImpl implements FinanceRemoteDataSource {
           overduePiastres: row.readIntOrNull('overdue_piastres') ?? 0,
           unitCount: row.readIntOrNull('unit_count') ?? 0,
           totalPiastres: row.readIntOrNull('total_piastres') ?? 0,
+          restrictionId: row.readStringOrNull('restriction_id'), //
         ),
     ];
   }

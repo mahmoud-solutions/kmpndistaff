@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../../../../../../core/localization/locale_keys.dart';
 import '../../../../../../core/theme/app_dimensions.dart';
 import '../../../../../../core/theme/app_icons.dart';
+import '../../../../../../core/widgets/app_chip_scroll_row.dart'; //
 import '../../../../../../core/widgets/app_filter_chip.dart';
 import '../../../../../../core/widgets/app_list_row_card.dart';
 import '../../../../domain/entities/announcement_targets_entity.dart';
@@ -36,9 +37,7 @@ class AnnouncementsAudienceBuildingsWidget extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: AppSpace.s8,
-          runSpacing: AppSpace.s8,
+        AppChipScrollRow( //
           children: [
             for (final building in buildings)
               AppFilterChip(

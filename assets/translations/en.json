@@ -2946,6 +2946,11 @@
       "failed": "Failed",
       "pending": "Processing",
       "month": "Month"
+    },
+    "overdueV2": {
+      "lift": "Lift",
+      "lifted": "The restriction was lifted",
+      "restricted": "Services restricted"
     }
   },
   "admin": {

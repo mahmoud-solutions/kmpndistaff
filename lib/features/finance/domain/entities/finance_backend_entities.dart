@@ -201,9 +201,11 @@ class FinanceOverdueUnitRowEntity extends Equatable {
     this.overdueBills = 0,
     this.unitCount = 0,
     this.totalPiastres = 0,
+    this.restrictionId, //
   });
 
   final int unitId;
+  final String? restrictionId; //
   final String? unitName;
   final String? ownerName;
   final String? oldestDueOn;
@@ -214,7 +216,8 @@ class FinanceOverdueUnitRowEntity extends Equatable {
   final int totalPiastres;
 
   @override
-  List<Object?> get props => [unitId, overduePiastres, daysOverdue];
+  List<Object?> get props => //
+      [unitId, overduePiastres, daysOverdue, restrictionId]; //
 }
 
 class FinanceReportMonthEntity extends Equatable {

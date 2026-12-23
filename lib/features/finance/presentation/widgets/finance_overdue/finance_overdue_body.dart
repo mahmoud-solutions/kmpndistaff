@@ -24,6 +24,7 @@ class FinanceOverdueBody extends StatelessWidget {
     this.actionLabel,
     this.actionIcon,
     this.onRemindPressed,
+    this.onLiftPressed, //
   });
 
   final List<String> ranges;
@@ -34,6 +35,7 @@ class FinanceOverdueBody extends StatelessWidget {
   final String? actionLabel;
   final IconData? actionIcon;
   final ValueChanged<FinanceOverdueOwnerEntity>? onRemindPressed;
+  final ValueChanged<FinanceOverdueOwnerEntity>? onLiftPressed; //
 
   @override
   Widget build(BuildContext context) {
@@ -60,13 +62,20 @@ class FinanceOverdueBody extends StatelessWidget {
                       letter: owner.letter,
                       title: owner.title,
                       subtitle: owner.line,
-                      trailing: AppSmallPillButton(
-                        label:
-                            actionLabel ?? LocaleKeys.financeOverdueRemind.tr(),
-                        icon: actionIcon ?? AppIcons.bell,
-                        isFilled: true,
-                        onPressed: () => onRemindPressed?.call(owner),
-                      ),
+                      trailing: owner.restrictionId != null //
+                          ? AppSmallPillButton( //
+                              label: LocaleKeys.financeOverdueV2Lift.tr(), //
+                              icon: AppIcons.lockOpen, //
+                              isFilled: false, //
+                              onPressed: () => onLiftPressed?.call(owner), //
+                            ) //
+                          : AppSmallPillButton( //
+                              label: actionLabel ?? //
+                                  LocaleKeys.financeOverdueRemind.tr(), //
+                              icon: actionIcon ?? AppIcons.bell, //
+                              isFilled: true, //
+                              onPressed: () => onRemindPressed?.call(owner), //
+                            ), //
                     ),
                 ],
               ),

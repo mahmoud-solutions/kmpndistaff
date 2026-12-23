@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../../../../../../core/localization/locale_keys.dart';
 import '../../../../../../core/theme/app_dimensions.dart';
 import '../../../../../../core/theme/app_icons.dart';
+import '../../../../../../core/widgets/app_chip_scroll_row.dart';
 import '../../../../../../core/widgets/app_filter_chip.dart';
 import '../../../../../../core/widgets/app_list_row_card.dart';
 import '../../../../../../core/widgets/app_selection_card.dart';
@@ -29,63 +30,74 @@ class FinanceIssueUnitsWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final building = getBuildingOf(form.buildings, form.buildingId);
-    final units =
-        building == null ? null : getVisibleUnits(building.units, form.query);
+    final isSearching = form.query.trim().isNotEmpty;
+    final matches = getMatchingUnits(form.buildings, form.query);
     final languageCode = context.locale.languageCode;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: AppSpace.s8,
-          runSpacing: AppSpace.s8,
+        AppTextField(
+          icon: AppIcons.search,
+          hint: LocaleKeys.financeIssueV2SearchUnits.tr(),
+          controller: searchController,
+          isOnPage: true,
+        ),
+        Gap.h12,
+        AppChipScrollRow(
           children: [
             for (final item in form.buildings)
               AppFilterChip(
                 label: getBuildingName(item.number),
-                isSelected: item.id == form.buildingId,
+                isSelected: !isSearching && item.id == form.buildingId,
                 onTap: () => onBuildingSelected(item.id),
               ),
           ],
         ),
-        Gap.h8,
+        Gap.h12,
         AppListRowCard(
           icon: AppIcons.building,
-          title: building == null
+          title: isSearching || building == null
               ? LocaleKeys.financeIssueV2PickBuilding.tr()
               : '${getBuildingName(building.number)} · '
                   '${getBuildingZoneText(building, languageCode)}',
           subtitle: getChosenUnitsText(form.unitIds.length),
           showsChevron: false,
         ),
-        if (units != null) ...[
-          Gap.h12,
-          AppTextField(
+        Gap.h12,
+        if (isSearching && matches.isEmpty)
+          AppListRowCard(
             icon: AppIcons.search,
-            hint: LocaleKeys.financeIssueV2SearchUnits.tr(),
-            controller: searchController,
-            isOnPage: true,
+            title: LocaleKeys.financeIssueV2NoUnits.tr(),
+            showsChevron: false,
+          )
+        else if (isSearching)
+          AppSpacedColumn(
+            children: [
+              for (final (unit, unitBuilding) in matches)
+                AppSelectionCard(
+                  icon: AppIcons.house,
+                  title: unit.name,
+                  subtitle: [unit.ownerName, getBuildingName(unitBuilding.number)]
+                      .whereType<String>()
+                      .join(' · '),
+                  isSelected: form.unitIds.contains(unit.id),
+                  onTap: () => onUnitPressed(unit.id),
+                ),
+            ],
+          )
+        else if (building != null)
+          AppSpacedColumn(
+            children: [
+              for (final unit in building.units)
+                AppSelectionCard(
+                  icon: AppIcons.house,
+                  title: unit.name,
+                  subtitle: unit.ownerName,
+                  isSelected: form.unitIds.contains(unit.id),
+                  onTap: () => onUnitPressed(unit.id),
+                ),
+            ],
           ),
-          Gap.h12,
-          if (units.isEmpty)
-            AppListRowCard(
-              icon: AppIcons.search,
-              title: LocaleKeys.financeIssueV2NoUnits.tr(),
-              showsChevron: false,
-            )
-          else
-            AppSpacedColumn(
-              children: [
-                for (final unit in units)
-                  AppSelectionCard(
-                    icon: AppIcons.house,
-                    title: unit.name,
-                    subtitle: unit.ownerName,
-                    isSelected: form.unitIds.contains(unit.id),
-                    onTap: () => onUnitPressed(unit.id),
-                  ),
-              ],
-            ),
-        ],
       ],
     );
   }
