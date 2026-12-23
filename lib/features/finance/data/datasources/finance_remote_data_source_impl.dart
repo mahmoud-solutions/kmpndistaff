@@ -4,6 +4,10 @@ import '../../../../core/network/rpc_client.dart';
 import '../../../../core/utils/json_search.dart';
 import '../../../../core/utils/json_x.dart';
 import '../../domain/entities/finance_backend_entities.dart';
+import '../../domain/entities/finance_bill_detail_entity.dart'; //
+import '../../domain/entities/finance_payment_detail_entity.dart'; //
+import '../../domain/entities/finance_registration_row_entity.dart'; //
+import '../../domain/entities/finance_unit_targets_entity.dart'; //
 import 'finance_remote_data_source.dart';
 
 /// Sections W5-01 to W5-03 of the API guide (finance staff).
@@ -309,6 +313,8 @@ class FinanceRemoteDataSourceImpl implements FinanceRemoteDataSource {
       totalPiastres: json.readIntOrNull('total_piastres') ??
           json.readIntOrNull('total_amount_piastres') ??
           0,
+      alreadyBilled: json.readIntOrNull('already_billed') ?? 0, //
+      skipped: json.readListOfMaps('skipped').length, //
     );
   }
 
@@ -381,4 +387,131 @@ class FinanceRemoteDataSourceImpl implements FinanceRemoteDataSource {
         'p_note': note.trim(),
         'p_expected_version': expectedVersion,
       });
+
+  @override //
+  Future<FinanceBillDetailEntity> getBillDetail(String billId) async { //
+    final json = await _rpc.callRpcFunctionReturningObject( //
+          'bill_detail', //
+          {'p_bill_id': billId}, //
+        ) ?? //
+        const <String, dynamic>{}; //
+    return FinanceBillDetailEntity( //
+      billId: json.readStringOrNull('bill_id') ?? billId, //
+      number: json.readStringOrDefault('number'), //
+      billType: json.readStringOrDefault('bill_type', 'other'), //
+      status: json.readStringOrDefault('status', 'open'), //
+      amountPiastres: json.readIntOrNull('amount_piastres') ?? 0, //
+      balancePiastres: json.readIntOrNull('balance_piastres') ?? 0, //
+      isOverdue: json.readBoolOrDefault('is_overdue'), //
+      hasOpenDispute: json.readBoolOrDefault('has_open_dispute'), //
+      unitName: json.readStringOrNull('unit_name'), //
+      titleAr: json.readStringOrNull('title_a'), //
+      titleEn: json.readStringOrNull('title_e'), //
+      periodStart: json.readStringOrNull('period_start'), //
+      periodEnd: json.readStringOrNull('period_end'), //
+      dueOn: json.readStringOrNull('due_on'), //
+      payer: json.readStringOrNull('payer'), //
+      lines: [ //
+        for (final line in json.readListOfMaps('lines')) //
+          FinanceBillLineEntity( //
+            labelAr: line.readStringOrDefault('label_a'), //
+            labelEn: line.readStringOrDefault('label_e'), //
+            amountPiastres: line.readIntOrNull('amount_piastres') ?? 0, //
+          ), //
+      ], //
+      events: [ //
+        for (final event in json.readListOfMaps('timeline')) //
+          FinanceBillEventEntity( //
+            kind: event.readStringOrDefault('kind'), //
+            at: event.readLocalDateTimeOrNull('at'), //
+          ), //
+      ], //
+    ); //
+  } //
+
+  @override //
+  Future<void> postBillReminder(String billId) => //
+      _rpc.callRpcFunction('send_bill_reminder', {'p_bill_id': billId}); //
+
+  @override //
+  Future<FinancePaymentDetailEntity> getPaymentDetail(String paymentId) async { //
+    final json = await _rpc.callRpcFunctionReturningObject( //
+          'payment_detail', //
+          {'p_payment_id': paymentId}, //
+        ) ?? //
+        const <String, dynamic>{}; //
+    return FinancePaymentDetailEntity( //
+      paymentId: json.readStringOrNull('payment_id') ?? paymentId, //
+      status: json.readStringOrDefault('status'), //
+      amountPiastres: json.readIntOrNull('amount_piastres') ?? 0, //
+      feePiastres: json.readIntOrNull('fee_piastres') ?? 0, //
+      totalPiastres: json.readIntOrNull('total_piastres') ?? 0, //
+      purpose: json.readStringOrNull('purpose'), //
+      method: json.readStringOrNull('method'), //
+      receiptNumber: json.readStringOrNull('receipt_number'), //
+      payerName: json.readStringOrNull('payer_name'), //
+      unitName: json.readStringOrNull('unit_name'), //
+      failureCode: json.readStringOrNull('failure_code'), //
+      createdAt: json.readLocalDateTimeOrNull('created_at'), //
+      succeededAt: json.readLocalDateTimeOrNull('succeeded_at'), //
+      bills: [ //
+        for (final bill in json.readListOfMaps('bills')) //
+          FinancePaidBillEntity( //
+            billId: bill.readStringOrDefault('bill_id'), //
+            number: bill.readStringOrDefault('number'), //
+            amountPiastres: bill.readIntOrNull('amount_piastres') ?? 0, //
+            titleAr: bill.readStringOrNull('title_a'), //
+            titleEn: bill.readStringOrNull('title_e'), //
+          ), //
+      ], //
+    ); //
+  } //
+
+  @override //
+  Future<List<FinanceRegistrationRowEntity>> getRegistrations( //
+      int compoundId) async { //
+    final rows = await _rpc.callRpcFunctionReturningList( //
+      'finance_registrations_list', //
+      {'p_compound_id': compoundId}, //
+    ); //
+    return [ //
+      for (final row in rows) //
+        FinanceRegistrationRowEntity( //
+          registrationId: row.readStringOrDefault('registration_id'), //
+          relationship: row.readStringOrDefault('relationship'), //
+          openDuesPiastres: row.readIntOrNull('open_dues_piastres') ?? 0, //
+          profileName: row.readStringOrNull('profile_name'), //
+          unitName: row.readStringOrNull('unit_name'), //
+          submittedAt: row.readLocalDateTimeOrNull('submitted_at'), //
+        ), //
+    ]; //
+  } //
+
+  @override //
+  Future<List<FinanceBuildingTargetEntity>> getUnitTargets( //
+      int compoundId) async { //
+    final json = await _rpc.callRpcFunctionReturningObject( //
+          'finance_unit_targets', //
+          {'p_compound_id': compoundId}, //
+        ) ?? //
+        const <String, dynamic>{}; //
+    return [ //
+      for (final building in json.readListOfMaps('buildings')) //
+        FinanceBuildingTargetEntity( //
+          id: building.readIntOrNull('id') ?? 0, //
+          number: building.readStringOrDefault('number'), //
+          zoneNameAr: building.readStringOrDefault('zone_name_a'), //
+          zoneNameEn: building.readStringOrDefault('zone_name_e'), //
+          units: [ //
+            for (final unit in building.readListOfMaps('units')) //
+              FinanceUnitTargetEntity( //
+                id: unit.readIntOrNull('id') ?? 0, //
+                name: unit.readStringOrDefault('name'), //
+                unitType: unit.readStringOrDefault('unit_type'), //
+                ownerName: unit.readStringOrNull('owner_name'), //
+              ), //
+          ], //
+        ), //
+    ]; //
+  } //
 }

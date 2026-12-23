@@ -9,6 +9,7 @@ class FinanceDecisionEntity {
     required this.icon,
     required this.title,
     required this.line,
+    this.count = 0, //
   });
 
   final String id;
@@ -16,4 +17,5 @@ class FinanceDecisionEntity {
   final IconData icon;
   final String title;
   final String line;
+  final int count; //
 }

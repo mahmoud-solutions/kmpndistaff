@@ -78,7 +78,7 @@ class StaffFinanceRefundScreen extends StatelessWidget {
                 ),
             ],
           ),
-          pinned: refund.status == 'pending'
+          pinned: refund.status == 'pending' || refund.status == 'requested' //
               ? AppPinnedActions(
                   secondary: AppSecondaryButton(
                     label: LocaleKeys.financeBackendRejectRefund.tr(),

@@ -8,12 +8,11 @@ import '../../../../../core/theme/app_icons.dart';
 import '../../../../../core/widgets/app_home_header.dart';
 import '../../../../../core/widgets/app_lime_tile.dart';
 import '../../../../../core/widgets/app_lime_tile_pair.dart';
-import '../../../../../core/widgets/app_list_row_card.dart';
 import '../../../../../core/widgets/app_secondary_button.dart';
 import '../../../../../core/widgets/app_section_header.dart';
-import '../../../../../core/widgets/app_spaced_column.dart';
 import '../../../../../core/widgets/app_top_sheet.dart';
 import '../../../domain/entities/finance_decision_entity.dart';
+import 'finance_home_decision_tile_widget.dart'; //
 
 class FinanceHomeBody extends StatelessWidget {
   const FinanceHomeBody({
@@ -26,6 +25,8 @@ class FinanceHomeBody extends StatelessWidget {
     this.onOverduePressed,
     this.onDecisionPressed,
     this.onIssuePressed,
+    this.onNotificationsPressed, //
+    this.onCollectionPressed, //
   });
 
   final String staffName;
@@ -36,6 +37,8 @@ class FinanceHomeBody extends StatelessWidget {
   final VoidCallback? onOverduePressed;
   final ValueChanged<FinanceDecisionEntity>? onDecisionPressed;
   final VoidCallback? onIssuePressed;
+  final VoidCallback? onNotificationsPressed; //
+  final VoidCallback? onCollectionPressed; //
 
   @override
   Widget build(BuildContext context) {
@@ -51,13 +54,14 @@ class FinanceHomeBody extends StatelessWidget {
                 greeting: LocaleKeys.commonGoodMorning
                     .tr(namedArgs: {'name': staffName.split(' ').first}),
                 line: roleLine,
-                onNotificationsPressed: () {},
+                onNotificationsPressed: onNotificationsPressed, //
               ),
               Gap.h24,
               AppLimeTilePair(
-                startTile: AppLimeTile(
-                    number: collectionRate,
-                    label: LocaleKeys.financeHomeCollection.tr()),
+                startTile: AppLimeTile( //
+                    number: collectionRate, //
+                    label: LocaleKeys.financeHomeCollection.tr(), //
+                    onTap: onCollectionPressed), //
                 endTile: AppLimeTile(
                   number: '$overdueUnits',
                   label: LocaleKeys.financeHomeOverdueUnits.tr(),
@@ -72,20 +76,25 @@ class FinanceHomeBody extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppSectionHeader(title: LocaleKeys.financeHomeNeedsDecision.tr()),
-              AppSpacedColumn(
-                children: [
-                  for (final decision in decisions)
-                    AppListRowCard(
-                      icon: decision.icon,
-                      title: decision.title,
-                      subtitle: decision.line,
-                      onTap: onDecisionPressed == null
-                          ? null
-                          : () => onDecisionPressed!(decision),
-                    ),
-                ],
-              ),
+              AppSectionHeader(title: LocaleKeys.financeHomeTilesTitle.tr()), //
+              IntrinsicHeight( //
+                child: Row( //
+                crossAxisAlignment: CrossAxisAlignment.stretch, //
+                children: [ //
+                  for (final decision in decisions) ...[ //
+                    if (decision != decisions.first) Gap.w8, //
+                    Expanded( //
+                      child: FinanceHomeDecisionTileWidget( //
+                        decision: decision, //
+                        onPressed: onDecisionPressed == null //
+                            ? null //
+                            : () => onDecisionPressed!(decision), //
+                      ), //
+                    ), //
+                  ], //
+                ], //
+              ), //
+              ), //
               Gap.h12,
               AppSecondaryButton(
                 label: LocaleKeys.financeHomeIssueInvoices.tr(),

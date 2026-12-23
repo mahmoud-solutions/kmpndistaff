@@ -356,9 +356,10 @@ class StaffFinanceOverdueScreen extends StatelessWidget {
                                   'facility_booking',
                                   'visitor_passes',
                                 ],
-                                reason: LocaleKeys
-                                    .financeBackendRestrictOverdueReason
-                                    .tr(),
+                                reason: 'unpaid_dues', //
+                                note: LocaleKeys //
+                                    .financeBackendRestrictOverdueReason //
+                                    .tr(), //
                               ),
                             ),
                             onSuccess: (_) {

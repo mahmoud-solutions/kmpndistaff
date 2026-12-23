@@ -251,10 +251,14 @@ class FinanceInvoicePreviewEntity extends Equatable {
   const FinanceInvoicePreviewEntity({
     required this.count,
     required this.totalPiastres,
+    this.alreadyBilled = 0, //
+    this.skipped = 0, //
   });
 
   final int count;
   final int totalPiastres;
+  final int alreadyBilled; //
+  final int skipped; //
 
   @override
   List<Object?> get props => [count, totalPiastres];

@@ -17,6 +17,7 @@ class StorageFiles {
   static const String idDocuments = 'id-documents'; //
   static const String listings = 'listings'; //
   static const String announcements = 'announcements'; //
+  static const String receipts = 'receipts'; //
 
   /// Uploads [bytes] to [path] in [bucket] and returns the path.
   Future<String> upload({

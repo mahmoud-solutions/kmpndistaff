@@ -1,5 +1,9 @@
 import '../../../../core/result/result.dart';
 import '../entities/finance_backend_entities.dart';
+import '../entities/finance_bill_detail_entity.dart'; //
+import '../entities/finance_payment_detail_entity.dart'; //
+import '../entities/finance_registration_row_entity.dart'; //
+import '../entities/finance_unit_targets_entity.dart'; //
 
 abstract interface class FinanceRepository {
   /// finance_home figures.
@@ -81,4 +85,16 @@ abstract interface class FinanceRepository {
       {required String registrationId,
       required String note,
       required int expectedVersion});
+
+  ResultFuture<FinanceBillDetailEntity> getBillDetail(String billId); //
+
+  ResultVoid postBillReminder(String billId); //
+
+  ResultFuture<FinancePaymentDetailEntity> getPaymentDetail(String paymentId); //
+
+  ResultFuture<List<FinanceRegistrationRowEntity>> getRegistrations( //
+      int compoundId); //
+
+  ResultFuture<List<FinanceBuildingTargetEntity>> getUnitTargets( //
+      int compoundId); //
 }

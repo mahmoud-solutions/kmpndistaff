@@ -21,6 +21,7 @@ import '../../domain/entities/finance_decision_entity.dart';
 import '../../domain/entities/finance_decision_kind.dart';
 import '../../domain/usecases/get_finance_home.dart';
 import '../../domain/usecases/get_finance_rows.dart';
+import '../../helpers/finance_helpers.dart'; //
 import '../finance_routes.dart';
 import '../widgets/finance_home/finance_home_body.dart';
 import '../widgets/finance_shared/finance_amount_list_body_widget.dart';
@@ -37,6 +38,7 @@ class StaffFinanceHomeScreen extends StatelessWidget {
           (compoundId) => serviceLocator<GetFinanceHome>()(compoundId)),
       surface: AppSurface.dark,
       hasTabBar: true,
+      refreshEvery: const Duration(minutes: 1), //
       builder: (context, home, reload) => AppScaffold(
         surface: AppSurface.dark,
         hasTabBar: true,
@@ -49,49 +51,48 @@ class StaffFinanceHomeScreen extends StatelessWidget {
           roleLine: LocaleKeys.rolesFinanceTitle.tr(),
           collectionRate: ltrIsolate('${home.collectionPercent}%'),
           overdueUnits: home.lateUnits,
-          decisions: [
-            if (home.pendingRefunds > 0)
-              FinanceDecisionEntity(
-                id: 'refunds',
-                kind: FinanceDecisionKind.refund,
-                icon: AppIcons.undo2,
-                title: LocaleKeys.financeBackendRefunds.tr(namedArgs: {
-                  'count': ltrIsolate('${home.pendingRefunds}'),
-                }),
-                line: LocaleKeys.financeBackendDecide.tr(),
-              ),
-            if (home.pendingDisputes > 0)
-              FinanceDecisionEntity(
-                id: 'disputes',
-                kind: FinanceDecisionKind.dispute,
-                icon: AppIcons.messageSquare,
-                title: LocaleKeys.financeBackendDisputes.tr(namedArgs: {
-                  'count': ltrIsolate('${home.pendingDisputes}'),
-                }),
-                line: LocaleKeys.financeBackendDecide.tr(),
-              ),
-            if (home.pendingRegistrations > 0)
-              FinanceDecisionEntity(
-                id: 'registrations',
-                kind: FinanceDecisionKind.registration,
-                icon: AppIcons.userPlus,
-                title: LocaleKeys.financeBackendRegistrations.tr(namedArgs: {
-                  'count': ltrIsolate('${home.pendingRegistrations}'),
-                }),
-                line: LocaleKeys.financeBackendDecide.tr(),
-              ),
-          ],
+          decisions: [ //
+            FinanceDecisionEntity( //
+              id: 'refunds', //
+              kind: FinanceDecisionKind.refund, //
+              icon: AppIcons.undo2, //
+              title: LocaleKeys.financeHomeTilesRefunds.tr(), //
+              line: '', //
+              count: home.pendingRefunds, //
+            ), //
+            FinanceDecisionEntity( //
+              id: 'disputes', //
+              kind: FinanceDecisionKind.dispute, //
+              icon: AppIcons.messageSquareWarning, //
+              title: LocaleKeys.financeHomeTilesDisputes.tr(), //
+              line: '', //
+              count: home.pendingDisputes, //
+            ), //
+            FinanceDecisionEntity( //
+              id: 'registrations', //
+              kind: FinanceDecisionKind.registration, //
+              icon: AppIcons.userPlus, //
+              title: LocaleKeys.financeHomeTilesRegistrations.tr(), //
+              line: '', //
+              count: home.pendingRegistrations, //
+            ), //
+          ], //
           onOverduePressed: () => context.push(FinanceRoutes.overdue),
-          onDecisionPressed: (decision) {
+          onDecisionPressed: (decision) async { //
             switch (decision.kind) {
               case FinanceDecisionKind.refund:
                 context.go(FinanceRoutes.refunds);
               case FinanceDecisionKind.dispute:
-                context.push(FinanceRoutes.disputes);
+                await context.push(FinanceRoutes.disputes); //
+                await reload(); //
               case FinanceDecisionKind.registration:
-                context.go(FinanceRoutes.invoices);
+                await context.push(FinanceRoutes.registrations); //
+                await reload(); //
             }
           },
+          onNotificationsPressed: () => //
+              context.push(FinanceRoutes.notifications), //
+          onCollectionPressed: () => context.push(FinanceRoutes.reports), //
           onIssuePressed: () => context.push(FinanceRoutes.issue),
         ),
       ),
@@ -152,7 +153,7 @@ class StaffFinanceListScreen extends StatelessWidget {
 
   List<String> get _filterCodes => switch (kind) {
         FinanceListKind.invoices => const ['due', 'overdue', 'paid'],
-        FinanceListKind.payments => const ['today', 'week'],
+        FinanceListKind.payments => financePaymentRangeCodes, //
         FinanceListKind.refunds => const ['pending', 'automatic', 'rejected'],
       };
 
@@ -165,6 +166,8 @@ class StaffFinanceListScreen extends StatelessWidget {
         FinanceListKind.payments => [
             LocaleKeys.commonToday.tr(),
             LocaleKeys.financePaymentsWeek.tr(),
+            LocaleKeys.financePaymentV2Month.tr(), //
+            LocaleKeys.commonAll.tr(), //
           ],
         FinanceListKind.refunds => [
             LocaleKeys.financeRefundsPending.tr(),
@@ -227,12 +230,14 @@ class StaffFinanceListScreen extends StatelessWidget {
               ],
               initialFilterIndex: filterIndex,
               onFilterSelected: context.read<SelectionCubit>().select,
-              onRowPressed: kind == FinanceListKind.refunds
-                  ? (row) async {
-                      await context.push(FinanceRoutes.refund(row.id));
-                      await reload();
-                    }
-                  : null,
+              onRowPressed: (row) async { //
+                await context.push(switch (kind) { //
+                  FinanceListKind.invoices => FinanceRoutes.invoice(row.id), //
+                  FinanceListKind.payments => FinanceRoutes.payment(row.id), //
+                  FinanceListKind.refunds => FinanceRoutes.refund(row.id), //
+                }); //
+                await reload(); //
+              }, //
               rows: [
                 for (final row in rows)
                   FinanceAmountRowEntity(

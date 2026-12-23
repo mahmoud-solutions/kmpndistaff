@@ -1,4 +1,8 @@
 import '../../domain/entities/finance_backend_entities.dart';
+import '../../domain/entities/finance_bill_detail_entity.dart'; //
+import '../../domain/entities/finance_payment_detail_entity.dart'; //
+import '../../domain/entities/finance_registration_row_entity.dart'; //
+import '../../domain/entities/finance_unit_targets_entity.dart'; //
 
 /// Calls of the Finance feature to the backend. Errors are thrown and
 /// turned into a Failure by the repository.
@@ -66,4 +70,14 @@ abstract interface class FinanceRemoteDataSource {
       {required String registrationId,
       required String note,
       required int expectedVersion});
+
+  Future<FinanceBillDetailEntity> getBillDetail(String billId); //
+
+  Future<void> postBillReminder(String billId); //
+
+  Future<FinancePaymentDetailEntity> getPaymentDetail(String paymentId); //
+
+  Future<List<FinanceRegistrationRowEntity>> getRegistrations(int compoundId); //
+
+  Future<List<FinanceBuildingTargetEntity>> getUnitTargets(int compoundId); //
 }

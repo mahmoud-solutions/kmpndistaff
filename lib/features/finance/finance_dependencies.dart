@@ -20,6 +20,11 @@ import 'domain/usecases/issue_finance_invoice_run.dart';
 import 'domain/usecases/get_finance_registration_review.dart';
 import 'domain/usecases/confirm_finance_registration.dart';
 import 'domain/usecases/hold_finance_registration.dart';
+import 'domain/usecases/get_finance_bill_detail_use_case.dart'; //
+import 'domain/usecases/post_finance_bill_reminder_use_case.dart'; //
+import 'domain/usecases/get_finance_payment_detail_use_case.dart'; //
+import 'domain/usecases/get_finance_registrations_use_case.dart'; //
+import 'domain/usecases/get_finance_unit_targets_use_case.dart'; //
 
 /// Everything the Finance feature needs, created on first use.
 void registerFinanceFeature() {
@@ -61,5 +66,15 @@ void registerFinanceFeature() {
     ..registerLazySingleton(
         () => ConfirmFinanceRegistration(serviceLocator<FinanceRepository>()))
     ..registerLazySingleton(
-        () => HoldFinanceRegistration(serviceLocator<FinanceRepository>()));
+        () => HoldFinanceRegistration(serviceLocator<FinanceRepository>()))
+    ..registerLazySingleton(() => //
+        GetFinanceBillDetailUseCase(serviceLocator<FinanceRepository>())) //
+    ..registerLazySingleton(() => //
+        PostFinanceBillReminderUseCase(serviceLocator<FinanceRepository>())) //
+    ..registerLazySingleton(() => //
+        GetFinancePaymentDetailUseCase(serviceLocator<FinanceRepository>())) //
+    ..registerLazySingleton(() => //
+        GetFinanceRegistrationsUseCase(serviceLocator<FinanceRepository>())) //
+    ..registerLazySingleton(() => //
+        GetFinanceUnitTargetsUseCase(serviceLocator<FinanceRepository>())); //
 }

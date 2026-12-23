@@ -1,5 +1,9 @@
 import '../../../../core/result/result.dart';
 import '../../domain/entities/finance_backend_entities.dart';
+import '../../domain/entities/finance_bill_detail_entity.dart'; //
+import '../../domain/entities/finance_payment_detail_entity.dart'; //
+import '../../domain/entities/finance_registration_row_entity.dart'; //
+import '../../domain/entities/finance_unit_targets_entity.dart'; //
 import '../../domain/repositories/finance_repository.dart';
 import '../datasources/finance_remote_data_source.dart';
 
@@ -132,4 +136,27 @@ class FinanceRepositoryImpl implements FinanceRepository {
           registrationId: registrationId,
           note: note,
           expectedVersion: expectedVersion));
+
+  @override //
+  ResultFuture<FinanceBillDetailEntity> getBillDetail(String billId) => //
+      runAndCatchFailure(() => _remote.getBillDetail(billId)); //
+
+  @override //
+  ResultVoid postBillReminder(String billId) => //
+      runAndCatchFailure(() => _remote.postBillReminder(billId)); //
+
+  @override //
+  ResultFuture<FinancePaymentDetailEntity> getPaymentDetail( //
+          String paymentId) => //
+      runAndCatchFailure(() => _remote.getPaymentDetail(paymentId)); //
+
+  @override //
+  ResultFuture<List<FinanceRegistrationRowEntity>> getRegistrations( //
+          int compoundId) => //
+      runAndCatchFailure(() => _remote.getRegistrations(compoundId)); //
+
+  @override //
+  ResultFuture<List<FinanceBuildingTargetEntity>> getUnitTargets( //
+          int compoundId) => //
+      runAndCatchFailure(() => _remote.getUnitTargets(compoundId)); //
 }

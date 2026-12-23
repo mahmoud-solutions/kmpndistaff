@@ -50,14 +50,18 @@ class AppFilterChip extends StatelessWidget {
                 ? Border.all(color: palette.outline, width: AppSizes.hairline)
                 : null,
           ),
-          child: AppIconLabel(
-            label: label,
-            icon: icon,
-            style: isSelected ? AppTextStyles.labelStrong : AppTextStyles.label,
-            color: foreground,
-            iconSize: AppSizes.iconSmall,
-            gap: Gap.w4,
-          ),
+          child: FittedBox( //
+            fit: BoxFit.scaleDown, //
+            child: AppIconLabel( //
+              label: label, //
+              icon: icon, //
+              style: //
+                  isSelected ? AppTextStyles.labelStrong : AppTextStyles.label, //
+              color: foreground, //
+              iconSize: AppSizes.iconSmall, //
+              gap: Gap.w4, //
+            ), //
+          ), //
         ),
       ),
     );

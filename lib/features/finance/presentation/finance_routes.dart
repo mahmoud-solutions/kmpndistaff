@@ -20,6 +20,12 @@ import 'screens/staff_finance_refund_screen.dart';
 import 'screens/finance_refunds_screen.dart';
 import 'screens/finance_registration_screen.dart';
 import 'screens/finance_reports_screen.dart';
+import '../../gate/presentation/screens/staff_gate_notifications_screen.dart'; //
+import 'screens/finance_bill/finance_bill_page.dart'; //
+import 'screens/finance_dispute/finance_dispute_page.dart'; //
+import 'screens/finance_issue/finance_issue_page.dart'; //
+import 'screens/finance_payment/finance_payment_page.dart'; //
+import 'screens/finance_registrations/finance_registrations_page.dart'; //
 
 abstract final class FinanceRoutes {
   static const String home = '/finance/home';
@@ -41,6 +47,10 @@ abstract final class FinanceRoutes {
   static const String reportsSegment = 'reports';
   static const String reports = '$more/$reportsSegment';
   static const String registrationSegment = 'registration/:$idParam';
+  static const String registrationsSegment = 'registrations'; //
+  static const String registrations = '$home/$registrationsSegment'; //
+  static const String notificationsSegment = 'notifications'; //
+  static const String notifications = '$home/$notificationsSegment'; //
 
   static String invoice(String id) => '$invoices/invoice/$id';
 
@@ -88,9 +98,19 @@ abstract final class FinanceRoutes {
             path: issueSegment,
             parentNavigatorKey: rootNavigatorKey,
             builder: (context, state) => AppEnv.hasBackend
-                ? const StaffFinanceIssueScreen()
+                ? const FinanceIssuePage() //
                 : const FinanceIssueScreen(),
           ),
+          GoRoute( //
+            path: registrationsSegment, //
+            parentNavigatorKey: rootNavigatorKey, //
+            builder: (context, state) => const FinanceRegistrationsPage(), //
+          ), //
+          GoRoute( //
+            path: notificationsSegment, //
+            parentNavigatorKey: rootNavigatorKey, //
+            builder: (context, state) => const StaffGateNotificationsScreen(), //
+          ), //
           _refundRoute(rootNavigatorKey),
           _disputeRoute(rootNavigatorKey),
           GoRoute(
@@ -105,16 +125,18 @@ abstract final class FinanceRoutes {
           GoRoute(
             path: invoiceSegment,
             parentNavigatorKey: rootNavigatorKey,
-            builder: (context, state) =>
-                FinanceInvoiceScreen(invoiceId: _id(state)),
+            builder: (context, state) => AppEnv.hasBackend //
+                ? FinanceBillPage(billId: _id(state)) //
+                : FinanceInvoiceScreen(invoiceId: _id(state)), //
           ),
         ],
       'payments' => [
           GoRoute(
             path: paymentSegment,
             parentNavigatorKey: rootNavigatorKey,
-            builder: (context, state) =>
-                FinancePaymentScreen(paymentId: _id(state)),
+            builder: (context, state) => AppEnv.hasBackend //
+                ? FinancePaymentPage(paymentId: _id(state)) //
+                : FinancePaymentScreen(paymentId: _id(state)), //
           ),
         ],
       'refunds' => [_refundRoute(rootNavigatorKey)],
@@ -162,7 +184,7 @@ abstract final class FinanceRoutes {
         path: disputeSegment,
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) => AppEnv.hasBackend
-            ? StaffFinanceDisputeScreen(disputeId: _id(state))
+            ? FinanceDisputePage(disputeId: _id(state)) //
             : FinanceDisputeScreen(disputeId: _id(state)),
       );
 }
