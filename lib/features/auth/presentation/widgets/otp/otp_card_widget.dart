@@ -21,6 +21,7 @@ class OtpCardWidget extends StatelessWidget {
     required this.resendSeconds,
     this.codeLength = 4,
     this.isConfirming = false,
+    this.wrongCodeCount = 0, //
     this.onEditNumberPressed,
     this.onCodeCompleted,
     this.onConfirmPressed,
@@ -33,6 +34,7 @@ class OtpCardWidget extends StatelessWidget {
   /// The backend sends 6-digit codes; the design sample shows 4.
   final int codeLength;
   final bool isConfirming;
+  final int wrongCodeCount; //
   final VoidCallback? onEditNumberPressed;
   final ValueChanged<String>? onCodeCompleted;
   final VoidCallback? onConfirmPressed;
@@ -51,7 +53,11 @@ class OtpCardWidget extends StatelessWidget {
           ),
           OtpPhoneRowWidget(phone: phone, onEditPressed: onEditNumberPressed),
           Gap.h20,
-          AppOtpField(length: codeLength, onCompleted: onCodeCompleted),
+          AppOtpField( //
+            key: ValueKey(wrongCodeCount), //
+            length: codeLength, //
+            onCompleted: onCodeCompleted, //
+          ), //
           Gap.h16,
           Text(
             LocaleKeys.authOtpAutoFill.tr(),

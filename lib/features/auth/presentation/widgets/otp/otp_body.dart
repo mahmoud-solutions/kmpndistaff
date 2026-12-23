@@ -10,6 +10,7 @@ class OtpBody extends StatelessWidget {
     required this.resendSeconds,
     this.codeLength = 4,
     this.isConfirming = false,
+    this.wrongCodeCount = 0, //
     this.onEditNumberPressed,
     this.onCodeCompleted,
     this.onConfirmPressed,
@@ -20,6 +21,7 @@ class OtpBody extends StatelessWidget {
   final int resendSeconds;
   final int codeLength;
   final bool isConfirming;
+  final int wrongCodeCount; //
   final VoidCallback? onEditNumberPressed;
   final ValueChanged<String>? onCodeCompleted;
   final VoidCallback? onConfirmPressed;
@@ -34,6 +36,7 @@ class OtpBody extends StatelessWidget {
         resendSeconds: resendSeconds,
         codeLength: codeLength,
         isConfirming: isConfirming,
+        wrongCodeCount: wrongCodeCount, //
         onEditNumberPressed: onEditNumberPressed,
         onCodeCompleted: onCodeCompleted,
         onConfirmPressed: onConfirmPressed,

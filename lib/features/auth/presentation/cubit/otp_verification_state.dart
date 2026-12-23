@@ -9,6 +9,7 @@ class OtpVerificationState extends Equatable {
     this.status = OtpVerificationStatus.idle,
     this.resendAfterSeconds = 0,
     this.codeSendCount = 1,
+    this.wrongCodeCount = 0, //
     this.failure,
   });
 
@@ -20,6 +21,7 @@ class OtpVerificationState extends Equatable {
   /// 1 for the first code, +1 for every resend: the screen restarts its
   /// countdowns and clears the boxes when this changes.
   final int codeSendCount;
+  final int wrongCodeCount; //
   final Failure? failure;
 
   bool get isBusy =>
@@ -30,17 +32,19 @@ class OtpVerificationState extends Equatable {
     OtpVerificationStatus? status,
     int? resendAfterSeconds,
     int? codeSendCount,
+    int? wrongCodeCount, //
     Failure? failure,
   }) {
     return OtpVerificationState(
       status: status ?? this.status,
       resendAfterSeconds: resendAfterSeconds ?? this.resendAfterSeconds,
       codeSendCount: codeSendCount ?? this.codeSendCount,
+      wrongCodeCount: wrongCodeCount ?? this.wrongCodeCount, //
       failure: failure,
     );
   }
 
   @override
   List<Object?> get props =>
-      [status, resendAfterSeconds, codeSendCount, failure];
+      [status, resendAfterSeconds, codeSendCount, wrongCodeCount, failure]; //
 }

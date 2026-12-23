@@ -50,6 +50,7 @@ class _StaffSignInCodeScreenState extends State<StaffSignInCodeScreen> {
               resendSeconds: state.resendAfterSeconds,
               codeLength: OtpVerificationCubit.codeLength,
               isConfirming: state.status == OtpVerificationStatus.verifying,
+              wrongCodeCount: state.wrongCodeCount, //
               onEditNumberPressed: () => context.pop(),
               onCodeCompleted: (code) {
                 _enteredCode = code;

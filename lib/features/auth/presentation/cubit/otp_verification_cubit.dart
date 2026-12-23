@@ -39,6 +39,7 @@ class OtpVerificationCubit extends Cubit<OtpVerificationState> {
         _lastRejectedCode = code;
         emit(state.copyWith(
           status: OtpVerificationStatus.failure,
+          wrongCodeCount: state.wrongCodeCount + 1, //
           failure: failure,
         ));
       },

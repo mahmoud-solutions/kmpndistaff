@@ -22,6 +22,7 @@ class AppOtpField extends StatefulWidget {
 class _AppOtpFieldState extends State<AppOtpField> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
+  String _lastCompletedCode = ''; //
 
   @override
   void initState() {
@@ -32,8 +33,11 @@ class _AppOtpFieldState extends State<AppOtpField> {
 
   void _onChanged() {
     setState(() {});
-    if (_controller.text.length == widget.length) {
-      widget.onCompleted?.call(_controller.text);
+    final text = _controller.text; //
+    if (text.length < widget.length) _lastCompletedCode = ''; //
+    if (text.length == widget.length && text != _lastCompletedCode) { //
+      _lastCompletedCode = text; //
+      widget.onCompleted?.call(text); //
     }
   }
 
@@ -47,29 +51,9 @@ class _AppOtpFieldState extends State<AppOtpField> {
   @override
   Widget build(BuildContext context) {
     final code = _controller.text;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _focusNode.requestFocus,
-      child: Stack(
+    return Stack( //
         alignment: Alignment.center,
         children: [
-          Opacity(
-            opacity: 0,
-            child: TextField(
-              controller: _controller,
-              focusNode: _focusNode,
-              autofocus: widget.autofocus,
-              keyboardType: TextInputType.number,
-              autofillHints: const [AutofillHints.oneTimeCode],
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(widget.length),
-              ],
-              showCursor: false,
-              cursorColor: AppColors.transparent,
-              decoration: const InputDecoration.collapsed(hintText: null),
-            ),
-          ),
           Directionality(
             textDirection: TextDirection.ltr,
             child: LayoutBuilder(
@@ -106,8 +90,29 @@ class _AppOtpFieldState extends State<AppOtpField> {
               },
             ),
           ),
+          Positioned.fill( //
+            child: Opacity( //
+              opacity: 0, //
+              child: TextField( //
+                controller: _controller, //
+                focusNode: _focusNode, //
+                autofocus: widget.autofocus, //
+                keyboardType: TextInputType.number, //
+                autofillHints: const [AutofillHints.oneTimeCode], //
+                inputFormatters: [ //
+                  FilteringTextInputFormatter.digitsOnly, //
+                  LengthLimitingTextInputFormatter(widget.length), //
+                ], //
+                expands: true, //
+                maxLines: null, //
+                enableInteractiveSelection: false, //
+                showCursor: false, //
+                cursorColor: AppColors.transparent, //
+                decoration: const InputDecoration.collapsed(hintText: null), //
+              ), //
+            ), //
+          ), //
         ],
-      ),
-    );
+    ); //
   }
 }
