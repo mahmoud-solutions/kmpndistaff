@@ -11,7 +11,6 @@ import 'package:kmpndi_staff/core/router/app_routes.dart';
 import 'package:kmpndi_staff/core/theme/app_colors.dart';
 import 'package:kmpndi_staff/core/theme/app_dimensions.dart';
 import 'package:kmpndi_staff/core/theme/app_text_styles.dart';
-import 'package:kmpndi_staff/core/widgets/app_brand_mark.dart';
 import 'package:kmpndi_staff/core/widgets/app_loading_spinner.dart';
 import 'package:kmpndi_staff/core/widgets/app_scaffold.dart';
 import 'package:kmpndi_staff/core/widgets/app_surface_scope.dart';
@@ -65,18 +64,9 @@ class SplashBrandWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const AppBrandMark(),
-        Gap.h16,
-        Text(LocaleKeys.authWordmark.tr(),
-            style: AppTextStyles.display.tint(AppColors.white)),
-        Gap.h4,
-        Text(LocaleKeys.authTagline.tr(),
-            style: AppTextStyles.body.tint(AppColors.grey400)),
-      ],
-    );
+    return Text(LocaleKeys.authWordmark.tr(),
+        textAlign: TextAlign.center,
+        style: AppTextStyles.countdown.tint(AppColors.white));
   }
 }
 

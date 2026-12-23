@@ -196,7 +196,7 @@
     "components": "مكونات التصميم"
   },
   "auth": {
-    "wordmark": "كمبوندي",
+    "wordmark": "KMPNDI staff",
     "tagline": "تطبيق فريق العمل",
     "loginTitle": "تسجيل الدخول",
     "loginHeading": "أدخل رقم هاتفك",
@@ -2460,7 +2460,9 @@
       "readRate": "نسبة القراءة",
       "publishingSoon": "يُنشر قريبًا",
       "publishNow": "نشر الآن",
-      "new": "إعلان جديد"
+      "new": "إعلان جديد",
+      "latestPublished": "آخر الإعلانات المنشورة",
+      "noPublished": "لم يُنشر أي إعلان بعد"
     },
     "new": {
       "type": "النوع",
@@ -2529,6 +2531,75 @@
       "scheduledAt": "يُنشر {time}",
       "publishNow": "انشر الآن",
       "publishNowQuestion": "سيصل الإعلان إلى المستلمين فورًا بدل موعده المجدول."
+    },
+    "compose": {
+      "general": "عام",
+      "photo": "صورة (اختيارية)",
+      "addPhoto": "أضف صورة",
+      "addPhotoLine": "تظهر أعلى الإعلان عند السكان",
+      "changePhoto": "تغيير الصورة",
+      "deletePhoto": "حذف الصورة",
+      "timeInPast": "اختر وقتًا لاحقًا للإرسال",
+      "audienceLine": "يصل إلى {count} ساكن",
+      "scheduleHint": "يُحفظ الإعلان ويُرسَل تلقائيًا في موعده",
+      "nowHint": "يصل الإشعار للسكان فور النشر",
+      "schedule": "جدولة الإعلان"
+    },
+    "when": {
+      "title": "متى يُرسَل هذا الإعلان؟",
+      "now": "الآن",
+      "nowLine": "يُرسَل فور الضغط على نشر",
+      "today": "اليوم",
+      "todayLine": "اختر الساعة",
+      "custom": "تاريخ ووقت محددان",
+      "customLine": "اختر اليوم ثم الساعة",
+      "confirm": "تأكيد الموعد",
+      "todayAt": "اليوم {time}"
+    },
+    "pick": {
+      "all": "كل السكان",
+      "zone": "منطقة معينة",
+      "building": "عمارة أو وحدات محددة",
+      "owners": "المُلّاك فقط",
+      "tenants": "المستأجرون فقط",
+      "count": "{count} ساكن",
+      "pickZone": "اختر المنطقة",
+      "pickBuilding": "اختر العمارة",
+      "pickUnits": "اختر الوحدات",
+      "allUnits": "كل وحدات العمارة",
+      "searchUnits": "ابحث باسم أو رقم الوحدة",
+      "noUnits": "لا توجد وحدات بهذا الاسم",
+      "noZones": "لا توجد مناطق مسجلة",
+      "noBuildings": "لا توجد عمارات مسجلة",
+      "buildingName": "عمارة {number}",
+      "buildingLine": "{zone} · {count} ساكن",
+      "zoneLine": "{buildings} عمارة · {count} ساكن",
+      "unitLine": "{count} ساكن",
+      "unitsChosen": "{building}: {count} وحدة",
+      "pickFirst": "اختر من القائمة أولًا",
+      "confirm": "تأكيد الجمهور"
+    },
+    "detail": {
+      "title": "تفاصيل الإعلان",
+      "audience": "الجمهور",
+      "publishedAt": "نُشر",
+      "scheduledFor": "موعد النشر",
+      "createdAt": "أُنشئ",
+      "reads": "القراءة",
+      "readsLine": "قرأه {read} من {total}",
+      "readers": "من قرأ الإعلان",
+      "noReaders": "لم يقرأه أحد بعد",
+      "published": "منشور",
+      "scheduled": "مجدول",
+      "draft": "مسودة",
+      "willReach": "سيصل إلى {count} ساكن"
+    },
+    "readRate": {
+      "title": "نسبة القراءة",
+      "summary": "قُرئ {read} من {total} إشعار وصل للسكان",
+      "line": "لكل إعلان منشور: كم ساكن وصله وكم واحد فتحه",
+      "byAnnouncement": "حسب الإعلان",
+      "empty": "لا توجد إعلانات منشورة بعد"
     }
   },
   "finance": {

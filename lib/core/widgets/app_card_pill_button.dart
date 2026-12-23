@@ -15,6 +15,7 @@ class AppCardPillButton extends StatelessWidget {
     required this.foregroundColor,
     this.onPressed,
     this.isIconAfterLabel = false,
+    this.borderColor, //
   });
 
   final String label;
@@ -23,6 +24,7 @@ class AppCardPillButton extends StatelessWidget {
   final Color foregroundColor;
   final VoidCallback? onPressed;
   final bool isIconAfterLabel;
+  final Color? borderColor; //
 
   @override
   Widget build(BuildContext context) {
@@ -35,8 +37,12 @@ class AppCardPillButton extends StatelessWidget {
           height: AppSizes.cardButton,
           alignment: Alignment.center,
           padding: EdgeInsets.symmetric(horizontal: AppSpace.s8),
-          decoration: BoxDecoration(
-              color: backgroundColor, borderRadius: AppRadii.pillAll),
+          decoration: BoxDecoration( //
+              color: backgroundColor, //
+              border: borderColor == null //
+                  ? null //
+                  : Border.all(color: borderColor!, width: 1.5), //
+              borderRadius: AppRadii.pillAll), //
           child: AppIconLabel(
             label: label,
             icon: icon,

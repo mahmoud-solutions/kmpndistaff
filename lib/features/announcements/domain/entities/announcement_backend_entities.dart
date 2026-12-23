@@ -9,6 +9,8 @@ class AnnouncementsHomeEntity extends Equatable {
     this.nextSubject,
     this.nextSendAt,
     this.nextRecipients,
+    this.publishedCount = 0, //
+    this.recentPublished = const [], //
   });
 
   final int scheduledCount;
@@ -19,9 +21,12 @@ class AnnouncementsHomeEntity extends Equatable {
   final String? nextSubject;
   final DateTime? nextSendAt;
   final int? nextRecipients;
+  final int publishedCount; //
+  final List<AnnouncementRowEntity> recentPublished; //
 
   @override
-  List<Object?> get props => [scheduledCount, readRate, nextId];
+  List<Object?> get props => //
+      [scheduledCount, readRate, nextId, publishedCount, recentPublished]; //
 }
 
 /// The filters of `announcements_list`.
@@ -46,6 +51,7 @@ class AnnouncementRowEntity extends Equatable {
     this.publishedAt,
     this.recipientCount = 0,
     this.readRate = 0,
+    this.readCount = 0, //
   });
 
   final int id;
@@ -58,6 +64,7 @@ class AnnouncementRowEntity extends Equatable {
   final DateTime? publishedAt;
   final int recipientCount;
   final int readRate;
+  final int readCount; //
 
   @override
   List<Object?> get props => [id, status, readRate];

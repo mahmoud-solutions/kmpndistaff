@@ -43,7 +43,10 @@ class _AppReplyBarState extends State<AppReplyBar> {
       padding: EdgeInsetsDirectional.only(
           start: AppSpace.s20, end: AppSizes.replyBarInset),
       decoration:
-          BoxDecoration(color: palette.card, borderRadius: AppRadii.pillAll),
+          BoxDecoration( //
+              color: palette.card, //
+              border: palette.cardBorder, //
+              borderRadius: AppRadii.pillAll), //
       child: Row(
         children: [
           Expanded(

@@ -23,13 +23,9 @@ class AnnouncementsHomeScreen extends StatelessWidget {
         roleLine: LocaleKeys.announcementsHomeRoleTitle.tr(),
         scheduledCount: 2,
         readRate: ltrIsolate('84%'),
-        nextTime: LocaleKeys.announcementsSampleTodayAt
-            .tr(namedArgs: {'time': formatClock('18:00')}),
-        nextTitle: LocaleKeys.announcementsSampleWaterCut.tr(),
-        nextLine: LocaleKeys.announcementsSampleAllResidentsLine
-            .tr(namedArgs: {'count': '1240'}),
+        posts: const [], //
         onScheduledPressed: () => context.go(AnnouncementsRoutes.posts),
-        onPublishNowPressed: () {},
+        onReadRatePressed: () => context.go(AnnouncementsRoutes.posts), //
         onNewPressed: () => context.push(AnnouncementsRoutes.newAnnouncement),
       ),
     );

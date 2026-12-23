@@ -28,6 +28,7 @@ class AppShortcutChip extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: AppSpace.s20),
           alignment: Alignment.center,
           decoration: BoxDecoration(
+              border: context.palette.cardBorder, //
               color: palette.chip, borderRadius: AppRadii.pillAll),
           child: AppIconLabel(
             label: label,

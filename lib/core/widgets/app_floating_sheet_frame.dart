@@ -24,6 +24,7 @@ class AppFloatingSheetFrame extends StatelessWidget {
             padding: EdgeInsetsDirectional.fromSTEB(
                 AppSpace.s24, AppSpace.s8, AppSpace.s24, AppSpace.s24),
             decoration: BoxDecoration(
+                border: context.palette.cardBorder, //
                 color: context.palette.sheet, borderRadius: AppRadii.sheetAll),
             child: Column(
               mainAxisSize: MainAxisSize.min,

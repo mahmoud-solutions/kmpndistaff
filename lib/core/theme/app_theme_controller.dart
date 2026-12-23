@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 class AppThemeController extends ValueNotifier<ThemeMode> {
-  AppThemeController._() : super(ThemeMode.light);
+  AppThemeController._() : super(ThemeMode.dark); //
 
   static final AppThemeController instance = AppThemeController._();
 

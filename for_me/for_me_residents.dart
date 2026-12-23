@@ -7946,6 +7946,7 @@ class ResidentsInboxCategoryTileWidget extends StatelessWidget {
       builder: (context, pressed) => Container(
         padding: EdgeInsets.all(AppSpace.s16),
         decoration: BoxDecoration(
+          border: palette.cardBorder,
           color: pressed ? palette.pressed : palette.card,
           borderRadius: AppRadii.cardAll,
         ),
@@ -7959,6 +7960,7 @@ class ResidentsInboxCategoryTileWidget extends StatelessWidget {
                   height: AppSizes.avatar,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
+                      border: palette.circleBorder,
                       color: palette.circle, shape: BoxShape.circle),
                   child: Icon(category.icon,
                       size: AppSizes.icon, color: palette.iconPlain),

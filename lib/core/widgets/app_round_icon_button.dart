@@ -31,6 +31,7 @@ class AppRoundIconButton extends StatelessWidget {
         height: AppSizes.roundButton,
         alignment: Alignment.center,
         decoration: BoxDecoration(
+          border: context.palette.circleBorder, //
           color: pressed
               ? palette.pressed
               : isFilled

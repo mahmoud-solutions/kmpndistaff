@@ -22,6 +22,7 @@ class AppLetterAvatar extends StatelessWidget {
       height: diameter,
       alignment: Alignment.center,
       decoration: BoxDecoration(
+          border: context.palette.circleBorder, //
           color: isOnCard ? palette.circle : palette.circleOnPage,
           shape: BoxShape.circle),
       child: Icon(AppIcons.user, //

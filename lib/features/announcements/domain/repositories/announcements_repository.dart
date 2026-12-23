@@ -1,5 +1,10 @@
+import 'dart:typed_data'; //
+
 import '../../../../core/result/result.dart';
+import '../entities/announcement_audience_entity.dart'; //
 import '../entities/announcement_backend_entities.dart';
+import '../entities/announcement_detail_entity.dart'; //
+import '../entities/announcement_targets_entity.dart'; //
 
 abstract interface class AnnouncementsRepository {
   /// announcements_home figures.
@@ -28,4 +33,18 @@ abstract interface class AnnouncementsRepository {
 
   /// mp_list_zones: zones of the compound.
   ResultFuture<List<AnnouncementZoneEntity>> getZones(int compoundId);
+
+  ResultFuture<AnnouncementTargetsEntity> getTargets(int compoundId); //
+
+  ResultFuture<AnnouncementDetailEntity> getDetail(int id); //
+
+  ResultVoid postAnnouncement({ //
+    required int compoundId, //
+    required String typeCode, //
+    required String subject, //
+    required String body, //
+    required AnnouncementAudienceEntity audience, //
+    DateTime? sendAt, //
+    Uint8List? photoBytes, //
+  }); //
 }

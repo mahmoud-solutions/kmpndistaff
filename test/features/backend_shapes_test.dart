@@ -599,7 +599,8 @@ void main() {
       ],
     });
 
-    final zones = await AnnouncementsRemoteDataSourceImpl(rpc).getZones(1);
+    final zones = await AnnouncementsRemoteDataSourceImpl(rpc, _FakeStorageFiles()) //
+        .getZones(1); //
 
     expect(rpc.calls.single.$1, 'mp_list_zones');
     expect(rpc.calls.single.$2, {'p_compound_id': 1});
@@ -616,7 +617,7 @@ void main() {
       'save_announcement': {'id': 77},
       'schedule_announcement': null,
     });
-    final ds = AnnouncementsRemoteDataSourceImpl(rpc);
+    final ds = AnnouncementsRemoteDataSourceImpl(rpc, _FakeStorageFiles()); //
 
     final count = await ds.countAudience(
       compoundId: 1,

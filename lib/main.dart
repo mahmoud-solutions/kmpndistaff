@@ -31,7 +31,7 @@ Future<void> main(List<String> args) async {
     setupServiceLocator();
   }
 
-  var isDark = false;
+  var isDark = true; //
   var isEnglish = false;
   var showConfirm = false;
   var showAvailability = false;

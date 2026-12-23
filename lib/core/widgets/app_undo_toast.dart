@@ -25,6 +25,7 @@ class AppUndoToast extends StatelessWidget {
           height: AppSizes.toastHeight,
           padding: EdgeInsets.symmetric(horizontal: AppSpace.s12),
           decoration: BoxDecoration(
+              border: context.palette.cardBorder, //
               color: context.palette.sheet, borderRadius: AppRadii.pillAll),
           child: Row(
             children: [

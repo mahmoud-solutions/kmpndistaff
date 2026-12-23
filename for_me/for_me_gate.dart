@@ -7041,6 +7041,7 @@ class GateHomeQuickActionPillWidget extends StatelessWidget {
         alignment: Alignment.center,
         padding: EdgeInsets.symmetric(horizontal: AppSpace.s8),
         decoration: BoxDecoration(
+            border: palette.circleBorder,
             color: pressed ? palette.pressed : palette.circle,
             borderRadius: AppRadii.pillAll),
         child: FittedBox(

@@ -30,6 +30,7 @@ class AppFloatingTabBar extends StatelessWidget {
         height: AppSizes.tabBarHeight,
         padding: EdgeInsets.all(AppSpace.s12),
         decoration: BoxDecoration(
+            border: context.palette.cardBorder, //
             color: context.palette.tabBar, borderRadius: AppRadii.pillAll),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,

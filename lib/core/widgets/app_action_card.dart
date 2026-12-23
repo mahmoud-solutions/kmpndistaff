@@ -44,8 +44,9 @@ class AppActionCard extends StatelessWidget {
           AppCardPillButton(
             label: buttonLabel,
             icon: forwardArrowIcon(context),
-            backgroundColor: palette.isDark ? AppColors.white : AppColors.ink,
-            foregroundColor: palette.isDark ? AppColors.ink : AppColors.white,
+            backgroundColor: palette.isDark ? AppColors.ash : AppColors.ink, //
+            foregroundColor: palette.isDark ? AppColors.snow : AppColors.white, //
+            borderColor: palette.isDark ? AppColors.edgeStrong : null, //
             isIconAfterLabel: true,
             onPressed: onPressed,
           ),

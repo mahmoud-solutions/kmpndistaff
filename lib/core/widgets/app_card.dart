@@ -14,6 +14,7 @@ class AppCard extends StatelessWidget {
     return Container(
       padding: padding ?? EdgeInsets.all(AppSpace.s20),
       decoration: BoxDecoration(
+          border: context.palette.cardBorder, //
           color: context.palette.card, borderRadius: AppRadii.cardAll),
       child: child,
     );

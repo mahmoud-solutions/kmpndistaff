@@ -196,7 +196,7 @@
     "components": "Design components"
   },
   "auth": {
-    "wordmark": "Compoundi",
+    "wordmark": "KMPNDI staff",
     "tagline": "The staff app",
     "loginTitle": "Sign in",
     "loginHeading": "Enter your phone number",
@@ -2460,7 +2460,9 @@
       "readRate": "Read rate",
       "publishingSoon": "Publishing soon",
       "publishNow": "Publish now",
-      "new": "New announcement"
+      "new": "New announcement",
+      "latestPublished": "Latest published",
+      "noPublished": "Nothing has been published yet"
     },
     "new": {
       "type": "Type",
@@ -2529,6 +2531,75 @@
       "scheduledAt": "Goes out {time}",
       "publishNow": "Publish now",
       "publishNowQuestion": "It goes out to recipients now instead of its scheduled time."
+    },
+    "compose": {
+      "general": "General",
+      "photo": "Photo (optional)",
+      "addPhoto": "Add a photo",
+      "addPhotoLine": "Shown at the top of the announcement",
+      "changePhoto": "Change photo",
+      "deletePhoto": "Remove photo",
+      "timeInPast": "Pick a later time to send",
+      "audienceLine": "Reaches {count} residents",
+      "scheduleHint": "It is saved and sent automatically at that time",
+      "nowHint": "Residents are notified as soon as it is published",
+      "schedule": "Schedule announcement"
+    },
+    "when": {
+      "title": "When should this announcement be sent?",
+      "now": "Now",
+      "nowLine": "Sent as soon as you publish",
+      "today": "Today",
+      "todayLine": "Pick the time",
+      "custom": "A set date and time",
+      "customLine": "Pick the day, then the time",
+      "confirm": "Confirm time",
+      "todayAt": "Today {time}"
+    },
+    "pick": {
+      "all": "All residents",
+      "zone": "A zone",
+      "building": "A building or chosen units",
+      "owners": "Owners only",
+      "tenants": "Tenants only",
+      "count": "{count} residents",
+      "pickZone": "Choose the zone",
+      "pickBuilding": "Choose the building",
+      "pickUnits": "Choose the units",
+      "allUnits": "All units in the building",
+      "searchUnits": "Search by unit name or number",
+      "noUnits": "No units match",
+      "noZones": "No zones registered",
+      "noBuildings": "No buildings registered",
+      "buildingName": "Building {number}",
+      "buildingLine": "{zone} · {count} residents",
+      "zoneLine": "{buildings} buildings · {count} residents",
+      "unitLine": "{count} residents",
+      "unitsChosen": "{building}: {count} units",
+      "pickFirst": "Pick one from the list first",
+      "confirm": "Confirm audience"
+    },
+    "detail": {
+      "title": "Announcement details",
+      "audience": "Audience",
+      "publishedAt": "Published",
+      "scheduledFor": "Scheduled for",
+      "createdAt": "Created",
+      "reads": "Reads",
+      "readsLine": "Read by {read} of {total}",
+      "readers": "Who read it",
+      "noReaders": "Nobody has read it yet",
+      "published": "Published",
+      "scheduled": "Scheduled",
+      "draft": "Draft",
+      "willReach": "Will reach {count} residents"
+    },
+    "readRate": {
+      "title": "Read rate",
+      "summary": "{read} of {total} delivered notices were read",
+      "line": "For each published announcement: how many got it and how many opened it",
+      "byAnnouncement": "By announcement",
+      "empty": "No published announcements yet"
     }
   },
   "finance": {

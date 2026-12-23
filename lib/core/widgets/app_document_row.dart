@@ -42,7 +42,10 @@ class AppDocumentRow extends StatelessWidget {
             height: AppSizes.smallPill,
             alignment: Alignment.center,
             decoration:
-                BoxDecoration(color: palette.circle, shape: BoxShape.circle),
+                BoxDecoration( //
+                color: palette.circle, //
+                border: palette.circleBorder, //
+                shape: BoxShape.circle), //
             child: Icon(icon,
                 size: AppSizes.iconInCircle, color: palette.iconPlain),
           ),

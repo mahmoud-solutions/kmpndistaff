@@ -42,6 +42,7 @@ class AppListRowCard extends StatelessWidget {
         constraints: BoxConstraints(minHeight: AppSizes.rowCard),
         padding: EdgeInsets.all(AppSpace.s16),
         decoration: BoxDecoration(
+            border: context.palette.cardBorder, //
             color: pressed ? palette.pressed : palette.card,
             borderRadius: AppRadii.cardAll),
         child: Row(
@@ -76,6 +77,7 @@ class AppListRowCard extends StatelessWidget {
                 height: AppSizes.smallRoundButton,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
+                    border: context.palette.circleBorder, //
                     color: palette.circle, shape: BoxShape.circle),
                 child: Icon(listChevronIcon(context),
                     size: AppSizes.iconInCircle, color: palette.iconPlain),

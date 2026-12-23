@@ -35,6 +35,7 @@ class AppSecondaryButton extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: AppSpace.s16),
         alignment: Alignment.center,
         decoration: BoxDecoration(
+          border: context.palette.cardBorder, //
           color: pressed
               ? palette.pressed
               : isOnCard

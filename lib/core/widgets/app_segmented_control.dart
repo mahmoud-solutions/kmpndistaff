@@ -25,6 +25,7 @@ class AppSegmentedControl extends StatelessWidget {
       height: AppSizes.segmented,
       padding: EdgeInsets.all(AppSpace.s4),
       decoration: BoxDecoration(
+          border: context.palette.cardBorder, //
           color: isOnCard ? palette.chipOnCard : palette.chip,
           borderRadius: AppRadii.pillAll),
       child: Row(

@@ -14,7 +14,7 @@ class AppTopSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     return AppSurfaceScope(
-      surface: AppSurface.light,
+      surface: AppSurfaceScope.of(context), //
       child: Builder(
         builder: (context) => AnnotatedRegion<SystemUiOverlayStyle>(
           value: context.isDarkSurface
@@ -28,6 +28,7 @@ class AppTopSheet extends StatelessWidget {
               AppSpace.s20,
             ),
             decoration: BoxDecoration(
+                border: context.palette.cardBorder, //
                 color: context.palette.sheet,
                 borderRadius: AppRadii.topSheetBottom),
             child: child,
